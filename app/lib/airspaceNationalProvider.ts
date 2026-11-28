@@ -29,7 +29,7 @@ export class IndexedDbNationalCache implements NationalCache{
  async put(v:NationalStored){await this.write('datasets',{...v,key:`${NATIONAL_ADAPTER_VERSION}:${v.country}:${v.version}`});await this.write('metadata',v.version,`${NATIONAL_ADAPTER_VERSION}:${v.country}:latest`);}
 }
 export async function nationalSha256(raw:string){const bytes=new TextEncoder().encode(raw);return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(n=>n.toString(16).padStart(2,'0')).join('');}
-function validateManifest(value:unknown):NationalManifest{
+export function validateNationalManifest(value:unknown):NationalManifest{
  const m=value as NationalManifest;
  if(!m||m.schema!==1||m.adapter!==NATIONAL_ADAPTER_VERSION||!Number.isFinite(m.checkedAt)||!Array.isArray(m.entries)||!Array.isArray(m.missing))throw new Error('INVALID_MANIFEST');
  const seen=new Set<string>();
@@ -39,15 +39,16 @@ function validateManifest(value:unknown):NationalManifest{
 /** National files are shared across views. Cancellation belongs to each view, not to other maps' downloads. */
 export class NationalAirspaceProvider{
  private cache:NationalCache;private fetcher:typeof fetch;private now:()=>number;
+ private manifestUrl:string;private datasetUrl:(entry:NationalEntry)=>string;
  private manifest:NationalManifest|null=null;private manifestCached=false;private manifestRequest:Promise<NationalManifest|null>|null=null;
  private requests=new Map<string,Promise<NationalCountryResult>>();private memory=new Map<string,NationalDataset>();
- constructor(options:{cache?:NationalCache;fetcher?:typeof fetch;now?:()=>number}={}){this.cache=options.cache??new IndexedDbNationalCache();this.fetcher=options.fetcher??((...args)=>fetch(...args));this.now=options.now??Date.now;}
+ constructor(options:{cache?:NationalCache;fetcher?:typeof fetch;now?:()=>number;manifestUrl?:string;datasetUrl?:(entry:NationalEntry)=>string}={}){this.cache=options.cache??new IndexedDbNationalCache();this.fetcher=options.fetcher??((...args)=>fetch(...args));this.now=options.now??Date.now;this.manifestUrl=options.manifestUrl??'/api/airspace-national/manifest';this.datasetUrl=options.datasetUrl??(e=>`/api/airspace-national/${e.country.toLowerCase()}?version=${e.version}`);}
  private async read(url:string){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);try{const r=await this.fetcher(url,{signal:controller.signal,cache:'no-store'});if(!r.ok)throw new Error(`HTTP_${r.status}`);return await r.text();}finally{clearTimeout(timer);}}
  async getManifest(online:boolean){
   if(this.manifest&&!this.manifestCached&&this.now()-this.manifest.checkedAt<NATIONAL_CACHE_FRESH_MS)return this.manifest;
   if(this.manifestRequest)return this.manifestRequest;
-  this.manifestRequest=(async()=>{if(online)try{const m=validateManifest(JSON.parse(await this.read('/api/airspace-national/manifest')));this.manifest=m;this.manifestCached=false;try{await this.cache.putManifest(m);}catch{}return m;}catch{}
-   try{const m=validateManifest(await this.cache.getManifest());this.manifest=m;this.manifestCached=true;return m;}catch{return null;}
+  this.manifestRequest=(async()=>{if(online)try{const m=validateNationalManifest(JSON.parse(await this.read(this.manifestUrl)));this.manifest=m;this.manifestCached=false;try{await this.cache.putManifest(m);}catch{}return m;}catch{}
+   try{const m=validateNationalManifest(await this.cache.getManifest());this.manifest=m;this.manifestCached=true;return m;}catch{return null;}
   })().finally(()=>{this.manifestRequest=null;});return this.manifestRequest;
  }
  private async decode(v:NationalStored):Promise<NationalDataset>{
@@ -62,7 +63,7 @@ export class NationalAirspaceProvider{
    if(cached&&(cached.country!==entry.country||cached.version!==entry.version||typeof cached.raw!=='string'))cached=null;
    if(cached)try{const data=await this.decode(cached);if(data.airspaces.features.length!==entry.count)throw new Error('COUNT_MISMATCH');return{country:entry.country,state:manifestStale?'STALE':'AVAILABLE',data,fromCache:true,error:null} as NationalCountryResult;}catch{cached=null;}
    if(online)try{
-    const raw=await this.read(`/api/airspace-national/${entry.country.toLowerCase()}?version=${entry.version}`);
+    const raw=await this.read(this.datasetUrl(entry));
     if(new TextEncoder().encode(raw).length!==entry.bytes)throw new Error('SIZE_MISMATCH');
     const stored={country:entry.country,version:entry.version,raw,checkedAt:this.now()},data=await this.decode(stored);
     if(data.airspaces.features.length!==entry.count)throw new Error('COUNT_MISMATCH');
