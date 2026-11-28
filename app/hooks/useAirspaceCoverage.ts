@@ -1,3 +1,4 @@
+import {useNationalAirspaceCoverage} from "./useNationalAirspaceCoverage";
 import { useEffect, useMemo, useState } from "react";
 import { IndexedDbAirspaceCache, type CachedAirspaceTile } from "../lib/airspaceCache";
 import {
@@ -48,7 +49,7 @@ export interface AirspaceCoverageViewport {
   bounds: GeographicBounds;
 }
 
-interface UseAirspaceCoverageInput {
+export interface UseAirspaceCoverageInput {
   position: GeoPoint | null;
   isPositionStale: boolean;
   viewport: AirspaceCoverageViewport | null;
@@ -188,7 +189,7 @@ function nearestTiles(
     .slice(0, MAX_VISIBLE_AIRSPACE_TILES);
 }
 
-export function useAirspaceCoverage({
+export function useApiAirspaceCoverage({
   position,
   isPositionStale,
   viewport,
@@ -445,3 +446,8 @@ export function useAirspaceCoverage({
     lastUpdatedAt,
   };
 }
+
+// Immutable module-time selection: no conditional hook order or automatic API fallback.
+// No unapproved national export is published or enabled in the production build.
+export const useAirspaceCoverage = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER !== 'api'
+  ? useNationalAirspaceCoverage : useApiAirspaceCoverage;

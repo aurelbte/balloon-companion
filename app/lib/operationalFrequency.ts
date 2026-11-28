@@ -164,7 +164,7 @@ export function selectOperationalFrequency(
 
   const airspace = current.airspace;
   const frequencies = airspace.frequencies.filter(
-    (frequency) => frequency.value.trim() !== "",
+    (frequency) => frequency.operationallyUnverified !== true && frequency.value.trim() !== "",
   );
   const rolePriorities = PRIORITIES_BY_AIRSPACE_TYPE[airspace.type];
 

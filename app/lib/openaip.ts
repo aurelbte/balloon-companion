@@ -11,6 +11,8 @@ export interface OpenAipFrequency {
   unit: number;
   name?: string;
   primary?: boolean;
+  /** Source ambiguity: display is allowed, automatic operational selection is not. */
+  operationallyUnverified?: boolean;
   remarks?: string;
 }
 
@@ -70,6 +72,7 @@ export interface AirspaceGeoJsonProperties {
   frequencies: OpenAipFrequency[];
   /** Unmodified upstream frequencies, distinct from display corrections. */
   sourceFrequencies?: OpenAipFrequency[];
+  sourceMetadata?: Record<string, unknown>;
   remarks: string | null;
   country: string | null;
   activity: number | null;
