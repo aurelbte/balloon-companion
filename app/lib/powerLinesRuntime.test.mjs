@@ -83,7 +83,10 @@ test('partial retry can complete; partial features do not contradict a later val
 });
 test('UI is gated by enabled option; deactivation invalidates runtime; no absolute absence claim',()=>{
  const map=readFileSync(new URL('../components/flight/FlightMap.tsx',import.meta.url),'utf8');
- assert.match(map,/showPowerLines && powerLineState && powerLineStatusLabel/);assert.match(map,/if \(!showPowerLines && !showObstaclesRef.current\) powerLineRuntimeRef.current\?\.stop/);
+ assert.match(map,/<PowerLineWarning enabled=\{showPowerLines\} state=\{powerLineState\} \/>/);
+ assert.match(map,/if \(!showPowerLines\) powerLineRuntimeRef.current\?\.stopLines\(\)/);
+ assert.match(map,/setLayoutProperty\(layerId, "visibility", showPowerLines \? "visible" : "none"\)/);
+ assert.match(map,/if \(!showPowerLines && !showObstaclesRef.current\) return/);
  assert.doesNotMatch(readFileSync(new URL('./powerLinesRuntime.ts',import.meta.url),'utf8'),/Aucune ligne électrique/);
 });
 test('actual route handles success, invalid/partial provider and exceptions with fake fetch only',async t=>{

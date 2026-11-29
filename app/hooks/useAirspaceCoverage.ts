@@ -448,7 +448,7 @@ export function useApiAirspaceCoverage({
   };
 }
 
-// Preview is strictly R2; Vercel Production retains the existing API provider.
+// Preview is strictly R2; Production selects R2 only with an explicit public build flag.
 // The immutable build marker avoids conditional hook order.
 export const useAirspaceCoverage = AIRSPACE_PROVIDER_MODE === 'api'
   ? useApiAirspaceCoverage : useNationalAirspaceCoverage;

@@ -2,7 +2,7 @@
 export function airspaceProviderMode(nodeEnv:string|undefined,vercelEnv:string|undefined,requested:string|undefined):'api'|'local'|'r2'{
  if(vercelEnv==='preview')return 'r2';
  if(nodeEnv==='development')return requested==='api'?'api':requested==='r2'?'r2':'local';
- return 'api'; // Vercel Production and ordinary production builds retain the current API.
+ return nodeEnv==='production'&&requested==='r2'?'r2':'api'; // Production is opt-in; no flag retains the API.
 }
 export const AIRSPACE_PREVIEW=process.env.NEXT_PUBLIC_BC_VERCEL_ENV==='preview';
 export const AIRSPACE_PROVIDER_MODE=airspaceProviderMode(process.env.NODE_ENV,process.env.NEXT_PUBLIC_BC_VERCEL_ENV,process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER);

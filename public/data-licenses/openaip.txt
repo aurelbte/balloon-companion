@@ -26,7 +26,10 @@ https://storage.openaip.net/openaip-system-exports/fr_asp.geojson
 https://storage.openaip.net/openaip-system-exports/be_asp.geojson
 https://storage.openaip.net/openaip-system-exports/gb_asp.geojson
 https://storage.openaip.net/openaip-system-exports/ma_asp.geojson
-Aucune publication de ces données sur R2 n'est effectuée dans ce lot.
+Les exports sont également distribués publiquement par Balloon Companion sur
+Cloudflare R2, avec leur manifeste d'intégrité et leur notice de licence.
+Le stockage local hors ligne conserve les mêmes conditions de réutilisation,
+d'attribution et de libre partage ; il n'accorde aucun droit supplémentaire.
 
 AVERTISSEMENT
 Données non certifiées, à usage complémentaire uniquement.
