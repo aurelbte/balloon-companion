@@ -1,0 +1,12 @@
+import test from'node:test';import assert from'node:assert/strict';import{mkdtemp,mkdir,writeFile,readFile,rm}from'node:fs/promises';import{tmpdir}from'node:os';import{join}from'node:path';import{createHash}from'node:crypto';import{gunzipSync}from'node:zlib';
+import{buildAirspaceCatalog}from'./build-airspace-catalog.mjs';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+test('local generation is deterministic, SHA-protected, source-distinct and outside the repository',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'bc-catalog-build-'));t.after(()=>rm(root,{recursive:true,force:true}));const source=join(root,'source'),output=join(root,'output');await mkdir(source);const rows=[];
+ for(const country of ['DE','FR']){const raw=Buffer.from(JSON.stringify({type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Polygon',coordinates:[[[2,49],[4,49],[4,51],[2,51],[2,49]]]},properties:{_id:country+'-id',country,name:'SIV '+country,type:33,lowerLimit:{value:0,unit:1,referenceDatum:0},upperLimit:{value:100,unit:6,referenceDatum:2}}}]})),version=sha(raw);await mkdir(join(source,'datasets',country),{recursive:true});await writeFile(join(source,'datasets',country,version+'.geojson'),raw);rows.push({country,name:country,url:`https://storage.openaip.net/openaip-system-exports/${country.toLowerCase()}_asp.geojson`,acquisition:{status:200,completedAt:'2026-11-29T00:00:00.000Z'},sha256:version,bytes:raw.length,count:1});}
+ rows.push({country:'UA',name:'Ukraine',url:'https://storage.openaip.net/openaip-system-exports/ua_asp.geojson',acquisition:{status:404}});await writeFile(join(source,'audit.json'),JSON.stringify({rows}));
+ const first=await buildAirspaceCatalog({source,output});await writeFile(join(source,'audit.json'),JSON.stringify({rows:[...rows].reverse()}));const second=await buildAirspaceCatalog({source,output});assert.equal(first.version,second.version);assert.equal(first.countries,2);
+ const catalog=JSON.parse(await readFile(join(first.directory,'catalog.json')));assert.equal(catalog.countries.find(c=>c.country==='UA').status,'UNAVAILABLE');
+ for(const country of catalog.countries)for(const asset of country.assets){const gzip=await readFile(join(first.directory,asset.file));assert.equal(sha(gzip),asset.gzipSha256);assert.equal(sha(gunzipSync(gzip)),asset.version);assert.ok(asset.normalizedBytes>0);}
+ rows[0].sha256='0'.repeat(64);await writeFile(join(source,'audit.json'),JSON.stringify({rows}));await assert.rejects(buildAirspaceCatalog({source,output}));
+});

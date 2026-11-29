@@ -12,7 +12,7 @@ export const NATIONAL_ENVELOPES:Record<NationalCountry,GeographicBounds>={
 export interface NationalEntry {country:NationalCountry;version:string;bytes:number;count:number;bounds:GeographicBounds;sourceUpdatedAt:string|null;localFileModifiedAt:string;}
 export interface NationalManifest {schema:1;adapter:string;checkedAt:number;entries:NationalEntry[];missing:NationalCountry[];}
 export interface NationalIssue {airspaceId:string;code:string;detail:string;}
-export interface NationalDataset {country:NationalCountry;version:string;airspaces:AirspaceFeatureCollection;issues:NationalIssue[];bounds:GeographicBounds;sourceUpdatedAt:string|null;}
+export interface NationalDataset {country:string;version:string;airspaces:AirspaceFeatureCollection;issues:NationalIssue[];bounds:GeographicBounds;sourceUpdatedAt:string|null;}
 function fail(ok:unknown,reason:string):asserts ok{if(!ok)throw new Error(`NATIONAL_DATA_INVALID:${reason}`);}
 function object(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
 function validLimit(v:unknown){return object(v)&&typeof v.value==='number'&&Number.isFinite(v.value)&&[0,1,6].includes(v.unit as number)&&[0,1,2].includes(v.referenceDatum as number);}
@@ -34,7 +34,8 @@ function frequencies(raw:unknown,id:string,issues:NationalIssue[]):OpenAipFreque
  });
 }
 /** Only presentation normalization; the complete source geometry and source _id are retained. */
-export function adaptNationalExport(value:unknown,country:NationalCountry,version:string):NationalDataset{
+export function adaptNationalExport(value:unknown,country:string,version:string):NationalDataset{
+ fail(/^[A-Z]{2}$/.test(country),'country code');
  fail(object(value)&&value.type==='FeatureCollection'&&Array.isArray(value.features),'FeatureCollection');
  const ids=new Set<string>(),issues:NationalIssue[]=[],metadata=new Map<string,Record<string,unknown>>();
  const bounds={west:180,south:90,east:-180,north:-90};let sourceUpdatedAt:string|null=null;
@@ -57,6 +58,7 @@ export function adaptNationalExport(value:unknown,country:NationalCountry,versio
   metadata.set(p._id,{provider:'OPENAIP_NATIONAL_LOCAL',country,version,updatedAt:p.updatedAt??null,createdAt:p.createdAt??null,hoursOfOperation:p.hoursOfOperation??null,specialAgreement:p.specialAgreement??null,requestCompliance:p.requestCompliance??null,transponderSettings:p.transponderSettings??null,rawFrequencies:p.frequencies??[],issues});
   return {...p,frequencies:frequencies(p.frequencies,p._id,issues),geometry:g} as unknown as OpenAipAirspace;
  });
+ fail(items.length>0||Object.hasOwn(NATIONAL_ENVELOPES,country),'empty dataset without documented bounds');
  const airspaces=openAipAirspacesToGeoJson({page:1,limit:items.length,totalCount:items.length,totalPages:1,items});
  fail(airspaces.features.length===items.length,'conversion lost features');
  for(const f of airspaces.features){
@@ -66,7 +68,7 @@ export function adaptNationalExport(value:unknown,country:NationalCountry,versio
   // Exact malformed evidence remains in sourceMetadata.rawFrequencies and the raw cache.
   if(perFeature.some(i=>i.code==='FREQUENCY_RECONSTRUCTED'))delete f.properties.sourceFrequencies;
  }
- return{country,version,airspaces,issues,bounds:items.length?bounds:NATIONAL_ENVELOPES[country],sourceUpdatedAt};
+ return{country,version,airspaces,issues,bounds:items.length?bounds:NATIONAL_ENVELOPES[country as NationalCountry],sourceUpdatedAt};
 }
 export function intersectsBounds(a:GeographicBounds,b:GeographicBounds){
  const ranges=(v:GeographicBounds)=>v.west<=v.east?[v]:[{...v,east:180},{...v,west:-180}];

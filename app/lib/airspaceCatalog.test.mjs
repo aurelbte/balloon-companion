@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFileSync,existsSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {AirspaceCatalogIndex,validateAirspaceCatalog} from './airspaceCatalog.ts';
+import {buildAirspaceSpatialIndex,AirspaceSpatialIndex,geometryIntersectsRegions} from './airspaceSpatialIndex.ts';
+import {CatalogAirspaceProvider} from './airspaceCatalogProvider.ts';
+import {MemoryCatalogCache,catalogPruneKeys} from './airspaceCatalogCache.ts';
+import {AirspaceRequestPool} from './airspaceRequestPool.ts';
+import {adaptNationalExport} from './airspaceNationalDataset.ts';
+import {getAirspaceCategoryStyle,getAirspaceVisualCategory,prepareAirspacesForMap} from './airspaceMapStyle.ts';
+const sha=x=>createHash('sha256').update(x).digest('hex');
+const box=(west,east,south,north)=>({west,east,south,north});
+const poly=(w,e,s,n)=>({type:'Polygon',coordinates:[[[w,s],[e,s],[e,n],[w,n],[w,s]]]});
+const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve};};
+const pause=()=>new Promise(r=>setTimeout(r,0));
+const fixture=(country='FR',kind='detail',type=4)=>{const raw=JSON.stringify({type:'FeatureCollection',features:[{type:'Feature',geometry:poly(2,4,49,52),properties:{_id:country+'-id',country,name:'Zone '+country,type,lowerLimit:{value:0,unit:1,referenceDatum:0},upperLimit:{value:100,unit:6,referenceDatum:2}}}]}),version=sha(raw);return{raw,asset:{country,kind,version,file:`${country}.${kind}.${version}.geojson.gz`,bytes:Buffer.byteLength(raw),gzipBytes:100,gzipSha256:'a'.repeat(64),count:1}};};
+function catalog(fixtures){const countries=fixtures.map(f=>({country:f.asset.country,name:f.asset.country,status:'AVAILABLE',sourceUrl:`https://storage.openaip.net/openaip-system-exports/${f.asset.country.toLowerCase()}_asp.geojson`,acquiredAt:null,sourceUpdatedAt:null,assets:[f.asset],bands:[{kind:f.asset.kind,minZoom:f.asset.kind==='low'?0:8,maxZoom:null,cells:buildAirspaceSpatialIndex([poly(2,4,49,52)])}]}));const c={schema:2,adapter:'openaip-national-v1',indexDepth:10,countries,airac:{status:'UNATTESTED',cycle:null}};return{...c,version:sha(JSON.stringify(c))};}
+function network(c,fixtures){return async url=>url.endsWith('/catalog')?Response.json(c):new Response(fixtures.find(f=>url.endsWith(f.asset.file))?.raw??'',{status:fixtures.some(f=>url.endsWith(f.asset.file))?200:404});}
+
+test('geometric mask respects holes, edges, disjoint polygons and the antimeridian',()=>{
+ const g=poly(0,10,0,10);g.coordinates.push([[3,3],[7,3],[7,7],[3,7],[3,3]]);
+ const index=new AirspaceSpatialIndex(buildAirspaceSpatialIndex([g]));assert.ok(index.intersects(box(1,2,1,2)));assert.ok(!index.intersects(box(4,5,4,5)));assert.ok(index.intersects(box(9.9,10.1,5,6)));assert.ok(!index.intersects(box(15,16,1,2)));
+ const dateline=poly(179,-179,-1,1),mask=new AirspaceSpatialIndex(buildAirspaceSpatialIndex([dateline]));assert.ok(mask.intersects(box(179.5,-179.5,-.5,.5)));assert.ok(!mask.intersects(box(0,1,0,.5)));
+ assert.ok(geometryIntersectsRegions(g,[box(0,1,0,1)]));assert.ok(!geometryIntersectsRegions(g,[box(4,5,4,5)]));
+});
+test('catalog validates versions, asset paths, country identities and indexes without a fixed four-country list',()=>{
+ const f=fixture('GL'),c=catalog([f]);assert.equal(validateAirspaceCatalog(c).countries[0].country,'GL');
+ for(const mutate of [x=>x.schema=3,x=>x.countries.push(x.countries[0]),x=>x.countries[0].assets[0].file='../secret',x=>x.countries[0].bands[0].cells=['garbage']]){const bad=structuredClone(c);mutate(bad);assert.throws(()=>validateAirspaceCatalog(bad));}
+});
+test('bounded shared requests cancel only unused work and refuse late responses',async()=>{
+ const pool=new AirspaceRequestPool(2),a=deferred(),b=deferred(),c=deferred();let count=0;
+ const one=new AbortController(),two=new AbortController();
+ const first=pool.read('a',async()=>{count++;return a.promise;},one.signal),same=pool.read('a',()=>assert.fail('duplicate'),two.signal);
+ const second=pool.read('b',()=>b.promise),third=pool.read('c',()=>c.promise);await pause();assert.equal(count,1);assert.equal(pool.getMetrics().active,2);assert.equal(pool.getMetrics().queued,1);
+ one.abort();await assert.rejects(first,{name:'AbortError'});a.resolve('a');assert.equal(await same,'a');await pause();c.resolve('c');b.resolve('b');assert.deepEqual(await Promise.all([second,third]),['b','c']);assert.equal(pool.peakActive,2);
+ const delayed=deferred(),stop=new AbortController(),late=pool.read('late',()=>delayed.promise,stop.signal);await pause();stop.abort();await assert.rejects(late,{name:'AbortError'});delayed.resolve('obsolete');await pause();assert.equal(pool.getMetrics().active,0);
+});
+test('byte-bounded memory, corruption, failed writes and no-visible/outside states remain explicit',async()=>{
+ const f=fixture(),c=catalog([f]),cache=new MemoryCatalogCache(),p=new CatalogAirspaceProvider({cache,fetcher:network(c,[f]),memoryBytes:1});
+ const a=await p.load([{bounds:box(2.5,3,50,51),zoom:12}],true);assert.equal(a.state,'AVAILABLE');assert.equal(p.getMetrics().memoryBytes,0);
+ assert.equal((await p.load([{bounds:box(2.5,3,50,51),zoom:0}],true)).noVisibleAirspace,true);
+ assert.equal((await p.load([{bounds:box(100,101,0,1),zoom:12}],true)).state,'OUTSIDE');
+ cache.put=async()=>{throw Error('quota');};cache.records.clear();const failed=await p.load([{bounds:box(2.5,3,50,51),zoom:12}],true);assert.equal(failed.countries[0].error,'CACHE_WRITE_FAILED');
+ const bad=new CatalogAirspaceProvider({cache:new MemoryCatalogCache(),fetcher:async url=>url.endsWith('/catalog')?Response.json(c):new Response(f.raw+' ')});assert.equal((await bad.load([{bounds:box(2.5,3,50,51),zoom:12}],true)).state,'UNAVAILABLE');
+});
+test('safe retention preserves active versions and one rollback without touching other databases',()=>{
+ const record=(key,asset,time)=>({key,asset,version:key,raw:'',bytes:10,accessedAt:time});
+ const records=[record('current','FR:detail',4),record('previous','FR:detail',3),record('old','FR:detail',2),record('unrelated','BE:detail',1)];
+ assert.deepEqual(catalogPruneKeys(records,new Set(['current']),100),['old']);assert.deepEqual(catalogPruneKeys(records,new Set(['current']),5),['previous','old']);
+});
+const realDir=process.env.BC_AIRSPACE_CATALOG_DIR??'/tmp/bc-airspace-europe-local/2e71dfbd782d0aa10e9bca3f2a3ff8991bfe9e7de616aff008a1245d69b6a44c';
+test('47 real exports: full identities, FR/BE/GB/MA rendering inputs, global low zoom, Russia and borders',{skip:!existsSync(realDir+'/catalog.json')},async()=>{
+ const c=validateAirspaceCatalog(JSON.parse(readFileSync(realDir+'/catalog.json'))),index=new AirspaceCatalogIndex(c);assert.equal(c.countries.filter(c=>c.status==='AVAILABLE').length,47);
+ const low=index.select([box(-180,180,-90,90)],0);assert.ok(low.every(a=>a.kind==='low'));assert.equal(low.reduce((n,a)=>n+a.count,0),260);
+ const lille=index.select([box(3.04,3.09,50.66,50.71)],12);assert.ok(lille.some(a=>a.country==='FR'));assert.ok(!lille.some(a=>a.country==='RU'&&a.kind==='detail'));
+ const network=async url=>url.endsWith('/catalog')?Response.json(c):new Response(gunzipSync(readFileSync(realDir+'/'+url.split('/').at(-1))));
+ const p=new CatalogAirspaceProvider({cache:new MemoryCatalogCache(),fetcher:network});
+ const global=await p.load([{bounds:box(-180,180,-90,90),zoom:0}],true);assert.equal(global.countries.reduce((n,c)=>n+c.data.airspaces.features.length,0),260);assert.ok(p.getMetrics().decodedNetworkBytes<3*1024*1024);assert.ok(p.getMetrics().peakActive<=2);
+ for(const entry of c.countries.filter(c=>c.status==='AVAILABLE')){
+  const detail=entry.assets.find(a=>a.kind==='detail'),raw=gunzipSync(readFileSync(realDir+'/'+detail.file));assert.equal(sha(raw),detail.version);const d=adaptNationalExport(JSON.parse(raw),entry.country,detail.version);assert.equal(d.airspaces.features.length,detail.count);
+  for(const sample of [d.airspaces.features[0],d.airspaces.features.at(-1),d.airspaces.features[Math.floor(d.airspaces.features.length/2)]]){const point=sample.geometry.type==='Polygon'?sample.geometry.coordinates[0][0]:sample.geometry.coordinates[0][0][0],style=getAirspaceCategoryStyle(getAirspaceVisualCategory(sample.properties)),zoom=style.minZoom===0?0:style.minZoom+.01;const hits=index.select([box(point[0]-.00001,point[0]+.00001,Math.max(-90,point[1]-.00001),Math.min(90,point[1]+.00001))],zoom);assert.ok(hits.some(a=>a.country===entry.country),'Real geometric index '+entry.country);}
+
+  if(['FR','BE','GB','MA'].includes(entry.country)){
+   const f=JSON.parse(raw).features;assert.deepEqual(d.airspaces.features.map(x=>[x.id,x.geometry]),f.map(x=>[x.properties._id,x.geometry]));
+   const result=await p.load([{bounds:box(-180,180,-90,90),zoom:24,context:true}],true);const country=result.countries.find(x=>x.country===entry.country);assert.equal(sha(JSON.stringify(prepareAirspacesForMap(country.data.airspaces,{currentAltitudeMeters:null}))),sha(JSON.stringify(prepareAirspacesForMap(d.airspaces,{currentAltitudeMeters:null}))),'Exact rendering inputs for '+entry.country);
+  }
+ }
+ assert.ok(p.getMetrics().memoryBytes<=p.getMetrics().memoryBudget);
+});
+
+test('a partial country failure stays partial, and source-distinct coincident zones are not fused',async()=>{
+ const fr=fixture('FR'),be=fixture('BE'),c=catalog([fr,be]);
+ const p=new CatalogAirspaceProvider({cache:new MemoryCatalogCache(),fetcher:async url=>url.endsWith('/catalog')?Response.json(c):url.includes('FR.detail')?new Response(fr.raw):new Response('',{status:503})});
+ const partial=await p.load([{bounds:box(2.5,3,50,51),zoom:12}],true);assert.ok(partial.partial);assert.equal(partial.countries.find(c=>c.country==='BE').state,'UNAVAILABLE');assert.equal(partial.countries.find(c=>c.country==='FR').data.airspaces.features[0].id,'FR-id');
+ const full=new CatalogAirspaceProvider({cache:new MemoryCatalogCache(),fetcher:network(c,[fr,be])});const both=await full.load([{bounds:box(2.5,3,50,51),zoom:12}],true);assert.deepEqual(both.countries.flatMap(c=>c.data.airspaces.features.map(f=>f.id)).sort(),['BE-id','FR-id']);
+ const pauseRead=deferred(),stop=new AbortController();const delayed=new CatalogAirspaceProvider({cache:new MemoryCatalogCache(),fetcher:async url=>url.endsWith('/catalog')?Response.json(c):pauseRead.promise});
+ const pending=delayed.load([{bounds:box(2.5,3,50,51),zoom:12}],true,stop.signal);await pause();stop.abort();await assert.rejects(pending,{name:'AbortError'});pauseRead.resolve(new Response(fr.raw));await pause();assert.equal(delayed.getMetrics().memoryBytes,0);
+});
+
+test('failed detail retrieval retains only validated available low-zoom data with a partial warning',async()=>{
+ const low=fixture('FR','low',33),detail=fixture('FR','detail',4),c=catalog([low]);c.countries[0].assets.push(detail.asset);c.countries[0].bands.push({kind:'detail',minZoom:8,maxZoom:null,cells:c.countries[0].bands[0].cells});const {version,...content}=c;c.version=sha(JSON.stringify(content));
+ const p=new CatalogAirspaceProvider({cache:new MemoryCatalogCache(),fetcher:async url=>url.endsWith('/catalog')?Response.json(c):url.includes('.low.')?new Response(low.raw):new Response('',{status:503})});
+ const result=await p.load([{bounds:box(2.5,3,50,51),zoom:12}],true);assert.ok(result.partial);assert.equal(result.countries[0].state,'STALE');assert.equal(result.countries[0].data.airspaces.features[0].properties.type,33);assert.match(result.countries[0].error,/DETAIL_UNAVAILABLE/);
+});

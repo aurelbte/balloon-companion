@@ -245,7 +245,7 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
     if (!map || !expanded) return;
     const updateViewport = () => {
       const center = map.getCenter(), bounds = map.getBounds();
-      setViewport({ latitude: center.lat, longitude: center.lng, bounds: {
+      setViewport({ latitude: center.lat, longitude: center.lng, zoom: map.getZoom(), bounds: {
         west: bounds.getWest(), south: bounds.getSouth(), east: bounds.getEast(), north: bounds.getNorth(),
       } });
     };

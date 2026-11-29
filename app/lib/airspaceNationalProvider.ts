@@ -3,8 +3,8 @@ import type {GeographicBounds} from './airspaceTiles.ts';
 
 export const NATIONAL_CACHE_FRESH_MS=24*60*60*1000;
 export type NationalDataState='AVAILABLE'|'STALE'|'UNAVAILABLE'|'OUTSIDE';
-export interface NationalCountryResult {country:NationalCountry;state:NationalDataState;data:NationalDataset|null;fromCache:boolean;error:string|null;}
-export interface NationalViewResult {countries:NationalCountryResult[];state:NationalDataState;manifestFromCache:boolean;}
+export interface NationalCountryResult {country:string;state:NationalDataState;data:NationalDataset|null;fromCache:boolean;error:string|null;}
+export interface NationalViewResult {countries:NationalCountryResult[];state:NationalDataState;manifestFromCache:boolean;noVisibleAirspace?:boolean;partial?:boolean;}
 export interface NationalStored {country:NationalCountry;version:string;raw:string;checkedAt:number;}
 export interface NationalCache {
  getManifest():Promise<NationalManifest|null>;putManifest(m:NationalManifest):Promise<void>;

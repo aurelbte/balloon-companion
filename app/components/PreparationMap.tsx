@@ -371,6 +371,7 @@ export default function PreparationMap({
       viewportRef.current?.({
         latitude: center.lat,
         longitude: center.lng,
+        zoom: map.getZoom(),
         bounds: {
           west: bounds.getWest(),
           south: bounds.getSouth(),

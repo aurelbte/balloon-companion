@@ -1,4 +1,5 @@
 import {AIRSPACE_PROVIDER_MODE} from '../lib/airspaceDeployment';
+import {useCatalogAirspaceCoverage} from "./useCatalogAirspaceCoverage";
 import {useNationalAirspaceCoverage} from "./useNationalAirspaceCoverage";
 import { useEffect, useMemo, useState } from "react";
 import { IndexedDbAirspaceCache, type CachedAirspaceTile } from "../lib/airspaceCache";
@@ -45,6 +46,7 @@ const EMPTY_AIRSPACES: AirspaceFeatureCollection = {
 };
 
 export interface AirspaceCoverageViewport {
+  zoom?: number;
   latitude: number;
   longitude: number;
   bounds: GeographicBounds;
@@ -451,4 +453,4 @@ export function useApiAirspaceCoverage({
 // Preview is strictly R2; Production selects R2 only with an explicit public build flag.
 // The immutable build marker avoids conditional hook order.
 export const useAirspaceCoverage = AIRSPACE_PROVIDER_MODE === 'api'
-  ? useApiAirspaceCoverage : useNationalAirspaceCoverage;
+  ? useApiAirspaceCoverage : AIRSPACE_PROVIDER_MODE === 'local' ? useCatalogAirspaceCoverage : useNationalAirspaceCoverage;

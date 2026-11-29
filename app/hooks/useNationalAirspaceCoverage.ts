@@ -28,7 +28,9 @@ export function nationalCoveragePresentation(result:NationalViewResult|null,load
  const warning=count?` · ${count} fréquence(s) à priorité ambiguë, sélection automatique désactivée`:'';
  const unverified=result.manifestFromCache&&!offline?' · version locale non revérifiée':'';
  const noCache=result.countries.some(c=>c.error==='CACHE_WRITE_FAILED')?' · sauvegarde hors ligne impossible':'';
- if(result.state==='OUTSIDE')return{status:'UNAVAILABLE' as const,fromCache:false,state:'NO_DATA' as const,message:'Hors emprise des exports FR/BE/GB/MA · couverture non établie, absence d’espaces non garantie'};
+ if(result.state==='OUTSIDE')return{status:'UNAVAILABLE' as const,fromCache:false,state:'NO_DATA' as const,message:'Hors emprise des exports disponibles · couverture non établie, absence d’espaces non garantie'};
+ if(result.partial)return{status:'PARTIAL' as const,fromCache:offline,state:'PARTIAL' as const,message:`Couverture partielle · certaines données indisponibles · aucune conclusion sur les espaces manquants · ${NOTICE}`};
+ if(result.noVisibleAirspace)return{status:'COMPLETE' as const,fromCache:offline,state:offline?'CACHE' as const:'READY' as const,message:`Aucun espace affichable dans cette vue · couverture non exhaustive, absence d’espaces non garantie · ${NOTICE}`};
  if(!good.length)return{status:loading?'LOADING' as const:'UNAVAILABLE' as const,fromCache:false,state:offline?'OFFLINE' as const:'ERROR' as const,message:`Exports nationaux indisponibles${offline?' hors ligne':''} · aucune conclusion sur les espaces`};
  const available=good.map(c=>c.country).join('/'),unavailable=missing.length?` · manquant : ${missing.map(c=>c.country).join('/')}`:'';
  return{status:missing.length?'PARTIAL' as const:'COMPLETE' as const,fromCache:stale||offline,state:missing.length?'PARTIAL' as const:stale||offline?'CACHE' as const:'READY' as const,

@@ -1,0 +1,7 @@
+import test from'node:test';import assert from'node:assert/strict';import{readFileSync}from'node:fs';import ts from'typescript';
+function route(){let calls=0;const e={},js=ts.transpileModule(readFileSync(new URL('./[resource]/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;new Function('require','exports',js)(()=>({readLocalAirspaceCatalog:async()=>{calls++;return{bytes:new Uint8Array([1]),gzip:true};}}),e);return{...e,calls:()=>calls};}
+test('catalog transport is development only and refuses cross-origin and arbitrary file paths',async t=>{const prev=process.env.NODE_ENV;t.after(()=>{process.env.NODE_ENV=prev;});const r=route(),context=resource=>({params:Promise.resolve({resource})}),req=origin=>new Request('https://local.invalid/api/airspace-catalog/catalog',{headers:origin?{origin}:{}});
+ process.env.NODE_ENV='production';assert.equal((await r.GET(req(),context('catalog'))).status,404);assert.equal(r.calls(),0);
+ process.env.NODE_ENV='development';assert.equal((await r.GET(req('https://other.invalid'),context('catalog'))).status,403);assert.equal((await r.GET(req(),context('../secrets'))).status,404);assert.equal(r.calls(),0);
+ const response=await r.GET(req(),context('FR.detail.'+'a'.repeat(64)+'.geojson.gz'));assert.equal(response.status,200);assert.equal(response.headers.get('content-encoding'),'gzip');assert.equal(response.headers.get('content-type'),'application/geo+json');
+});
