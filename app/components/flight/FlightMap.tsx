@@ -1,5 +1,5 @@
 "use client";
-import {AirspaceDataNoticeControl,OPENAIP_MAP_ATTRIBUTION} from "../../lib/airspaceLegalNotice.ts";
+import {OPENAIP_MAP_ATTRIBUTION} from "../../lib/airspaceLegalNotice.ts";
 
 import { PowerLineWarning } from "../PowerLineInformation";
 
@@ -41,7 +41,6 @@ import {
   getVisibleProjectionMinutes,
   shouldSuspendFollowForDrag,
   shouldApplyInitialCenter,
-  FLIGHT_BOTTOM_LAYOUT,
 } from "../../lib/flightMapPresentation";
 import type { BaseMap, GeoPoint, ProjectionPoint } from "../../types/flight";
 import type { ExportedPlannedTrajectory } from "../../lib/trajectory/weatherAnalysisStorage";
@@ -585,7 +584,6 @@ export default function FlightMap({
       },
     });
 
-    map.current.addControl(new AirspaceDataNoticeControl({bottomMarginPx:FLIGHT_BOTTOM_LAYOUT.instrumentsHeight + 16,leftMarginPx:54,viewportInsetPx:150}), "bottom-left");
 
     const container = mapContainer.current;
     let resizeFrame: number | null = null;

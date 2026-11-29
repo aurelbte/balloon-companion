@@ -192,7 +192,7 @@ export default function MapOptionsPopover({
                   {checked ? "✓" : ""}
                 </span>
               </Chip>
-              {key === "powerLines" && <PowerLineInformation state={powerLineState} />}
+              {key === "powerLines" && <PowerLineInformation state={powerLineState} includeAirspaces />}
               </div>
             );
           })}

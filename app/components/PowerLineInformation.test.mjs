@@ -45,3 +45,12 @@ test('four filters expose information and four maps use transient warnings inste
   const map=readFileSync(new URL(path,import.meta.url),'utf8');assert.match(map,/<PowerLineWarning enabled=/);assert.doesNotMatch(map,/\{preparationPowerLineStatusLabel\(/);
  }
 });
+function elements(node){if(Array.isArray(node))return node.flatMap(elements);if(!node?.props)return[];return[node,...elements(node.props.children)];}
+test('OpenAIP uses the same existing disclosure: no additional button, summary or popup; full notice stays offline-readable',t=>{
+ const h=harness(t),original=h.PowerLineInformation({state:full}),combined=h.PowerLineInformation({state:full,includeAirspaces:true});const nodes=elements(combined);
+ for(const type of ['details','summary','button'])assert.equal(nodes.filter(n=>n.type===type).length,elements(original).filter(n=>n.type===type).length,type);
+ assert.equal(nodes.filter(n=>n.type==='details').length,1);assert.equal(combined.props.open,undefined);assert.match(combined.props.children[0].props['aria-label'],/Sources et licences.*espaces aériens/);
+ const notice=text(combined);for(const expected of ['© OpenAIP et contributeurs','CC BY-NC 4.0','Données non certifiées','Interdit comme source principale','Vérification des sources officielles indispensable','AIRAC','Normalisation','Partage et adaptation libres','sans restriction supplémentaire','code de Balloon Companion','hors ligne','OpenStreetMap','OSM du 2026-11-14'])assert.ok(notice.includes(expected),expected);
+ const links=nodes.filter(n=>n.type==='a').map(n=>n.props.href);assert.ok(links.includes('https://www.openaip.net/'));assert.ok(links.includes('https://creativecommons.org/licenses/by-nc/4.0/'));for(const country of ['fr','be','gb','ma'])assert.ok(links.includes(`https://storage.openaip.net/openaip-system-exports/${country}_asp.geojson`));
+ assert.doesNotMatch(text(original),/OpenAIP/);assert.match(text(h.PowerLineInformation({state:failed,includeAirspaces:true})),/HTTP 503/);
+});

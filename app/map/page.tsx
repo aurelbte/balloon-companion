@@ -959,7 +959,7 @@ export default function MapPage() {
                 Lignes électriques
                 <input type="checkbox" checked={showPowerLines} onChange={(event) => setShowPowerLines(event.target.checked)} className="h-5 w-5 accent-[var(--bc-color-action)]" />
               </label>
-              <PowerLineInformation state={powerLineState} />
+              <PowerLineInformation state={powerLineState} includeAirspaces />
               </div>
               <label className="flex min-h-10 items-center justify-between gap-3 text-xs font-semibold">
                 Obstacles

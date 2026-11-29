@@ -1,5 +1,5 @@
 "use client";
-import {AirspaceDataNoticeControl,OPENAIP_MAP_ATTRIBUTION} from "../../lib/airspaceLegalNotice.ts";
+import {OPENAIP_MAP_ATTRIBUTION} from "../../lib/airspaceLegalNotice.ts";
 
 import { PowerLineInformation, PowerLineWarning } from "../PowerLineInformation";
 
@@ -148,7 +148,7 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
       interactive: true,
     });
     mapRef.current = map;
-    map.addControl(new AirspaceDataNoticeControl(), "bottom-left");
+
     map.addControl(
       new maplibregl.NavigationControl({
         showCompass: true,
@@ -377,7 +377,7 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
                 className={`min-h-11 rounded-xl border px-2 text-xs font-semibold disabled:opacity-40 ${active ? "border-sky-300 bg-sky-700" : "border-white/20 bg-black/30"}`}>
                 {label}
               </button>
-              {label === "Lignes électriques" && <PowerLineInformation state={powerState} above />}
+              {label === "Lignes électriques" && <PowerLineInformation state={powerState} above includeAirspaces />}
               </div>
             ))}
           </div>

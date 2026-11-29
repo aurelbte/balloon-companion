@@ -1,5 +1,5 @@
 "use client";
-import {AirspaceDataNoticeControl,OPENAIP_MAP_ATTRIBUTION} from "../lib/airspaceLegalNotice.ts";
+import {OPENAIP_MAP_ATTRIBUTION} from "../lib/airspaceLegalNotice.ts";
 
 import { PowerLineWarning } from "./PowerLineInformation";
 
@@ -356,7 +356,7 @@ export default function PreparationMap({
       attributionControl: { compact: true },
     });
     mapRef.current = map;
-    map.addControl(new AirspaceDataNoticeControl(), "bottom-left");
+
     map.addControl(
       new maplibregl.NavigationControl({
         showCompass: true,
