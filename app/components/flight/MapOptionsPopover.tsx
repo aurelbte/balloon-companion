@@ -1,5 +1,6 @@
 "use client";
 
+import {AirspaceInformation} from "../AirspaceInformation";
 import { PowerLineInformation } from "../PowerLineInformation";
 import type { PreparationPowerLineState } from "../../lib/preparationPowerLines";
 
@@ -166,6 +167,8 @@ export default function MapOptionsPopover({
                 onClick={() => toggle(key)}
                 style={{
                   width: "100%",
+                  minWidth: 0,
+                  flex: "1 1 0",
                   justifyContent: "space-between",
                   textAlign: "left",
                 }}
@@ -192,7 +195,8 @@ export default function MapOptionsPopover({
                   {checked ? "✓" : ""}
                 </span>
               </Chip>
-              {key === "powerLines" && <PowerLineInformation state={powerLineState} includeAirspaces />}
+              {key === "airspaces" && <AirspaceInformation />}
+              {key === "powerLines" && <PowerLineInformation state={powerLineState} />}
               </div>
             );
           })}

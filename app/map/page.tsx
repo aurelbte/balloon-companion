@@ -1,5 +1,6 @@
 "use client";
 
+import {AirspaceInformation} from "../components/AirspaceInformation";
 import { PowerLineInformation } from "../components/PowerLineInformation";
 import type { PreparationPowerLineState } from "../lib/preparationPowerLines";
 
@@ -943,7 +944,8 @@ export default function MapPage() {
                 <input type="radio" name="analysis-base-map" checked={baseMap === "satellite"} disabled={!satelliteAvailable} onChange={() => updateDisplay("satellite", true)} className="h-5 w-5 accent-[var(--bc-color-action)]" />
               </label>
               <p className="mb-1 mt-2 border-t border-white/10 pt-2 text-[9px] font-semibold uppercase tracking-wider text-white/55">Superposition</p>
-              <label className="flex min-h-10 items-center justify-between gap-3 text-xs font-semibold">
+              <div className="flex items-center">
+              <label className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 text-xs font-semibold">
                 Espaces aériens
                 <input
                   type="checkbox"
@@ -954,12 +956,14 @@ export default function MapPage() {
                   className="h-5 w-5 accent-[var(--bc-color-action)]"
                 />
               </label>
+              <AirspaceInformation />
+              </div>
               <div className="flex items-center">
               <label className="flex min-h-10 flex-1 items-center justify-between gap-3 text-xs font-semibold">
                 Lignes électriques
                 <input type="checkbox" checked={showPowerLines} onChange={(event) => setShowPowerLines(event.target.checked)} className="h-5 w-5 accent-[var(--bc-color-action)]" />
               </label>
-              <PowerLineInformation state={powerLineState} includeAirspaces />
+              <PowerLineInformation state={powerLineState} />
               </div>
               <label className="flex min-h-10 items-center justify-between gap-3 text-xs font-semibold">
                 Obstacles

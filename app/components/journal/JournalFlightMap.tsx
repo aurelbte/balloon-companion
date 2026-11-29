@@ -1,6 +1,7 @@
 "use client";
 import {OPENAIP_MAP_ATTRIBUTION} from "../../lib/airspaceLegalNotice.ts";
 
+import {AirspaceInformation} from "../AirspaceInformation";
 import { PowerLineInformation, PowerLineWarning } from "../PowerLineInformation";
 
 import { memo, useEffect, useRef, useState } from "react";
@@ -377,7 +378,8 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
                 className={`min-h-11 rounded-xl border px-2 text-xs font-semibold disabled:opacity-40 ${active ? "border-sky-300 bg-sky-700" : "border-white/20 bg-black/30"}`}>
                 {label}
               </button>
-              {label === "Lignes électriques" && <PowerLineInformation state={powerState} above includeAirspaces />}
+              {label === "Espaces aériens" && <AirspaceInformation above />}
+              {label === "Lignes électriques" && <PowerLineInformation state={powerState} above />}
               </div>
             ))}
           </div>

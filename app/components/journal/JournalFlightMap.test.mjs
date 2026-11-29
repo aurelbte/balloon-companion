@@ -60,6 +60,7 @@ function harness(t, satelliteKey = "test-key") {
     stop() { this.stops++; }
   }
   const mocks = {
+    "../AirspaceInformation": {AirspaceInformation:"airspace-info"},
     "../PowerLineInformation": { PowerLineWarning: "power-line-warning", PowerLineInformation: "power-line-info" },
     react,
     "../../hooks/useAirspaceCoverage": { useAirspaceCoverage: input => { coverageInput = input; return coverage; } },
