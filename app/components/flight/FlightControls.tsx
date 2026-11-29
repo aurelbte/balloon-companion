@@ -52,6 +52,9 @@ export default function FlightControls({
         gap: "var(--bc-space-2)",
         alignItems: "flex-end",
         zIndex: "var(--bc-z-panel)",
+        // The wide start/stop button must not make the empty space beside the
+        // narrower map controls intercept taps on the airspace card underneath.
+        pointerEvents: "none",
       }}
     >
       <div
@@ -64,6 +67,7 @@ export default function FlightControls({
           borderRadius: "var(--bc-radius-dock)",
           boxShadow: "var(--bc-shadow-card)",
           backdropFilter: "blur(20px)",
+          pointerEvents: "auto",
         }}
       >
         <FloatingAction
@@ -129,6 +133,7 @@ export default function FlightControls({
       {!isTracking ? (
         <Button
           onClick={onStartTracking}
+          style={{ pointerEvents: "auto" }}
           className="text-[11px] tracking-[0.04em]"
           title="Démarrer le suivi"
           aria-label="Démarrer l'enregistrement du vol"
@@ -140,6 +145,7 @@ export default function FlightControls({
         <Button
           variant="danger"
           onClick={onStopTracking}
+          style={{ pointerEvents: "auto" }}
           className="text-[11px] tracking-[0.04em]"
           title="Arrêter le suivi"
           aria-label="Arrêter l'enregistrement du vol"
