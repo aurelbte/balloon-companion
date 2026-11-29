@@ -52,7 +52,7 @@ test('real four exports: validate complete compressed inventory locally, no R2',
 
 test('frozen staging resume and disabled-by-default refresh never publish',async()=>{
  const source=await fixture();try{const p=await buildAirspacePlan({source,createdAt:date}),{mkdir}=await import('node:fs/promises');
- const root=join(source,'frozen');await mkdir(root);for(const i of p.items)await writeFile(join(root,i.key.split('/').at(-1)),i.body);await writeFile(join(root,'manifest.json'),p.manifestItem.body);
+ const root=join(source,'frozen');await mkdir(root);for(const i of p.items)await writeFile(join(root,i.key.split('/').at(-1)),i.body);await writeFile(join(root,'manifest.json'),p.manifestItem.body);await writeFile(join(root,'NOTICE.txt'),p.noticeItem.body);
  const loaded=await readAirspacePlan(root);assert.equal(loaded.reference.sha256,p.reference.sha256);
  let reviewed=0;const r=await refreshAirspaces({enabled:true,acquire:async()=>source,prepare:async()=>loaded,review:async()=>{reviewed++;}});assert.equal(r.status,'AWAITING_MANUAL_PUBLICATION');assert.equal(reviewed,1);
  }finally{await rm(source,{recursive:true});}
@@ -70,5 +70,24 @@ test('dedicated S3 adapter reuses safe configuration and conditional headers wit
 test('unchanged source bytes never create a new remote version, even with newer acquisition metadata',async()=>{
  const source=await fixture();try{const p=await buildAirspacePlan({source,createdAt:date,acquiredAt:date}),store=new Store();await publishAirspacePlan(p,store,approved);const before=store.writes.length;
  const q=await buildAirspacePlan({source,createdAt:'2026-11-29T12:00:00.000Z',acquiredAt:'2026-11-29T12:00:00.000Z'});assert.notEqual(q.reference.sha256,p.reference.sha256);const result=await publishAirspacePlan(q,store,approved);assert.equal(result.reason,'CONTENT_UNCHANGED');assert.equal(store.writes.length,before);
+ }finally{await rm(source,{recursive:true});}
+});
+
+test('prefix isolation and existing THT configuration reuse never mutate config or access another prefix',async()=>{
+ const {readAirspaceR2Config,createAirspaceR2Store}=await import('./publish-airspaces-r2.mjs');const env={R2_ACCOUNT_ID:'a'.repeat(32),R2_ACCESS_KEY_ID:'test-id',R2_SECRET_ACCESS_KEY:'test-secret',R2_BUCKET_OSM_POWER_LINES:'bc-test-public',R2_OSM_PUBLIC_BASE_URL:'https://public.invalid',R2_OSM_CORS_ORIGINS:'https://bc.invalid',R2_OSM_PREFIX:'osm-power-lines'};const before=JSON.stringify(env),config=readAirspaceR2Config(env);assert.equal(config.prefix,'airspaces');assert.equal(JSON.stringify(env),before);
+ let calls=0;const store=createAirspaceR2Store(config,{send:async()=>{calls++;}});await assert.rejects(store.get('osm-power-lines/manifest.json'),/NON_AIRSPACE/);await assert.rejects(store.put({key:'aeronautical-obstacles/active.json'},{}),/NON_AIRSPACE/);await assert.rejects(store.put({key:'airspaces/active.json'},{}),/CONDITIONAL_WRITE/);assert.equal(calls,0);
+});
+test('read-only authenticated check scopes listing, defers only denied bucket CORS and never tests writing',async()=>{
+ const {checkAirspaceRemote}=await import('./publish-airspaces-r2.mjs'),source=await fixture();try{const p=await buildAirspacePlan({source,createdAt:date}),commands=[];const client={send:async c=>{commands.push(c.constructor.name);if(c.constructor.name==='ListObjectsV2Command'){assert.equal(c.input.Prefix,'airspaces/');return{};}const e=Object.assign(Error('denied'),{name:c.constructor.name==='GetBucketCorsCommand'?'AccessDenied':'NoSuchKey',$metadata:{httpStatusCode:c.constructor.name==='GetBucketCorsCommand'?403:404}});throw e;}};
+ const r=await checkAirspaceRemote(p,{bucket:'bc-test',origins:['https://bc.invalid']},{client});assert.equal(r.credentialsVerified,true);assert.equal(r.writeAccessVerified,null);assert.equal(r.bucketCorsVerified,false);assert.equal(r.publicCorsVerified,false);assert.ok(!commands.includes('PutObjectCommand'));
+ const bad={send:async c=>{if(c.constructor.name==='GetBucketCorsCommand')return{CORSRules:[{AllowedOrigins:['https://bc.invalid'],AllowedMethods:['GET','HEAD']}]};return{};}};await assert.rejects(checkAirspaceRemote(p,{bucket:'bc-test',origins:['https://bc.invalid']},{client:bad}),/CORS_MISMATCH/);
+ }finally{await rm(source,{recursive:true});}
+});
+test('license evidence, verified acquisition and notice integrity are enforced before publication mode',async()=>{
+ const {verifyAirspaceLicenseEvidence,verifyAirspaceEligibility}=await import('./publish-airspaces-r2.mjs'),{createHash}=await import('node:crypto'),source=await fixture();try{
+ const p=await buildAirspacePlan({source,createdAt:date,acquiredAt:date});assert.ok(p.manifest.dataNotice);assert.equal(p.noticeItem.body.length,p.manifest.dataNotice.bytes);assert.throws(()=>verifyAirspaceEligibility(p),/VERIFIED_ACQUISITION/);
+ const hash=b=>createHash('sha256').update(b).digest('hex'),artifacts=[];for(const [i,url]of ['https://www.openaip.net/','https://creativecommons.org/licenses/by-nc/4.0/legalcode.en'].entries()){const body=Buffer.from(i===0?'CC BY-NC 4.0 paid/commercial applications':'license test fixture'),header=Buffer.from('HTTP/2 200\r\n');const durableEvidence=join(source,`body${i}`),durableHeadersEvidence=join(source,`headers${i}`);await writeFile(durableEvidence,body);await writeFile(durableHeadersEvidence,header);artifacts.push({url,httpStatuses:[200],bodySha256:hash(body),headersSha256:hash(header),bytes:body.length,durableEvidence,durableHeadersEvidence});}
+ const index=join(source,'evidence.json');await writeFile(index,JSON.stringify({schema:1,artifacts}));assert.equal((await verifyAirspaceLicenseEvidence(index)).verified,true);await writeFile(artifacts[0].durableEvidence,'corrupt');await assert.rejects(verifyAirspaceLicenseEvidence(index),/SHA_MISMATCH/);
+ p.noticeItem.body=Buffer.from('corrupt');assert.throws(()=>validateAirspacePlan(p),/NOTICE_INTEGRITY/);
  }finally{await rm(source,{recursive:true});}
 });

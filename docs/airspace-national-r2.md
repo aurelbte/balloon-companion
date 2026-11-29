@@ -1,5 +1,10 @@
 # Espaces aériens nationaux : infrastructure R2 préparée, inactive
 
+> Suite du chantier : [première publication réelle réussie, contrôles et rollback](airspace-national-first-publication.md).
+> La CLI permet désormais une publication explicite avec preuves et contrôles ;
+> la première publication réelle a réussi ; son pointeur est actif, sans bascule de production.
+
+
 > Mise à jour : acquisition publique réelle et conditions OpenAIP vérifiées dans
 > [le rapport de conformité](airspace-openaip-compliance-acquisition.md).
 > Les mentions ci-dessous sur les dates inconnues et les droits à confirmer décrivent

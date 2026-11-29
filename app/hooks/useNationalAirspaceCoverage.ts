@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import type {UseAirspaceCoverageInput,UseAirspaceCoverageResult} from './useAirspaceCoverage';
 import {countriesForBounds} from '../lib/airspaceNationalDataset';
 import {NationalAirspaceProvider,type NationalViewResult} from '../lib/airspaceNationalProvider';
+import {createRemoteNationalProvider} from '../lib/airspaceNationalRemote';
 import {isPositionInsideAirspaceGeometry} from '../lib/flightContext';
 import {mergeAirspaceFeatureCollections,type AirspaceFeatureCollection} from '../lib/openaip';
 import type {GeographicBounds} from '../lib/airspaceTiles';
@@ -9,7 +10,9 @@ import type {AirspaceCoverageStatus} from '../services/airspaceTileLoader';
 
 let shared:NationalAirspaceProvider|null=null;
 const EMPTY:AirspaceFeatureCollection={type:'FeatureCollection',features:[]};
-const NOTICE='Exports OpenAIP locaux · cycle AIRAC non attesté · non exhaustif';
+const REMOTE=process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER==='r2';
+const NOTICE=`Exports OpenAIP ${REMOTE?'R2':'locaux'} · cycle AIRAC non attesté · non exhaustif`;
+export function createDevelopmentNationalProvider(){return REMOTE?createRemoteNationalProvider({publicBase:process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL??''}):new NationalAirspaceProvider();}
 function scopeBounds(input:UseAirspaceCoverageInput):GeographicBounds|null{
  const viewport=input.explorationEnabled?input.viewport?.bounds:null;
  const gps=input.position&&!input.isPositionStale?input.position:null;
@@ -32,7 +35,7 @@ export function nationalCoveragePresentation(result:NationalViewResult|null,load
 }
 /** Countries are loaded whole: no 24-tile cap, no clipping and no zoom filter on SIV/FIS acquisition. */
 export function useNationalAirspaceCoverage(input:UseAirspaceCoverageInput):UseAirspaceCoverageResult{
- const [provider]=useState(()=>shared??=new NationalAirspaceProvider());
+ const [provider]=useState(()=>shared??=createDevelopmentNationalProvider());
  const [snapshot,setSnapshot]=useState<{key:string;result:NationalViewResult}|null>(null),[loading,setLoading]=useState(false),[online,setOnline]=useState(()=>typeof navigator==='undefined'||navigator.onLine),[retry,setRetry]=useState(0);
  const epoch=useRef(0);const bounds=scopeBounds(input),key=bounds?JSON.stringify(bounds):'';
  useEffect(()=>{const refresh=()=>{setOnline(navigator.onLine);setRetry(n=>n+1);};window.addEventListener('online',refresh);window.addEventListener('offline',refresh);return()=>{window.removeEventListener('online',refresh);window.removeEventListener('offline',refresh);};},[]);

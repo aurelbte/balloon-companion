@@ -1,5 +1,10 @@
 # OpenAIP — conditions vérifiées et acquisition nationale
 
+> Suite du chantier : [première publication réelle réussie, contrôles et rollback](airspace-national-first-publication.md).
+> La CLI permet désormais une publication explicite avec preuves et contrôles ;
+> la première publication réelle a réussi ; son pointeur est actif, sans bascule de production.
+
+
 État du lot : acquisition locale réelle et dry-run uniquement. Aucune publication R2,
 aucun ordonnanceur installé, aucun choix de fournisseur distant activé.
 

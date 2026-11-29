@@ -12,6 +12,7 @@ export interface RemoteEntry extends NationalEntry {
 export interface RemoteManifest {
  schema:1;adapter:typeof NATIONAL_ADAPTER_VERSION;version:string;createdAt:string;
  airac:{status:'UNATTESTED';cycle:null};entries:RemoteEntry[];license?:typeof OPENAIP_DATA_LICENSE;
+ dataNotice?:{key:string;sha256:string;bytes:number;contentType:'text/plain; charset=utf-8'};
 }
 export interface ManifestReference {version:string;sha256:string;bytes:number;}
 export interface ActiveAirspaceManifest {schema:1;current:ManifestReference;previous:ManifestReference|null;}
@@ -26,6 +27,7 @@ export function parseActive(value:unknown):ActiveAirspaceManifest{
 export function parseRemoteManifest(value:unknown):RemoteManifest{
  const m=value as RemoteManifest;
  requireThat(m?.schema===1&&m.adapter===NATIONAL_ADAPTER_VERSION&&hash(m.version)&&date(m.createdAt)&&m.airac?.status==='UNATTESTED'&&m.airac.cycle===null&&Array.isArray(m.entries)&&m.entries.length===4,'INVALID_REMOTE_MANIFEST');
+ if(m.dataNotice!==undefined)requireThat(m.dataNotice.key===`${AIRSPACE_PREFIX}/versions/${m.version}/NOTICE.txt`&&hash(m.dataNotice.sha256)&&Number.isSafeInteger(m.dataNotice.bytes)&&m.dataNotice.bytes>0&&m.dataNotice.bytes<1024*1024&&m.dataNotice.contentType==='text/plain; charset=utf-8','INVALID_DATA_NOTICE');
  if(m.license!==undefined)requireThat(JSON.stringify(m.license)===JSON.stringify(OPENAIP_DATA_LICENSE),'INVALID_DATA_LICENSE');
  validateNationalManifest({schema:1,adapter:m.adapter,checkedAt:0,entries:m.entries,missing:[]});
  for(const e of m.entries){requireThat(e.key===`${AIRSPACE_PREFIX}/versions/${m.version}/${e.country}.geojson.gz`&&hash(e.gzipSha256)&&Number.isSafeInteger(e.gzipBytes)&&e.gzipBytes>0&&e.gzipBytes<=32*1024*1024&&
