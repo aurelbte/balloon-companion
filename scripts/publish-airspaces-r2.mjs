@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** Dedicated infrastructure. CLI is offline dry-run only until redistribution approval. */
+import {OPENAIP_DATA_LICENSE} from '../app/lib/airspaceLegalNotice.ts';
 import {createHash} from 'node:crypto';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {realpath,readFile,writeFile,mkdir} from 'node:fs/promises';
@@ -20,13 +21,18 @@ export async function buildAirspacePlan({source,acquiredAt=null,createdAt=new Da
  const root=await realpath(source??join(homedir(),'Downloads')),repo=await realpath(new URL('..',import.meta.url));
  const rel=relative(repo,root);check(rel&&(rel==='..'||rel.startsWith('../')||isAbsolute(rel)),'SOURCE_MUST_BE_OUTSIDE_GIT');
  const files=await Promise.all(NATIONAL_COUNTRIES.map(c=>readLocalNationalFile(c,root)));
- const version=sha(encode({adapter:NATIONAL_ADAPTER_VERSION,createdAt,acquiredAt,files:files.map(f=>f.entry)}));
+ let acquisitions=null;try{acquisitions=JSON.parse(await readFile(join(root,'acquisition.json'),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
+ if(acquisitions){check(acquiredAt===null,'ACQUISITION_DATE_OVERRIDE_REFUSED');check(acquisitions.schema===1&&acquisitions.adapter===NATIONAL_ADAPTER_VERSION&&Array.isArray(acquisitions.entries)&&acquisitions.entries.length===4&&iso(acquisitions.snapshotCreatedAt),'INVALID_ACQUISITION_LEDGER');createdAt=acquisitions.snapshotCreatedAt;}
+ const version=sha(encode(acquisitions?{adapter:NATIONAL_ADAPTER_VERSION,files:files.map(f=>[f.entry.country,f.entry.version])}:{adapter:NATIONAL_ADAPTER_VERSION,createdAt,acquiredAt,files:files.map(f=>f.entry)}));
  const entries=[],items=[];
  for(const f of files){const body=gzipSync(f.bytes,{level:9}),key=`${AIRSPACE_PREFIX}/versions/${version}/${f.entry.country}.geojson.gz`;
-  entries.push({...f.entry,key,gzipSha256:sha(body),gzipBytes:body.length,acquiredAt,provenance:{provider:'OpenAIP',method:'national-geojson-export',acquisitionEvidence:acquiredAt?'operator-declared':'unknown'}});
+  const record=acquisitions?.entries.find(e=>e.country===f.entry.country);
+  if(acquisitions)check(record&&record.sha256===f.entry.version&&record.bytes===f.entry.bytes&&iso(record.acquiredAt)&&record.sourceUrl===`https://storage.openaip.net/openaip-system-exports/${f.entry.country.toLowerCase()}_asp.geojson`&&(record.acquisitionResponse??record.lastResponse)?.status===200&&(record.acquisitionResponse??record.lastResponse).completedAt===record.acquiredAt&&iso((record.acquisitionResponse??record.lastResponse).startedAt)&&Date.parse((record.acquisitionResponse??record.lastResponse).startedAt)<=Date.parse(record.acquiredAt),'ACQUISITION_LEDGER_MISMATCH');
+  const acquisition=record?{sourceUrl:record.sourceUrl,etag:(record.acquisitionResponse??record.lastResponse).etag,lastModified:(record.acquisitionResponse??record.lastResponse).lastModified,acquiredAt:record.acquiredAt,sha256:record.sha256,bytes:record.bytes,httpStatus:200}:undefined;
+  entries.push({...f.entry,key,gzipSha256:sha(body),gzipBytes:body.length,acquiredAt:record?.acquiredAt??acquiredAt,...(acquisition?{acquisition}:{}),provenance:{provider:'OpenAIP',method:'national-geojson-export',acquisitionEvidence:record?'verified-http-get':acquiredAt?'operator-declared':'unknown'}});
   items.push({key,body,sha256:sha(body),contentType:'application/geo+json',contentEncoding:'gzip',cacheControl:CACHE_CONTROL});
  }
- const manifest=parseRemoteManifest({schema:1,adapter:NATIONAL_ADAPTER_VERSION,version,createdAt,airac:{status:'UNATTESTED',cycle:null},entries});
+ const manifest=parseRemoteManifest({schema:1,adapter:NATIONAL_ADAPTER_VERSION,version,createdAt,airac:{status:'UNATTESTED',cycle:null},entries,license:OPENAIP_DATA_LICENSE});
  const body=encode(manifest),manifestItem={key:`${AIRSPACE_PREFIX}/versions/${version}/manifest.json`,body,sha256:sha(body),contentType:'application/json',cacheControl:CACHE_CONTROL};
  const plan={manifest,items,manifestItem,reference:{version,sha256:sha(body),bytes:body.length}};validateAirspacePlan(plan);return plan;
 }
@@ -80,6 +86,16 @@ export async function publishAirspacePlan(plan,store,{redistributionApproved=fal
  check(redistributionApproved,'REDISTRIBUTION_NOT_APPROVED');check(typeof verifyPublic==='function','PUBLIC_CORS_VERIFIER_REQUIRED');validateAirspacePlan(plan);
  check(plan.manifest.entries.every(e=>e.acquiredAt!==null),'ACQUISITION_DATE_REQUIRED');
  const previous=await store.get(`${AIRSPACE_PREFIX}/active.json`);if(previous)parseActive(JSON.parse(previous.body));
+ if(previous){
+  const ref=parseActive(JSON.parse(previous.body)).current,stored=await store.get(`${AIRSPACE_PREFIX}/versions/${ref.version}/manifest.json`);
+  check(stored&&stored.body.length===ref.bytes&&sha(stored.body)===ref.sha256,'ACTIVE_MANIFEST_INVALID');const m=parseRemoteManifest(JSON.parse(stored.body));check(m.version===ref.version,'ACTIVE_VERSION_INVALID');
+  if(m.adapter===plan.manifest.adapter&&m.entries.every(e=>plan.manifest.entries.some(n=>n.country===e.country&&n.version===e.version))){
+   const items=[];for(const e of m.entries){const item=await store.get(e.key);check(item,'ACTIVE_ARTIFACT_MISSING');items.push({...item,key:e.key,sha256:e.gzipSha256});}
+   validateAirspacePlan({manifest:m,items,manifestItem:{...stored,key:`${AIRSPACE_PREFIX}/versions/${ref.version}/manifest.json`,sha256:ref.sha256},reference:ref});await verifyPublic([...items,{...stored,key:`${AIRSPACE_PREFIX}/versions/${ref.version}/manifest.json`}]);
+   return{alreadyActive:true,reason:'CONTENT_UNCHANGED'};
+  }
+ }
+
  for(const item of plan.items)await immutable(store,item);
  // Verify public gzip decoding, headers, hashes and CORS before publishing even the versioned manifest.
  await verifyPublic(plan.items);
@@ -105,18 +121,18 @@ export async function rollbackAirspaces(store,options={}){
  const plan={manifest:m,items,manifestItem:{key:`${AIRSPACE_PREFIX}/versions/${ref.version}/manifest.json`,...r,sha256:ref.sha256},reference:ref};validateAirspacePlan(plan);
  await options.verifyPublic([...items,plan.manifestItem]);await commitPointer(store,{schema:1,current:ref,previous:p.current},active);
 }
-/** No automatic export acquisition: no documented/licensed download endpoint is assumed. */
+/** Explicit opt-in orchestration; unchanged cohorts never prepare or publish a new version. */
 export async function refreshAirspaces({enabled=false,acquire,prepare,review}={}){
  if(!enabled)return{status:'DISABLED'};check(typeof acquire==='function'&&typeof prepare==='function'&&typeof review==='function','REFRESH_HANDLERS_REQUIRED');
- const input=await acquire();const plan=await prepare(input);validateAirspacePlan(plan);await review(plan);return{status:'AWAITING_MANUAL_PUBLICATION',version:plan.manifest.version};
+ const input=await acquire();if(input?.changed===false)return{status:'UNCHANGED',version:input.state?.contentFingerprint??null};const plan=await prepare(input);validateAirspacePlan(plan);await review(plan);return{status:'AWAITING_MANUAL_PUBLICATION',version:plan.manifest.version};
 }
 export async function main(args=process.argv.slice(2)){
- check(!args.includes('--publish'),'PUBLICATION_DISABLED_PENDING_RIGHTS_REVIEW');
+ check(!args.includes('--publish'),'PUBLICATION_DISABLED_IN_PREPARATION_MODE');
  check(args.every((v,i)=>v==='--dry-run'||['--source','--output','--acquired-at'].includes(v)||(i>0&&['--source','--output','--acquired-at'].includes(args[i-1]))),'UNKNOWN_ARGUMENT');
  const arg=name=>{const i=args.indexOf(name);return i<0?undefined:args[i+1];};
  const plan=await buildAirspacePlan({source:arg('--source'),acquiredAt:arg('--acquired-at')??null});
  const output=arg('--output');if(output){const root=await realpath(resolve(output)),repo=await realpath(resolve(new URL('..',import.meta.url).pathname)),r=relative(repo,root);check(r&&(r==='..'||r.startsWith('../')||isAbsolute(r)),'OUTPUT_MUST_BE_OUTSIDE_GIT');
-  for(const item of [...plan.items,plan.manifestItem]){const path=join(root,item.key);await mkdir(resolve(path,'..'),{recursive:true});await writeFile(path,item.body,{flag:'wx'});}}
+  for(const item of [...plan.items,plan.manifestItem]){const path=join(root,item.key);await mkdir(resolve(path,'..'),{recursive:true});try{await writeFile(path,item.body,{flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;check(sha(await readFile(path))===sha(item.body),'LOCAL_OUTPUT_CONFLICT');}}}
  console.log(JSON.stringify({mode:'DRY_RUN',version:plan.manifest.version,objects:5,countries:plan.manifest.entries.map(e=>({country:e.country,zones:e.count,rawBytes:e.bytes,gzipBytes:e.gzipBytes,acquiredAt:e.acquiredAt})),totalBytes:[...plan.items,plan.manifestItem].reduce((n,i)=>n+i.body.length,0),airac:'UNATTESTED',publicationEnabled:false},null,2));
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)main().catch(()=>{console.error('AIRSPACE_PREPARATION_FAILED: vérifier les arguments et les exports locaux ; aucun secret affiché.');process.exitCode=1;});

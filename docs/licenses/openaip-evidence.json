@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "source": "HTTPS official publisher and CC downloads; no API key",
+  "artifacts": [
+    {
+      "url": "https://www.openaip.net/",
+      "recordedAtUtc": "2026-11-28T16:54:26.893Z",
+      "recordedAtEvidence": "local filesystem completion of curl download",
+      "httpStatuses": [
+        200
+      ],
+      "bodySha256": "03446d1b334d95c8e8d7e8bbd6ff7959c6b71f388738cf99fd9566a5ffb7c1db",
+      "headersSha256": "9bef45e76767d08cd8d22f392976bdd38b1ba6dc743df8293127e10ac1b6fbc9",
+      "bytes": 57250,
+      "localEvidence": "/tmp/bc-airspaces-openaip-evidence/site.html",
+      "claim": "Licence et permission spécifique d’intégration dans les applications payantes",
+      "durableEvidence": "/Users/aurelienboitte/BalloonCompanion-Data/openaip-national/license-evidence/20261128/site.html",
+      "durableHeadersEvidence": "/Users/aurelienboitte/BalloonCompanion-Data/openaip-national/license-evidence/20261128/site.headers"
+    },
+    {
+      "url": "https://www.openaip.net/legal",
+      "recordedAtUtc": "2026-11-28T16:54:49.188Z",
+      "recordedAtEvidence": "local filesystem completion of curl download",
+      "httpStatuses": [
+        200
+      ],
+      "bodySha256": "7719ce83357d5977f231b8536fe0a01f52350e93f3bbd816eb5d0043dee739f4",
+      "headersSha256": "277414ca3a52eb1afa534269f460ce27771e968315a1eb4b3d7345d1d8ea1012",
+      "bytes": 3879,
+      "localEvidence": "/tmp/bc-airspaces-openaip-evidence/legal.html",
+      "claim": "Page juridique : HTTP 200 mais coquille JavaScript non exploitable ; aucune condition de cette page présumée",
+      "durableEvidence": "/Users/aurelienboitte/BalloonCompanion-Data/openaip-national/license-evidence/20261128/legal.html",
+      "durableHeadersEvidence": "/Users/aurelienboitte/BalloonCompanion-Data/openaip-national/license-evidence/20261128/legal.headers"
+    },
+    {
+      "url": "https://creativecommons.org/licenses/by-nc/4.0/legalcode.en",
+      "recordedAtUtc": "2026-11-28T16:54:49.277Z",
+      "recordedAtEvidence": "local filesystem completion of curl download",
+      "httpStatuses": [
+        200
+      ],
+      "bodySha256": "26c0ce306be6fa6bee8cb134ce2b66d1cfe30030d2296ac8b23a2770dda3f0d5",
+      "headersSha256": "b2465207e7b68d83c71514441dbe7e4a46b40e5aed74a4a1beaf8e9589de9612",
+      "bytes": 50812,
+      "localEvidence": "/tmp/bc-airspaces-openaip-evidence/cc-legalcode.html",
+      "claim": "Texte juridique CC BY-NC 4.0",
+      "durableEvidence": "/Users/aurelienboitte/BalloonCompanion-Data/openaip-national/license-evidence/20261128/cc-legalcode.html",
+      "durableHeadersEvidence": "/Users/aurelienboitte/BalloonCompanion-Data/openaip-national/license-evidence/20261128/cc.headers"
+    }
+  ],
+  "note": "Raw HTML outside Git. The legal route returned HTTP 200 with an unrendered JavaScript shell, not readable legal terms. OpenAIP homepage contains the commercial-application permission; CC standard remains NonCommercial. No general commercial resale permission inferred.",
+  "durableEvidenceRoot": "/Users/aurelienboitte/BalloonCompanion-Data/openaip-national/license-evidence/20261128"
+}

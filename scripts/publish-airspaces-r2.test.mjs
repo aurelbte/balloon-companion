@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir,homedir} from 'node:os';
 import {join} from 'node:path';
 import {existsSync} from 'node:fs';
@@ -12,6 +12,7 @@ class Store{
  async put(i,c){if(this.failKey===i.key)throw Error('SIMULATED_INTERRUPTION');const old=this.objects.get(i.key);if(c.IfNoneMatch&&old||c.IfMatch&&old?.etag!==c.IfMatch)throw Error('PRECONDITION_FAILED');this.objects.set(i.key,{...i,body:Buffer.from(i.body),etag:JSON.stringify(this.writes.length)});this.writes.push(i.key);}
 }
 async function fixture(){const source=await mkdtemp(join(tmpdir(),'bc-airspace-r2-'));for(const country of ['FR','BE','GB','MA'])await writeFile(join(source,country.toLowerCase()+'_asp.geojson'),JSON.stringify({type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Polygon',coordinates:[[[3,50],[4,50],[4,51],[3,51],[3,50]]]},properties:{_id:country,country,name:country,type:33,lowerLimit:{value:0,unit:1,referenceDatum:0},upperLimit:{value:100,unit:6,referenceDatum:2}}}]}));return source;}
+async function changeSource(source){const path=join(source,'fr_asp.geojson'),raw=JSON.parse(await readFile(path,'utf8'));raw.features[0].properties.name+=' changed';await writeFile(path,JSON.stringify(raw));}
 const approved={redistributionApproved:true,verifyPublic:async()=>{}};
 test('four validated gzip objects, deterministic plan, corruption and default gates',async()=>{
  const source=await fixture();try{const p=await buildAirspacePlan({source,createdAt:date,acquiredAt:date}),q=await buildAirspacePlan({source,createdAt:date,acquiredAt:date});assert.equal(p.reference.sha256,q.reference.sha256);assert.equal(p.items.length,4);validateAirspacePlan(p);
@@ -27,7 +28,7 @@ test('interruption, resume, manifest last, public CORS failure, conditional comm
  await assert.rejects(publishAirspacePlan(p,store,approved),/INTERRUPTION/);assert.equal(await store.get('airspaces/active.json'),null);assert.equal(await store.get(p.manifestItem.key),null);
  store.failKey=null;await assert.rejects(publishAirspacePlan(p,store,{...approved,verifyPublic:async()=>{throw Error('CORS');}}),/CORS/);assert.equal(await store.get('airspaces/active.json'),null);
  await publishAirspacePlan(p,store,approved);assert.equal(store.writes.filter(k=>k===p.items[0].key).length,1);assert.equal(store.writes.at(-2),p.manifestItem.key);assert.equal(store.writes.at(-1),'airspaces/active.json');
- const q=await buildAirspacePlan({source,createdAt:'2026-11-29T12:00:00.000Z',acquiredAt:date});await publishAirspacePlan(q,store,approved);await rollbackAirspaces(store,approved);
+ await changeSource(source);const q=await buildAirspacePlan({source,createdAt:'2026-11-29T12:00:00.000Z',acquiredAt:date});await publishAirspacePlan(q,store,approved);await rollbackAirspaces(store,approved);
  assert.equal(JSON.parse((await store.get('airspaces/active.json')).body).current.version,p.manifest.version);
  // A mismatched existing object is never overwritten.
  store.objects.get(q.items[0].key).body=Buffer.from('corrupt');await assert.rejects(publishAirspacePlan(q,store,approved),/REMOTE_INTEGRITY/);
@@ -35,7 +36,7 @@ test('interruption, resume, manifest last, public CORS failure, conditional comm
 });
 test('concurrent active pointer edit cannot be silently overwritten',async()=>{
  const source=await fixture();try{const p=await buildAirspacePlan({source,createdAt:date,acquiredAt:date}),store=new Store();await publishAirspacePlan(p,store,approved);
- const q=await buildAirspacePlan({source,createdAt:'2026-11-29T12:00:00.000Z',acquiredAt:date});await assert.rejects(publishAirspacePlan(q,store,{...approved,verifyPublic:async()=>{store.objects.get('airspaces/active.json').etag='changed';}}),/PRECONDITION/);
+ await changeSource(source);const q=await buildAirspacePlan({source,createdAt:'2026-11-29T12:00:00.000Z',acquiredAt:date});await assert.rejects(publishAirspacePlan(q,store,{...approved,verifyPublic:async()=>{store.objects.get('airspaces/active.json').etag='changed';}}),/PRECONDITION/);
  assert.equal(JSON.parse((await store.get('airspaces/active.json')).body).current.version,p.manifest.version);
  }finally{await rm(source,{recursive:true});}
 });
@@ -64,4 +65,10 @@ test('dedicated S3 adapter reuses safe configuration and conditional headers wit
  const commands=[],client={send:async command=>{commands.push(command);if(command.constructor.name==='GetObjectCommand')return{Body:{transformToByteArray:async()=>new Uint8Array([1,2])},ETag:'"etag"',ContentType:'application/json',CacheControl:'no-store'};return{};}};
  const store=createAirspaceR2Store(config,client);await store.put({key:'airspaces/active.json',body:Buffer.from('{}'),contentType:'application/json',cacheControl:'no-store'},{IfMatch:'"previous"'});
  assert.equal(commands[0].input.IfMatch,'"previous"');assert.equal(commands[0].input.Bucket,config.bucket);assert.equal((await store.get('airspaces/active.json')).etag,'"etag"');assert.deepEqual(commands.map(c=>c.constructor.name),['PutObjectCommand','GetObjectCommand']);
+});
+
+test('unchanged source bytes never create a new remote version, even with newer acquisition metadata',async()=>{
+ const source=await fixture();try{const p=await buildAirspacePlan({source,createdAt:date,acquiredAt:date}),store=new Store();await publishAirspacePlan(p,store,approved);const before=store.writes.length;
+ const q=await buildAirspacePlan({source,createdAt:'2026-11-29T12:00:00.000Z',acquiredAt:'2026-11-29T12:00:00.000Z'});assert.notEqual(q.reference.sha256,p.reference.sha256);const result=await publishAirspacePlan(q,store,approved);assert.equal(result.reason,'CONTENT_UNCHANGED');assert.equal(store.writes.length,before);
+ }finally{await rm(source,{recursive:true});}
 });

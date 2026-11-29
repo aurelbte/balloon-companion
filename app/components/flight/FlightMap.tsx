@@ -1,4 +1,5 @@
 "use client";
+import {AirspaceDataNoticeControl,OPENAIP_MAP_ATTRIBUTION} from "../../lib/airspaceLegalNotice.ts";
 
 import { PowerLineWarning } from "../PowerLineInformation";
 
@@ -40,6 +41,7 @@ import {
   getVisibleProjectionMinutes,
   shouldSuspendFollowForDrag,
   shouldApplyInitialCenter,
+  FLIGHT_BOTTOM_LAYOUT,
 } from "../../lib/flightMapPresentation";
 import type { BaseMap, GeoPoint, ProjectionPoint } from "../../types/flight";
 import type { ExportedPlannedTrajectory } from "../../lib/trajectory/weatherAnalysisStorage";
@@ -583,6 +585,8 @@ export default function FlightMap({
       },
     });
 
+    map.current.addControl(new AirspaceDataNoticeControl({bottomMarginPx:FLIGHT_BOTTOM_LAYOUT.instrumentsHeight + 16,leftMarginPx:54,viewportInsetPx:150}), "bottom-left");
+
     const container = mapContainer.current;
     let resizeFrame: number | null = null;
     let previousSize = {
@@ -759,7 +763,7 @@ export default function FlightMap({
           type: "geojson",
           data: initialAirspacesRef.current,
           attribution:
-            '<a href="https://www.openaip.net/" target="_blank">© openAIP</a> — <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank">CC BY-NC 4.0</a>',
+            OPENAIP_MAP_ATTRIBUTION,
         });
       }
 

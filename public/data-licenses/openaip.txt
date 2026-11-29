@@ -1,0 +1,37 @@
+DONNÉES ESPACES AÉRIENS — BALLOON COMPANION
+
+© OpenAIP et contributeurs — https://www.openaip.net/
+Licence des données sources et des adaptations de données : CC BY-NC 4.0
+https://creativecommons.org/licenses/by-nc/4.0/
+Texte juridique : https://creativecommons.org/licenses/by-nc/4.0/legalcode.en
+
+Le partage et l'adaptation sont autorisés selon les conditions de cette licence,
+avec attribution, lien vers la licence et mention des transformations, sans
+restriction supplémentaire empêchant leur réutilisation autorisée.
+La page officielle OpenAIP précise aussi la possibilité d'intégrer ses données
+dans une application payante tant qu'elles ne sont pas vendues exclusivement
+(par exemple sous forme d'abonnement à des mises à jour de données) et restent
+libres de partage. Cette permission de l'éditeur est distincte de la règle
+NonCommercial du texte CC BY-NC standard. Elle n'est pas une licence générale
+permettant de vendre les données. Ne pas supprimer les mentions précédentes.
+Cette licence concerne uniquement les données, pas le code de Balloon Companion.
+
+Transformations : normalisation des attributs pour BC ; correction d'affichage
+de la fréquence Lille ; décodage signalé de deux fréquences britanniques
+ambiguës, sans choix implicite de priorité. Géométries et fréquences brutes
+conservées. Compression gzip pour le transport des exports complets.
+
+Sources librement accessibles, sans clé et sans paiement à Balloon Companion :
+https://storage.openaip.net/openaip-system-exports/fr_asp.geojson
+https://storage.openaip.net/openaip-system-exports/be_asp.geojson
+https://storage.openaip.net/openaip-system-exports/gb_asp.geojson
+https://storage.openaip.net/openaip-system-exports/ma_asp.geojson
+Aucune publication de ces données sur R2 n'est effectuée dans ce lot.
+
+AVERTISSEMENT
+Données non certifiées, à usage complémentaire uniquement.
+Interdit comme source principale de navigation ou de préparation du vol.
+Vérification des sources officielles indispensable : AIP, NOTAM et organismes
+compétents. Ni exhaustivité, ni activation effective de chaque zone garanties.
+La date d'acquisition et la fraîcheur du cache ne valident pas un cycle AIRAC.
+L'absence de données ou d'affichage ne signifie jamais que l'espace est libre.

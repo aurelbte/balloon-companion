@@ -1,4 +1,5 @@
 "use client";
+import {AirspaceDataNoticeControl,OPENAIP_MAP_ATTRIBUTION} from "../../lib/airspaceLegalNotice.ts";
 
 import { PowerLineInformation, PowerLineWarning } from "../PowerLineInformation";
 
@@ -147,6 +148,7 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
       interactive: true,
     });
     mapRef.current = map;
+    map.addControl(new AirspaceDataNoticeControl(), "bottom-left");
     map.addControl(
       new maplibregl.NavigationControl({
         showCompass: true,
@@ -166,7 +168,7 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
         });
         map.addLayer({ id: "journal-satellite", type: "raster", source: "journal-satellite", layout: { visibility: "none" } });
       }
-      map.addSource(AIRSPACE_SOURCE, { type: "geojson", data: EMPTY_DATA, attribution: '<a href="https://www.openaip.net/" target="_blank">© openAIP</a> — CC BY-NC 4.0' });
+      map.addSource(AIRSPACE_SOURCE, { type: "geojson", data: EMPTY_DATA, attribution: OPENAIP_MAP_ATTRIBUTION });
       for (const category of AIRSPACE_RENDER_ORDER) {
         const style = getAirspaceCategoryStyle(category);
         const common = {

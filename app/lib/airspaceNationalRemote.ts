@@ -1,15 +1,17 @@
 /** Browser-safe publication contract. No credentials, Node imports or automatic activation. */
 import {NATIONAL_ADAPTER_VERSION,type NationalEntry,type NationalManifest} from './airspaceNationalDataset.ts';
 import {NationalAirspaceProvider,nationalSha256,validateNationalManifest,type NationalCache} from './airspaceNationalProvider.ts';
+import {OPENAIP_DATA_LICENSE} from './airspaceLegalNotice.ts';
 export const AIRSPACE_PREFIX='airspaces';
 export const AIRSPACE_REMOTE_SCHEMA=1;
 export interface RemoteEntry extends NationalEntry {
  key:string;gzipSha256:string;gzipBytes:number;acquiredAt:string|null;
- provenance:{provider:'OpenAIP';method:'national-geojson-export';acquisitionEvidence:'operator-declared'|'unknown'};
+ provenance:{provider:'OpenAIP';method:'national-geojson-export';acquisitionEvidence:'operator-declared'|'unknown'|'verified-http-get'};
+ acquisition?:{sourceUrl:string;etag:string|null;lastModified:string|null;acquiredAt:string;sha256:string;bytes:number;httpStatus:200};
 }
 export interface RemoteManifest {
  schema:1;adapter:typeof NATIONAL_ADAPTER_VERSION;version:string;createdAt:string;
- airac:{status:'UNATTESTED';cycle:null};entries:RemoteEntry[];
+ airac:{status:'UNATTESTED';cycle:null};entries:RemoteEntry[];license?:typeof OPENAIP_DATA_LICENSE;
 }
 export interface ManifestReference {version:string;sha256:string;bytes:number;}
 export interface ActiveAirspaceManifest {schema:1;current:ManifestReference;previous:ManifestReference|null;}
@@ -24,9 +26,12 @@ export function parseActive(value:unknown):ActiveAirspaceManifest{
 export function parseRemoteManifest(value:unknown):RemoteManifest{
  const m=value as RemoteManifest;
  requireThat(m?.schema===1&&m.adapter===NATIONAL_ADAPTER_VERSION&&hash(m.version)&&date(m.createdAt)&&m.airac?.status==='UNATTESTED'&&m.airac.cycle===null&&Array.isArray(m.entries)&&m.entries.length===4,'INVALID_REMOTE_MANIFEST');
+ if(m.license!==undefined)requireThat(JSON.stringify(m.license)===JSON.stringify(OPENAIP_DATA_LICENSE),'INVALID_DATA_LICENSE');
  validateNationalManifest({schema:1,adapter:m.adapter,checkedAt:0,entries:m.entries,missing:[]});
  for(const e of m.entries){requireThat(e.key===`${AIRSPACE_PREFIX}/versions/${m.version}/${e.country}.geojson.gz`&&hash(e.gzipSha256)&&Number.isSafeInteger(e.gzipBytes)&&e.gzipBytes>0&&e.gzipBytes<=32*1024*1024&&
-  (e.acquiredAt===null||date(e.acquiredAt))&&e.provenance?.provider==='OpenAIP'&&e.provenance.method==='national-geojson-export'&&e.provenance.acquisitionEvidence===(e.acquiredAt===null?'unknown':'operator-declared'),'INVALID_REMOTE_ENTRY');}
+  (e.acquiredAt===null||date(e.acquiredAt))&&e.provenance?.provider==='OpenAIP'&&e.provenance.method==='national-geojson-export'&&(e.acquisition?e.provenance.acquisitionEvidence==='verified-http-get':e.provenance.acquisitionEvidence===(e.acquiredAt===null?'unknown':'operator-declared')),'INVALID_REMOTE_ENTRY');
+  if(e.acquisition){const a=e.acquisition;requireThat(a.sourceUrl===`https://storage.openaip.net/openaip-system-exports/${e.country.toLowerCase()}_asp.geojson`&&a.httpStatus===200&&a.sha256===e.version&&a.bytes===e.bytes&&date(a.acquiredAt)&&a.acquiredAt===e.acquiredAt&&(a.etag===null||typeof a.etag==='string')&&(a.lastModified===null||typeof a.lastModified==='string'),'INVALID_ACQUISITION_METADATA');}
+ }
  return m;
 }
 export function airspacePublicBase(value:string){const u=new URL(value);requireThat(u.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash,'INVALID_PUBLIC_BASE');return u.href.replace(/\/$/,'');}

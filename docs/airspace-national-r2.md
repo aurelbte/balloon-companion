@@ -1,5 +1,10 @@
 # Espaces aériens nationaux : infrastructure R2 préparée, inactive
 
+> Mise à jour : acquisition publique réelle et conditions OpenAIP vérifiées dans
+> [le rapport de conformité](airspace-openaip-compliance-acquisition.md).
+> Les mentions ci-dessous sur les dates inconnues et les droits à confirmer décrivent
+> le dry-run initial ; le nouveau parcours conserve des preuves HTTP par pays.
+
 Aucune publication, connexion authentifiée, modification CORS ou activation de carte
 n'est effectuée par ce lot. Les droits OpenAIP restent à confirmer. Les scripts THT et
 obstacles sont seulement importés pour les primitives S3 éprouvées, jamais modifiés.

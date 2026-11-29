@@ -1,4 +1,5 @@
 "use client";
+import {AirspaceDataNoticeControl,OPENAIP_MAP_ATTRIBUTION} from "../lib/airspaceLegalNotice.ts";
 
 import { PowerLineWarning } from "./PowerLineInformation";
 
@@ -355,6 +356,7 @@ export default function PreparationMap({
       attributionControl: { compact: true },
     });
     mapRef.current = map;
+    map.addControl(new AirspaceDataNoticeControl(), "bottom-left");
     map.addControl(
       new maplibregl.NavigationControl({
         showCompass: true,
@@ -430,7 +432,7 @@ export default function PreparationMap({
         type: "geojson",
         data: EMPTY_AIRSPACES,
         attribution:
-          '<a href="https://www.openaip.net/" target="_blank">© openAIP</a> — CC BY-NC 4.0',
+          OPENAIP_MAP_ATTRIBUTION,
       });
       map.addSource(POWER_LINES_SOURCE, { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: '© OpenStreetMap contributors · Geofabrik' });
       const powerLineLayout = { "line-cap": "round" as const, "line-join": "round" as const, visibility: showPowerLines ? "visible" as const : "none" as const };
