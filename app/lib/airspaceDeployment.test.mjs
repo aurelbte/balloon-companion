@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {airspaceProviderMode} from './airspaceDeployment.ts';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+test('production cannot be switched to national R2 by the public provider flag',()=>{
+ for(const flag of [undefined,'api','r2','local']){assert.equal(airspaceProviderMode('production','production',flag),'api');assert.equal(airspaceProviderMode('production',undefined,flag),'api');}
+ assert.equal(airspaceProviderMode('production','preview','r2'),'r2');assert.equal(airspaceProviderMode('production','preview','api'),'r2');assert.equal(airspaceProviderMode('development','local','r2'),'r2');assert.equal(airspaceProviderMode('development','local',undefined),'local');assert.equal(airspaceProviderMode('development','local','api'),'api');
+});
+test('CLI deployment ignore excludes credential files and references while retaining application PDF assets',()=>{
+ const ignored=require('ignore')().add(readFileSync(new URL('../../.vercelignore',import.meta.url),'utf8'));
+ for(const name of ['.env.r2.airspaces.local','.env.local','.env.production','nested/.env.secret','supabase/.temp/start-secrets/a/docker.env','MV04ar30.pdf','.aws/credentials','public/flight-sw.js'])assert.ok(ignored.ignores(name),name);
+ for(const name of ['app/lib/airspaceNationalRemote.ts','scripts/build-flight-offline.mjs','public/morocco-flight-plan-template.pdf','package.json'])assert.equal(ignored.ignores(name),false,name);
+});
+test('Next config derives deployment marker from Vercel and rejects an incomplete Preview build',async()=>{
+ const ts=require('typescript'),source=readFileSync(new URL('../../next.config.ts',import.meta.url),'utf8');
+ const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ function config(env){const exports={};new Function('exports','process','URL',js)(exports,{env},URL);return exports.default;}
+ assert.throws(()=>config({NODE_ENV:'production',NEXT_PUBLIC_AIRSPACE_PROVIDER:'r2'}),/VERCEL_ENV/);assert.throws(()=>config({VERCEL_ENV:'preview'}),/Preview requires/);assert.throws(()=>config({VERCEL_ENV:'preview',NEXT_PUBLIC_AIRSPACE_PROVIDER:'r2',NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL:'http://not-secure.invalid'}),/HTTPS/);
+ assert.equal(config({VERCEL_ENV:'preview',NEXT_PUBLIC_AIRSPACE_PROVIDER:'r2',NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL:'https://r2.invalid'}).env.NEXT_PUBLIC_BC_VERCEL_ENV,'preview');assert.equal(config({VERCEL_ENV:'production',NEXT_PUBLIC_BC_VERCEL_ENV:'preview'}).env.NEXT_PUBLIC_BC_VERCEL_ENV,'production');
+});

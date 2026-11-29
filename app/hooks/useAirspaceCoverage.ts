@@ -1,3 +1,4 @@
+import {AIRSPACE_PROVIDER_MODE} from '../lib/airspaceDeployment';
 import {useNationalAirspaceCoverage} from "./useNationalAirspaceCoverage";
 import { useEffect, useMemo, useState } from "react";
 import { IndexedDbAirspaceCache, type CachedAirspaceTile } from "../lib/airspaceCache";
@@ -447,7 +448,7 @@ export function useApiAirspaceCoverage({
   };
 }
 
-// Immutable module-time selection: no conditional hook order or automatic API fallback.
-// No unapproved national export is published or enabled in the production build.
-export const useAirspaceCoverage = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER !== 'api'
-  ? useNationalAirspaceCoverage : useApiAirspaceCoverage;
+// Preview is strictly R2; Vercel Production retains the existing API provider.
+// The immutable build marker avoids conditional hook order.
+export const useAirspaceCoverage = AIRSPACE_PROVIDER_MODE === 'api'
+  ? useApiAirspaceCoverage : useNationalAirspaceCoverage;

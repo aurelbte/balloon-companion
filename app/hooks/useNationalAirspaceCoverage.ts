@@ -1,3 +1,4 @@
+import {AIRSPACE_PROVIDER_MODE,AIRSPACE_PREVIEW} from '../lib/airspaceDeployment';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {UseAirspaceCoverageInput,UseAirspaceCoverageResult} from './useAirspaceCoverage';
 import {countriesForBounds} from '../lib/airspaceNationalDataset';
@@ -10,9 +11,9 @@ import type {AirspaceCoverageStatus} from '../services/airspaceTileLoader';
 
 let shared:NationalAirspaceProvider|null=null;
 const EMPTY:AirspaceFeatureCollection={type:'FeatureCollection',features:[]};
-const REMOTE=process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER==='r2';
+const REMOTE=AIRSPACE_PROVIDER_MODE==='r2';
 const NOTICE=`Exports OpenAIP ${REMOTE?'R2':'locaux'} · cycle AIRAC non attesté · non exhaustif`;
-export function createDevelopmentNationalProvider(){return REMOTE?createRemoteNationalProvider({publicBase:process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL??''}):new NationalAirspaceProvider();}
+export function createDevelopmentNationalProvider(){return REMOTE?createRemoteNationalProvider({publicBase:process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL??'',sameOrigin:AIRSPACE_PREVIEW}):new NationalAirspaceProvider();}
 function scopeBounds(input:UseAirspaceCoverageInput):GeographicBounds|null{
  const viewport=input.explorationEnabled?input.viewport?.bounds:null;
  const gps=input.position&&!input.isPositionStale?input.position:null;

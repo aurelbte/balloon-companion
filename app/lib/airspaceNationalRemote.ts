@@ -38,10 +38,11 @@ export function parseRemoteManifest(value:unknown):RemoteManifest{
 }
 export function airspacePublicBase(value:string){const u=new URL(value);requireThat(u.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash,'INVALID_PUBLIC_BASE');return u.href.replace(/\/$/,'');}
 /** Explicit opt-in factory only. Uses browser HTTP gzip decoding, then the existing SHA/raw cache. */
-export function createRemoteNationalProvider(options:{publicBase:string;cache?:NationalCache;fetcher?:typeof fetch;now?:()=>number}){
+export function createRemoteNationalProvider(options:{publicBase:string;cache?:NationalCache;fetcher?:typeof fetch;now?:()=>number;sameOrigin?:boolean}){
  const base=airspacePublicBase(options.publicBase),fetcher=options.fetcher??((...args:Parameters<typeof fetch>)=>fetch(...args)),now=options.now??Date.now;
+ const assetUrl=(key:string)=>options.sameOrigin?`/api/airspace-r2/${key}`:`${base}/${key}`;
  let etag:string|null=null,remote:RemoteManifest|null=null,pointer:ActiveAirspaceManifest|null=null;
- const manifestUrl=`${base}/${AIRSPACE_PREFIX}/active.json`;
+ const manifestUrl=assetUrl(`${AIRSPACE_PREFIX}/active.json`);
  const transport:typeof fetch=async(input,init)=>{
   const url=String(input);
   if(url!==manifestUrl)return fetcher(input,init);
@@ -52,7 +53,7 @@ export function createRemoteNationalProvider(options:{publicBase:string;cache?:N
    requireThat(response.ok,`HTTP_${response.status}`);
    const next=parseActive(await response.json());
    if(!remote||next.current.sha256!==pointer?.current.sha256){
-    const r=await fetcher(`${base}/${AIRSPACE_PREFIX}/versions/${next.current.version}/manifest.json`,init);requireThat(r.ok,`HTTP_${r.status}`);
+    const r=await fetcher(assetUrl(`${AIRSPACE_PREFIX}/versions/${next.current.version}/manifest.json`),init);requireThat(r.ok,`HTTP_${r.status}`);
     const raw=await r.text();requireThat(new TextEncoder().encode(raw).length===next.current.bytes&&await nationalSha256(raw)===next.current.sha256,'MANIFEST_INTEGRITY_MISMATCH');
     const parsed=parseRemoteManifest(JSON.parse(raw));requireThat(parsed.version===next.current.version,'MANIFEST_VERSION_MISMATCH');remote=parsed;
    }
@@ -65,7 +66,7 @@ export function createRemoteNationalProvider(options:{publicBase:string;cache?:N
  return new NationalAirspaceProvider({cache:options.cache,fetcher:transport,now,manifestUrl,datasetUrl:e=>{
   // Cached entries retain their content SHA; never derive a remote path from a country alone.
   const entry=remote?.entries.find(r=>r.country===e.country&&r.version===e.version);
-  if(!entry)throw new Error('REMOTE_VERSION_UNRESOLVED');return `${base}/${entry.key}`;
+  if(!entry)throw new Error('REMOTE_VERSION_UNRESOLVED');return assetUrl(entry.key);
  }});
 }
 export const NATIONAL_REFRESH_DEFAULT={enabled:false,intervalHours:24,requiresRedistributionApproval:true} as const;

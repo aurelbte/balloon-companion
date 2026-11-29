@@ -36,3 +36,9 @@ test('remote malformed versions, paths, missing country and manifest corruption 
  const r=await provider.load(all,true);assert.equal(r.state,'UNAVAILABLE');assert.ok(r.countries.every(c=>c.data===null));
  assert.throws(()=>createRemoteNationalProvider({publicBase:'http://insecure.invalid'}),/INVALID/);
 });
+test('Preview same-origin transport uses only allowed relay paths and restores the same raw IndexedDB cache', {skip:!available},async()=>{
+ const p=await buildAirspacePlan(),cache=new MemoryNationalCache(),urls=[];
+ const fetcher=async url=>{urls.push(String(url));assert.ok(String(url).startsWith('/api/airspace-r2/airspaces/'));if(String(url).endsWith('/active.json'))return new Response(JSON.stringify({schema:1,current:p.reference,previous:null}));if(String(url).endsWith('/manifest.json'))return new Response(p.manifestItem.body);const item=p.items.find(i=>String(url).endsWith(i.key));assert.ok(item);return new Response(gunzipSync(item.body));};
+ const r=await createRemoteNationalProvider({publicBase:'https://r2.invalid',sameOrigin:true,cache,fetcher}).load(all,true);assert.equal(r.state,'AVAILABLE');assert.equal(r.countries.reduce((n,c)=>n+c.data.airspaces.features.length,0),3260);assert.equal(urls.length,6);
+ const offline=await createRemoteNationalProvider({publicBase:'https://r2.invalid',sameOrigin:true,cache,fetcher:()=>{throw Error('OFFLINE');}}).load(all,false);assert.equal(offline.state,'AVAILABLE');assert.ok(offline.countries.every(c=>c.fromCache));
+});

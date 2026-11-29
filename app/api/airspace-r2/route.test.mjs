@@ -1,0 +1,22 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import ts from 'typescript';
+import {airspacePublicBase} from '../../lib/airspaceNationalRemote.ts';
+function load(t,environment='preview'){
+ const old=process.env.VERCEL_ENV,base=process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL;process.env.VERCEL_ENV=environment;process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL='https://public.invalid';t.after(()=>{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old;if(base===undefined)delete process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL;else process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL=base;});
+ const exports={},js=ts.transpileModule(readFileSync(new URL('./[...key]/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','exports',js)(()=>({airspacePublicBase}),exports);return exports;
+}
+const context=key=>({params:Promise.resolve({key:key.split('/')})}),version='a'.repeat(64);
+test('proxy is entirely unavailable in production and cannot access another prefix or arbitrary URL',async t=>{
+ const route=load(t,'production');let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return new Response('{}');});assert.equal((await route.GET(new Request('https://preview.invalid/api/airspace-r2/airspaces/active.json'),context('airspaces/active.json'))).status,404);assert.equal(calls,0);
+ process.env.VERCEL_ENV='preview';for(const key of ['osm-power-lines/active.json','airspaces/../active.json','https://other.invalid/a','airspaces/versions/'+version+'/US.geojson.gz'])assert.equal((await route.GET(new Request('https://preview.invalid/x'),context(key))).status,404);
+ assert.equal((await route.GET(new Request('https://preview.invalid/x?url=https://other.invalid'),context('airspaces/active.json'))).status,404);assert.equal(calls,0);
+});
+test('decoded gzip bytes, license and validators pass without forwarding cookies, secrets or encoding/length headers',async t=>{
+ const route=load(t);const requests=[];t.mock.method(globalThis,'fetch',async(url,init)=>{requests.push({url,init});return new Response('données exactes',{headers:{'Content-Type':'application/geo+json','Content-Encoding':'gzip','Content-Length':'4',ETag:'"v1"','Set-Cookie':'never-forward=1'}});});
+ const r=await route.GET(new Request('https://preview.invalid/x',{headers:{Cookie:'private=1','If-None-Match':'"old"'}}),context(`airspaces/versions/${version}/FR.geojson.gz`));assert.equal(r.status,200);assert.equal(await r.text(),'données exactes');assert.equal(r.headers.has('content-encoding'),false);assert.equal(r.headers.has('content-length'),false);assert.equal(r.headers.has('set-cookie'),false);assert.equal(r.headers.get('etag'),'"v1"');assert.equal(requests[0].init.headers.get('cookie'),null);assert.equal(requests[0].init.headers.get('authorization'),null);assert.equal(requests[0].init.headers.get('if-none-match'),'"old"');assert.equal(requests[0].init.redirect,'error');assert.equal(requests[0].url,`https://public.invalid/airspaces/versions/${version}/FR.geojson.gz`);
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:304,headers:{ETag:'"v1"'}}));assert.equal((await route.GET(new Request('https://preview.invalid/x'),context('airspaces/active.json'))).status,304);
+});
+test('upstream errors are never converted into empty airspaces; bad MIME and oversized responses fail closed',async t=>{
+ const route=load(t);for(const status of [404,410,403,503]){t.mock.method(globalThis,'fetch',async()=>new Response(null,{status}));const r=await route.GET(new Request('https://preview.invalid/x'),context('airspaces/active.json'));assert.equal(r.status,status===404||status===410?status:502);assert.equal(r.headers.get('cache-control'),'no-store');}
+ t.mock.method(globalThis,'fetch',async()=>new Response('html',{headers:{'Content-Type':'text/html'}}));assert.equal((await route.GET(new Request('https://preview.invalid/x'),context('airspaces/active.json'))).status,502);
+ t.mock.method(globalThis,'fetch',async()=>new Response('x'.repeat(1024*1024+1),{headers:{'Content-Type':'application/json'}}));assert.equal((await route.GET(new Request('https://preview.invalid/x'),context('airspaces/active.json'))).status,502);
+});

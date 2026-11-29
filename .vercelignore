@@ -1,0 +1,25 @@
+# CLI uploads must never contain local credentials, secret runtime files or references.
+.env*
+**/.env*
+**/*.env
+*.pem
+**/*.pem
+.aws
+**/.aws
+.wrangler
+.codex
+.agents
+.git
+.vercel
+node_modules
+.next
+coverage
+supabase/.temp
+.load-performance-work
+*.tsbuildinfo
+.DS_Store
+# Root reference manuals only. Preserve tracked PDF assets used by the application.
+/*.pdf
+# Rebuilt by npm run build; never upload an old offline shell.
+public/flight-sw.js
+public/flight-offline

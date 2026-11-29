@@ -1,6 +1,19 @@
 import type { NextConfig } from "next";
 
+const preview = process.env.VERCEL_ENV === "preview";
+if (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER === "r2" && !process.env.VERCEL_ENV) {
+  throw new Error("R2 build requires VERCEL_ENV from the deployment platform; refusing an ambiguous provider fallback");
+}
+if (preview) {
+  const value = process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL;
+  if (process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER !== "r2" || !value) {
+    throw new Error("Preview requires NEXT_PUBLIC_AIRSPACE_PROVIDER=r2 and NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL");
+  }
+  const url = new URL(value);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) throw new Error("Preview R2 public URL must be HTTPS without credentials");
+}
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_BC_VERCEL_ENV: process.env.VERCEL_ENV ?? "local" },
   async headers() {
     return [{
       source: "/flight-sw.js",
