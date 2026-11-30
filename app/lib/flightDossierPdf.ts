@@ -2,7 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf
 import type { FlightDossierResult } from "./flightDossierEntry.ts";
 import type { FlightDossierWeather } from "./flightDossierWeather.ts";
 import { dossierLocalTime, dossierTimeZone, dossierWind, dossierArrivalWindWarning } from "./flightDossierPresentation.ts";
-import type { DossierAirspacePassage } from "./flightDossierOperations.ts";
+import { renderDossierAirspaces } from "./flightDossierAirspacePdf.ts";
 
 export type FlightDossierData = Extract<FlightDossierResult, { status: "READY" }>["data"];
 export type DossierPdfInput = { dossier: FlightDossierData; weather: FlightDossierWeather | null; weatherError?: string | null; generatedAt?: string };
@@ -78,21 +78,30 @@ class DossierLayout {
     }
     this.y -= 3;
   }
-  table(headers: string[], widths: number[], rows: string[][]) {
+  airspaceTable(headers: string[], widths: number[], rows: string[][]) {
+    this.table(headers, widths, rows, true);
+  }
+  table(headers: string[], widths: number[], rows: string[][], keepRowsTogether = false) {
     const size = 8.2, leading = 10.5, padding = 3;
     const headerLines = headers.map((value, index) => wrapDossierText(value, this.bold, size, widths[index] - padding * 2));
     const headerHeight = Math.max(...headerLines.map((lines) => lines.length)) * leading + padding * 2;
-    const drawHeader = () => {
-      this.ensure(headerHeight + leading + padding * 2);
+    const drawHeader = (bodyHeight = leading + padding * 2) => {
+      this.ensure(headerHeight + bodyHeight);
       this.page.drawRectangle({ x: MARGIN, y: this.y - headerHeight, width: WIDTH, height: headerHeight, color: ACCENT });
       let x = MARGIN;
       headerLines.forEach((lines, index) => { lines.forEach((line, offset) => this.page.drawText(line, { x: x + padding, y: this.y - padding - size - offset * leading, size, font: this.bold, color: rgb(1, 1, 1) })); x += widths[index]; });
       this.y -= headerHeight;
     };
-    drawHeader();
+    if (!keepRowsTogether || !rows.length) drawHeader();
     rows.forEach((row, rowIndex) => {
       const cells = widths.map((width, index) => wrapDossierText(row[index] || absent, this.font, size, width - padding * 2));
       const length = Math.max(...cells.map((lines) => lines.length));
+      if (keepRowsTogether) {
+        const rowHeight = length * leading + padding * 2;
+        const fitsOnPage = rowHeight + headerHeight <= A4[1] - 84 - BOTTOM;
+        const minimum = fitsOnPage ? rowHeight : leading + padding * 2;
+        if (rowIndex === 0 || this.y - minimum < BOTTOM) drawHeader(minimum);
+      }
       let offset = 0;
       while (offset < length) {
         if (this.y - (leading + padding * 2) < BOTTOM) { this.newPage(); drawHeader(); }
@@ -120,50 +129,6 @@ class DossierLayout {
       page.drawText(label, { x: A4[0] - MARGIN - this.font.widthOfTextAtSize(label, 8), y: 24, size: 8, font: this.font, color: MUTED });
     });
   }
-}
-
-/** Presentation-only deduplication; the detection result and original vertical labels remain intact. */
-export function franceDossierAirspaceRows(airspaces: { confirmed: DossierAirspacePassage[]; uncertain: DossierAirspacePassage[] } | undefined): string[][] {
-  const zones = new Map<string, { name: string; uncertain: boolean; floors: Set<string>; ceilings: Set<string>; frequencies: Set<string> }>();
-  const entries = [...(airspaces?.confirmed ?? []).map((item) => ({ item, uncertain: false })), ...(airspaces?.uncertain ?? []).map((item) => ({ item, uncertain: true }))];
-  entries.forEach(({ item, uncertain }, index) => {
-    const p = item.airspace;
-    // Without a stable identifier, keep entries separate rather than merge distinct zones by name.
-    const key = p.airspaceCompositeKey || p.airspaceId || p.id || `unidentified-${index}`;
-    const zone = zones.get(key) ?? { name: p.name || "Zone sans nom", uncertain: false, floors: new Set<string>(), ceilings: new Set<string>(), frequencies: new Set<string>() };
-    zone.uncertain ||= uncertain || item.spatialStatus === "UNCERTAIN";
-    zone.floors.add(item.floor.displayLabel || "Non disponible");
-    zone.ceilings.add(item.ceiling.displayLabel || "Non disponible");
-    for (const frequency of item.frequencies.values) {
-      const value = frequency.value?.trim();
-      if (value) zone.frequencies.add(value);
-    }
-    zones.set(key, zone);
-  });
-  return [...zones.values()].map((zone) => [zone.name + (zone.uncertain ? " *" : ""), [...zone.floors].join(" / "), [...zone.ceilings].join(" / "), [...zone.frequencies].join(" / ") || "Non disponible"]);
-}
-
-function franceAirspaceSection(layout: DossierLayout, airspaces: Parameters<typeof franceDossierAirspaceRows>[0]) {
-  const rows = franceDossierAirspaceRows(airspaces);
-  const headers = ["Zone", "Plancher", "Plafond", "Fréquence"];
-  const widths = [205, 100, 100, WIDTH - 405];
-  const note = "Données OpenAIP à vérifier dans les publications officielles et NOTAM.";
-  const legend = rows.some((row) => row[0].endsWith(" *")) ? "* Zone incertaine : traversée non confirmée." : null;
-  const empty = airspaces ? "Aucune zone identifiée dans les données disponibles ; couverture non exhaustive." : "Espaces aériens : Non disponible.";
-  // Same font, wrapping, leading and padding as DossierLayout.table. Preflight the complete block.
-  const lineCount = (value: string, column: number, bold = false) => wrapDossierText(value, bold ? layout.bold : layout.font, 8.2, widths[column] - 6).length;
-  const tableHeight = rows.length ? Math.max(...headers.map((value, column) => lineCount(value, column, true))) * 10.5 + 6
-    + rows.reduce((height, row) => height + Math.max(...row.map((value, column) => lineCount(value, column))) * 10.5 + 6, 0) + 7 : 0;
-  const paragraphHeight = (value: string) => wrapDossierText(value, layout.font, 8.2, WIDTH).length * 8.2 * 1.25 + 3;
-  const height = Math.max(65, 28 + tableHeight + paragraphHeight(note) + (legend ? paragraphHeight(legend) : 0) + (!rows.length ? paragraphHeight(empty) : 0));
-  if (height > A4[1] - 84 - BOTTOM) throw new Error(`Export PDF France impossible : les ${rows.length} zones uniques ne tiennent pas sur une page lisible. Aucune zone n'a été retirée ; le PDF n'a pas été exporté.`);
-  layout.section = "Espaces traversés et possibles";
-  layout.ensure(height);
-  layout.heading("Espaces traversés et possibles");
-  if (rows.length) layout.table(headers, widths, rows);
-  else layout.paragraph(empty, { size: 8.2 });
-  if (legend) layout.paragraph(legend, { size: 8.2, muted: true });
-  layout.paragraph(note, { size: 8.2, muted: true });
 }
 
 /** France presentation only: the shared acquisition remains unchanged for Morocco. */
@@ -357,7 +322,7 @@ export async function createFlightDossierPdf(input: DossierPdfInput, map: Dossie
     } else layout.paragraph(`Graphique indisponible. ${curve.notice}`);
   }
 
-  franceAirspaceSection(layout, dossier.operations?.airspaces);
+  renderDossierAirspaces(layout, dossier.operations?.airspaces, WIDTH);
 
   layout.heading("Carte - Stratégie sélectionnée", true);
   layout.paragraph(`${dossier.strategyLabel || dossier.traceId} | D : départ / A : arrivée prévue. Nord en haut.`, { size: 9 });

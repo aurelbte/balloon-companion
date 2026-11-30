@@ -16,7 +16,7 @@ import { PDFDocument, PDFName, StandardFonts, rgb, type PDFFont, type PDFPage } 
 import type { FlightDossierResult } from "./flightDossierEntry.ts";
 import type { FlightDossierWeather } from "./flightDossierWeather.ts";
 import { dossierLocalTime, dossierTimeZone, dossierWind, dossierArrivalWindWarning } from "./flightDossierPresentation.ts";
-import type { DossierAirspacePassage } from "./flightDossierOperations.ts";
+import { renderDossierAirspaces } from "./flightDossierAirspacePdf.ts";
 
 export type FlightDossierData = Extract<FlightDossierResult, { status: "READY" }>["data"];
 export type DossierPdfInput = { dossier: FlightDossierData; weather: FlightDossierWeather | null; weatherError?: string | null; generatedAt?: string };
@@ -122,21 +122,30 @@ class DossierLayout {
     if (name === "vol-observations") this.page.drawLine({ start: { x: MARGIN, y: this.y - height }, end: { x: MARGIN + WIDTH, y: this.y - height }, thickness: .35, color: rgb(.82, .87, .89) });
     this.y -= height + 3;
   }
-  table(headers: string[], widths: number[], rows: string[][], editable: (string | null)[][] = [], valueColor?: ReturnType<typeof rgb>) {
+  airspaceTable(headers: string[], widths: number[], rows: string[][]) {
+    this.table(headers, widths, rows, [], undefined, true);
+  }
+  table(headers: string[], widths: number[], rows: string[][], editable: (string | null)[][] = [], valueColor?: ReturnType<typeof rgb>, keepRowsTogether = false) {
     const size = 8.2, leading = 10.5, padding = 3;
     const headerLines = headers.map((value, index) => wrapDossierText(value, this.bold, size, widths[index] - padding * 2));
     const headerHeight = Math.max(...headerLines.map((lines) => lines.length)) * leading + padding * 2;
-    const drawHeader = () => {
-      this.ensure(headerHeight + leading + padding * 2);
+    const drawHeader = (bodyHeight = leading + padding * 2) => {
+      this.ensure(headerHeight + bodyHeight);
       this.page.drawRectangle({ x: MARGIN, y: this.y - headerHeight, width: WIDTH, height: headerHeight, color: ACCENT });
       let x = MARGIN;
       headerLines.forEach((lines, index) => { lines.forEach((line, offset) => this.page.drawText(line, { x: x + padding, y: this.y - padding - size - offset * leading, size, font: this.bold, color: rgb(1, 1, 1) })); x += widths[index]; });
       this.y -= headerHeight;
     };
-    drawHeader();
+    if (!keepRowsTogether || !rows.length) drawHeader();
     rows.forEach((row, rowIndex) => {
       const cells = widths.map((width, index) => wrapDossierText(row[index] || absent, this.font, size, width - padding * 2));
       const length = Math.max(...cells.map((lines) => lines.length));
+      if (keepRowsTogether) {
+        const rowHeight = length * leading + padding * 2;
+        const fitsOnPage = rowHeight + headerHeight <= A4[1] - 84 - BOTTOM;
+        const minimum = fitsOnPage ? rowHeight : leading + padding * 2;
+        if (rowIndex === 0 || this.y - minimum < this.bottom) drawHeader(minimum);
+      }
       let offset = 0;
       while (offset < length) {
         if (this.y - (leading + padding * 2) < this.bottom) { this.newPage(); drawHeader(); }
@@ -173,28 +182,6 @@ class DossierLayout {
       page.drawText(label, { x: A4[0] - MARGIN - this.font.widthOfTextAtSize(label, 8), y: 24, size: 8, font: this.font, color: MUTED });
     });
   }
-}
-
-function uncertainty(reason: string): string {
-  if (reason.includes("REQUIRES_LOCAL_TERRAIN")) return "Conversion AGL/SFC impossible sans terrain local";
-  if (reason.includes("FL_REQUIRES_PRESSURE")) return "FL non comparable à l'AMSL sans référence de pression adaptée";
-  return ({ ACTIVITY_AT_PASSAGE_UNKNOWN: "Activation aux horaires de passage inconnue", ANTIMERIDIAN_UNRESOLVED: "Passage de l'antiméridien non résolu", TRACE_ALTITUDE_INVALID: "Altitude de trace invalide", INVALID_VERTICAL_LIMITS: "Limites verticales incohérentes", HORIZONTAL_BOUNDARY_CONTACT: "Contact avec une limite horizontale", VERTICAL_BOUNDARY_CONTACT: "Contact avec une limite verticale", TRACE_TIMES_INVALID: "Horaires de trace invalides", VARIABLE_FLOOR_UNRESOLVED: "Plancher variable non résolu", VARIABLE_CEILING_UNRESOLVED: "Plafond variable non résolu" }[reason] ?? `Incertitude source : ${reason}`);
-}
-
-function airspaceSection(layout: DossierLayout, item: DossierAirspacePassage, date: (value: string | null | undefined) => string) {
-  layout.ensure(85);
-  layout.paragraph(`${item.airspace.name} | Classe ${item.airspace.icaoClassLabel || absent}`, { bold: true, size: 11 });
-  layout.paragraph(`${item.airspace.typeLabel || absent} | Plancher : ${item.floor.displayLabel} | Plafond : ${item.ceiling.displayLabel}`);
-  layout.paragraph(`Intersection : ${item.spatialStatus === "INTERSECTS_3D" ? "3D sur la trajectoire prévue" : "possible / verticale incertaine"}. Activité : indéterminée.`);
-  layout.table(["Entrée locale / UTC", "Sortie locale / UTC", "Altitude entrée / sortie (m AMSL)", "Qualification"], [127, 127, 130, WIDTH - 384], item.passages.map((passage) => [date(passage.entryAt), date(passage.exitAt), `${number(passage.entryAltitudeAmslM)} / ${number(passage.exitAltitudeAmslM)}`, passage.spatialStatus === "INTERSECTS" ? "Intersection 3D" : "Incertaine"]));
-  layout.paragraph(`Fréquences OpenAIP - NON VÉRIFIÉES AIP. ${item.frequencies.notice}`, { bold: true });
-  if (!item.frequencies.values.length) layout.paragraph(`Fréquence : ${absent}`);
-  item.frequencies.values.forEach((frequency) => layout.paragraph(`${frequency.name || "Station non précisée"} : ${frequency.value || absent}${frequency.primary ? " (principale selon la source)" : ""}${frequency.remarks ? ` ; ${frequency.remarks}` : ""}`));
-  const activity = item.activity.published;
-  layout.paragraph(`Activité publiée : ${activity.activity ?? absent} (code source OpenAIP). Début : ${activity.activeFrom ?? absent} ; fin : ${activity.activeUntil ?? absent}.`);
-  const flag = (value: boolean | null) => value === null || value === undefined ? absent : value ? "oui" : "non";
-  layout.paragraph(`Par NOTAM : ${flag(activity.byNotam)} ; à la demande : ${flag(activity.onDemand)} ; sur requête : ${flag(activity.onRequest)}. ${item.activity.notice}`);
-  [...new Set([...item.reasons, ...item.passages.flatMap((passage) => passage.reasons)])].forEach((reason) => layout.paragraph(`Incertitude : ${uncertainty(reason)}`, { muted: true }));
 }
 
 export async function createMoroccoFlightDossierPdf(input: MoroccoDossierPdfInput, map: DossierPdfMap | MoroccoDossierMapImage): Promise<Uint8Array> {
@@ -413,20 +400,7 @@ async function renderMoroccoFlightDossierPdf(input: MoroccoDossierPdfInput, map:
   layout.paragraph("Observations / corrections après vol", { bold: true });
   layout.editable("vol-observations", "Observations et corrections après vol", input.observations ?? "", { lines: 3 });
 
-  layout.heading("Espaces traversés et possibles");
-  const airspaces = dossier.operations?.airspaces;
-  layout.paragraph("Source : OpenAIP. Les fréquences ne sont jamais présentées comme vérifiées AIP.", { bold: true });
-  if (!airspaces) layout.paragraph("Espaces aériens : données indisponibles.");
-  else {
-    airspaces.notices.forEach((notice) => layout.paragraph(notice));
-    layout.paragraph(`Traversées confirmées : ${airspaces.confirmed.length}`, { bold: true, size: 12 });
-    if (!airspaces.confirmed.length) layout.paragraph("Aucune traversée active confirmée par les données disponibles ; cela ne signifie pas absence d'espaces.");
-    airspaces.confirmed.forEach((item) => airspaceSection(layout, item, date));
-    layout.paragraph(`Intersections possibles ou activité incertaine : ${airspaces.uncertain.length}`, { bold: true, size: 12 });
-    if (!airspaces.uncertain.length) layout.paragraph("Aucun espace identifié dans la couverture disponible. Exhaustivité du trajet non démontrée.");
-    airspaces.uncertain.forEach((item) => airspaceSection(layout, item, date));
-    if (airspaces.invalidSegments) layout.paragraph(`Segments avec horaires invalides : ${airspaces.invalidSegments}.`);
-  }
+  renderDossierAirspaces(layout, dossier.operations?.airspaces, WIDTH);
 
   layout.heading("Carte - Stratégie sélectionnée", true);
   layout.paragraph(`${dossier.strategyLabel || dossier.traceId} | D : départ / A : arrivée prévue. Nord en haut.`, { size: 9 });
