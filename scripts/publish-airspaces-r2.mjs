@@ -164,6 +164,15 @@ export async function checkAirspaceRemote(plan,config,{client=createR2Client(con
  return{credentialsVerified:true,writeAccessVerified:null,bucketCorsVerified,publicCorsVerified:false,corsVerification:'REQUIRED_PUBLIC_URL_BEFORE_ACTIVATION',existingObjects:existing,activeExists:Boolean(active)};
 }
 export async function main(args=process.argv.slice(2)){
+ if(args.includes('--europe-catalog')){
+  const i=args.indexOf('--europe-catalog'),out=args.indexOf('--output');
+  const path=args[i+1],output=out<0?undefined:args[out+1];
+  const allowed=['--dry-run','--europe-catalog',path,...(out<0?[]:['--output',output])];
+  check(path&&!path.startsWith('--')&&(out<0||(output&&!output.startsWith('--')))&&args.length===allowed.length&&new Set(args).size===args.length&&args.every(a=>allowed.includes(a)),'EUROPE_REQUIRES_DRY_RUN');
+  const {prepareAirspaceEuropeDryRun}=await import('./prepare-airspace-europe-r2.mjs');
+  console.log(JSON.stringify(await prepareAirspaceEuropeDryRun(path,output),null,2));
+  return;
+ }
  const flag=new Set(['--dry-run','--check','--publish','--rollback','--license-reviewed']),valued=new Set(['--source','--version-dir','--output','--acquired-at','--evidence']);
  for(let i=0;i<args.length;i++){if(flag.has(args[i]))continue;check(valued.has(args[i])&&args[i+1]&&!args[i+1].startsWith('--'),'INVALID_ARGUMENT');i++;}
  const mode=['--dry-run','--check','--publish','--rollback'].filter(x=>args.includes(x));check(mode.length<=1,'CONFLICTING_MODES');

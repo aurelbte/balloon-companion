@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const preview = process.env.VERCEL_ENV === "preview";
+const europeVersion = preview ? process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION : undefined;
+if (europeVersion !== undefined && !/^[a-f0-9]{64}$/.test(europeVersion)) {
+  throw new Error("Invalid Preview airspace Europe version: expected a SHA-256");
+}
 if (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER === "r2" && !process.env.VERCEL_ENV) {
   throw new Error("R2 build requires VERCEL_ENV from the deployment platform; refusing an ambiguous provider fallback");
 }

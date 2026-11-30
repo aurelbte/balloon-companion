@@ -84,3 +84,19 @@ test('failed detail retrieval retains only validated available low-zoom data wit
  const p=new CatalogAirspaceProvider({cache:new MemoryCatalogCache(),fetcher:async url=>url.endsWith('/catalog')?Response.json(c):url.includes('.low.')?new Response(low.raw):new Response('',{status:503})});
  const result=await p.load([{bounds:box(2.5,3,50,51),zoom:12}],true);assert.ok(result.partial);assert.equal(result.countries[0].state,'STALE');assert.equal(result.countries[0].data.airspaces.features[0].properties.type,33);assert.match(result.countries[0].error,/DETAIL_UNAVAILABLE/);
 });
+
+test('pinned Europe transport verifies catalog identity and never falls back to the national provider',async()=>{
+ const f=fixture('GL'),c=catalog([f]),prefix=`/api/airspace-r2/airspaces-europe/versions/${c.version}`;
+ const load=provider=>provider.load([{bounds:box(2.5,3,50,51),zoom:12}],true);
+ const requests=[],legacy={load:async()=>assert.fail('European Preview must never fall back')};
+ const provider=new CatalogAirspaceProvider({europeVersion:c.version,legacy,cache:new MemoryCatalogCache(),fetcher:async url=>{
+  requests.push(url);
+  return url===prefix+'/catalog.json'?Response.json(c):new Response(f.raw);
+ }});
+ assert.equal((await load(provider)).countries[0].country,'GL');
+ assert.deepEqual(requests,[prefix+'/catalog.json',prefix+'/'+f.asset.file]);
+ for(const response of [()=>new Response(null,{status:404}),()=>Response.json(catalog([fixture('MA')]))]){
+  const unavailable=new CatalogAirspaceProvider({europeVersion:c.version,legacy,cache:new MemoryCatalogCache(),fetcher:async()=>response()});
+  assert.equal((await load(unavailable)).state,'UNAVAILABLE');
+ }
+});

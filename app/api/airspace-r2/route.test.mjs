@@ -1,8 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import ts from 'typescript';
+import {isAirspaceEuropeObject} from '../../lib/airspaceEuropeRelease.ts';
 import {airspacePublicBase} from '../../lib/airspaceNationalRemote.ts';
 function load(t,environment='preview'){
  const old=process.env.VERCEL_ENV,base=process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL;process.env.VERCEL_ENV=environment;process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL='https://public.invalid';t.after(()=>{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old;if(base===undefined)delete process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL;else process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL=base;});
- const exports={},js=ts.transpileModule(readFileSync(new URL('./[...key]/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','exports',js)(()=>({airspacePublicBase}),exports);return exports;
+ const exports={},js=ts.transpileModule(readFileSync(new URL('./[...key]/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','exports',js)(()=>({airspacePublicBase,isAirspaceEuropeObject}),exports);return exports;
 }
 const context=key=>({params:Promise.resolve({key:key.split('/')})}),version='a'.repeat(64);
 test('proxy is entirely unavailable in production and cannot access another prefix or arbitrary URL',async t=>{
@@ -19,4 +20,30 @@ test('upstream errors are never converted into empty airspaces; bad MIME and ove
  const route=load(t);for(const status of [404,410,403,503]){t.mock.method(globalThis,'fetch',async()=>new Response(null,{status}));const r=await route.GET(new Request('https://preview.invalid/x'),context('airspaces/active.json'));assert.equal(r.status,status===404||status===410?status:502);assert.equal(r.headers.get('cache-control'),'no-store');}
  t.mock.method(globalThis,'fetch',async()=>new Response('html',{headers:{'Content-Type':'text/html'}}));assert.equal((await route.GET(new Request('https://preview.invalid/x'),context('airspaces/active.json'))).status,502);
  t.mock.method(globalThis,'fetch',async()=>new Response('x'.repeat(1024*1024+1),{headers:{'Content-Type':'application/json'}}));assert.equal((await route.GET(new Request('https://preview.invalid/x'),context('airspaces/active.json'))).status,502);
+});
+
+test('European Preview reads only its pinned public catalog and assets', async t => {
+ const route=load(t);
+ const previous=process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION;
+ process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION=version;
+ t.after(()=>{if(previous===undefined)delete process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION;else process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION=previous;});
+ const prefix=`airspaces-europe/versions/${version}`, urls=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+  urls.push(url);
+  return new Response('{}',{headers:{'Content-Type':url.endsWith('.gz')?'application/geo+json':'application/json'}});
+ });
+ const get=key=>route.GET(new Request('https://preview.invalid/x'),context(key));
+ for(const key of ['airspaces/active.json',prefix+'/../catalog.json',prefix.replace(version,'b'.repeat(64))+'/catalog.json',prefix+'/GB.geojson.gz']){
+  assert.equal((await get(key)).status,404);
+ }
+ for(const file of ['catalog.json',`GL.detail.${version}.geojson.gz`,`MA.detail.${version}.geojson.gz`]){
+  const key=`${prefix}/${file}`;
+  const reply=await get(key);
+  assert.equal(reply.status,200);
+  assert.match(reply.headers.get('Cache-Control'),/immutable/);
+  assert.equal(urls.at(-1),`https://public.invalid/${key}`);
+ }
+ process.env.VERCEL_ENV='production';
+ assert.equal((await get(prefix+'/catalog.json')).status,404);
+ assert.equal(urls.length,3);
 });
