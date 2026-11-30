@@ -8,7 +8,7 @@ import { webcrypto } from "node:crypto";
 import appManifest from "../app/manifest.ts";
 import { buildFlightOffline, staticReferences } from "./build-flight-offline.mjs";
 
-async function fixture(t) {
+async function fixture(t, { vercel = false } = {}) {
   const root = await mkdtemp(resolve(tmpdir(), "flight-offline-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const files = {
@@ -24,6 +24,25 @@ async function fixture(t) {
     ".next/static/chunks/journal-unrelated.js": "not flight",
     "public/geo/zone-vol-bourrous.geojson": await readFile(new URL("../public/geo/zone-vol-bourrous.geojson", import.meta.url), "utf8"),
   };
+  const deployed = ".next/output/static";
+  if (vercel) {
+    files[".next/output/config.json"] = JSON.stringify({ version: 3 });
+    for (const route of ["flight", "flight/complete"]) {
+      const stem = `.next/output/functions/${route}`;
+      files[stem + ".prerender-config.json"] = JSON.stringify({
+        expiration: false,
+        fallback: route.split("/").at(-1) + ".prerender-fallback.html",
+      });
+      files[stem + ".prerender-fallback.html"] = files[`.next/server/app/${route}.html`];
+      delete files[`.next/server/app/${route}.html`];
+    }
+    for (const name of Object.keys(files).filter(name => name.startsWith(".next/static/"))) {
+      files[`${deployed}/_next/${name.slice(".next/".length)}`] = files[name];
+      delete files[name];
+    }
+    files[`${deployed}/geo/zone-vol-bourrous.geojson`] = files["public/geo/zone-vol-bourrous.geojson"];
+    files[`${deployed}/flight-sw.js`] = "// Previous worker copied by onBuildComplete";
+  }
   for (const [name, content] of Object.entries(files)) {
     await mkdir(resolve(root, name, ".."), { recursive: true });
     await writeFile(resolve(root, name), content);
@@ -31,9 +50,10 @@ async function fixture(t) {
   const manifest = await buildFlightOffline(root);
   const resources = new Map();
   for (const item of [...manifest.assets, manifest.shell, manifest.completionShell]) {
-    resources.set(item.url, await readFile(resolve(root, item.url.startsWith("/_next/") ? ".next/" + item.url.slice(7) : "public/" + item.url.slice(1))));
+    const path = vercel ? deployed + item.url : item.url.startsWith("/_next/") ? ".next/" + item.url.slice(7) : "public/" + item.url.slice(1);
+    resources.set(item.url, await readFile(resolve(root, path)));
   }
-  return { root, manifest, resources, worker: await readFile(resolve(root, "public/flight-sw.js"), "utf8") };
+  return { root, manifest, resources, worker: await readFile(resolve(root, vercel ? deployed : "public", "flight-sw.js"), "utf8") };
 }
 
 function workerHarness(worker, resources, cachesData = new Map(), scope = "/") {
@@ -90,6 +110,21 @@ test("premier chargement connecté : /flight se recharge ensuite hors ligne avec
   }
   assert.equal(h.fetched.length, manifest.assets.length + 2);
   assert.ok(h.fetched.every(({ options }) => options.credentials === "omit" && options.redirect === "error"));
+});
+
+test("sortie Vercel après onBuildComplete : les deux shells déployés démarrent hors ligne", async t => {
+  const { root, worker, resources } = await fixture(t, { vercel: true });
+  assert.equal(worker, await readFile(resolve(root, "public/flight-sw.js"), "utf8"));
+  const h = workerHarness(worker, resources);
+  await h.lifecycle("install"); await h.lifecycle("activate"); h.offline();
+  assert.match(await (await h.request("/flight")).text(), /Static shell/);
+  assert.match(await (await h.request("/flight/complete")).text(), /Completion shell/);
+
+  const stem = resolve(root, ".next/output/functions/flight/complete");
+  await rm(stem + ".prerender-fallback.html");
+  await assert.rejects(buildFlightOffline(root), { code: "ENOENT", path: stem + ".prerender-fallback.html" });
+  await writeFile(stem + ".prerender-config.json", JSON.stringify({ expiration: 60, fallback: "complete.prerender-fallback.html" }));
+  await assert.rejects(buildFlightOffline(root), /requires a static HTML fallback/);
 });
 
 test("aucune interception ni cache des données auth/API/RSC, météo, tuiles ou autres pages", async t => {

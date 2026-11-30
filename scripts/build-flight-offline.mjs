@@ -23,23 +23,42 @@ export function staticReferences(text, from = "/flight") {
 
 export async function buildFlightOffline(root = process.cwd()) {
   const buildRoot = resolve(root, ".next");
+  const outputRoot = resolve(buildRoot, "output");
+  const outputConfig = await readFile(resolve(outputRoot, "config.json"), "utf8").catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+  const vercelStatic = outputConfig === null ? null : resolve(outputRoot, "static");
+  if (vercelStatic && JSON.parse(outputConfig).version !== 3) throw new Error("Unsupported Vercel build output version");
+
   const prerender = JSON.parse(await readFile(resolve(buildRoot, "prerender-manifest.json"), "utf8"));
-  for (const route of ["/flight", "/flight/complete"]) {
-    if (!prerender.routes[route] || prerender.routes[route].initialRevalidateSeconds !== false) {
+  const readShell = async route => {
+    const page = prerender.routes[route];
+    if (!page || page.initialRevalidateSeconds !== false || (page.response && page.response !== "complete")) {
       throw new Error(`Offline ${route} requires a static build-time page; never cache an authenticated response`);
     }
-  }
-  const html = await readFile(resolve(buildRoot, "server/app/flight.html"));
-  const completionHtml = await readFile(resolve(buildRoot, "server/app/flight/complete.html"));
+    if (!vercelStatic) return readFile(resolve(buildRoot, "server/app", route.slice(1) + ".html"));
+
+    // onBuildComplete packages the adapter's route-cache HTML as a Vercel prerender fallback.
+    const stem = resolve(outputRoot, "functions", route.slice(1));
+    const config = JSON.parse(await readFile(stem + ".prerender-config.json", "utf8"));
+    const fallback = stem + ".prerender-fallback.html";
+    if (config.expiration !== false || resolve(dirname(stem), config.fallback ?? "") !== fallback) {
+      throw new Error(`Offline ${route} requires a static HTML fallback in Vercel build output`);
+    }
+    return readFile(fallback);
+  };
+  const [html, completionHtml] = await Promise.all([readShell("/flight"), readShell("/flight/complete")]);
   const buildId = (await readFile(resolve(buildRoot, "BUILD_ID"), "utf8")).trim();
   const template = await readFile(new URL("./flight-offline-worker.js", import.meta.url), "utf8");
+  const staticRoot = vercelStatic ? resolve(vercelStatic, "_next/static") : resolve(buildRoot, "static");
   const pending = [...staticReferences(html.toString()), ...staticReferences(completionHtml.toString(), "/flight/complete")];
   const assets = new Map();
   for (let i = 0; i < pending.length; i++) {
     const url = pending[i];
     if (assets.has(url)) continue;
-    const path = resolve(buildRoot, "." + url.slice("/_next".length));
-    if (!path.startsWith(resolve(buildRoot, "static") + "/")) throw new Error("Invalid offline resource path");
+    const path = resolve(staticRoot, url.slice("/_next/static/".length));
+    if (!path.startsWith(staticRoot + "/")) throw new Error("Invalid offline resource path");
     const bytes = await readFile(path);
     assets.set(url, { url, sha256: hash(bytes) });
     if (/\.(js|css)$/.test(url)) pending.push(...staticReferences(bytes.toString(), url));
@@ -47,7 +66,7 @@ export async function buildFlightOffline(root = process.cwd()) {
   if (![...assets.keys()].some(url => url.endsWith(".js"))) throw new Error("No flight JavaScript found");
   // Explicit local map data: preload even when the user has never viewed Bourrous.
   for (const url of ["/geo/zone-vol-bourrous.geojson"]) {
-    const bytes = await readFile(resolve(root, "public", url.slice(1)));
+    const bytes = await readFile(resolve(vercelStatic ?? resolve(root, "public"), url.slice(1)));
     assets.set(url, { url, sha256: hash(bytes) });
   }
   const entries = [...assets.values()].sort((a, b) => a.url.localeCompare(b.url));
@@ -55,12 +74,16 @@ export async function buildFlightOffline(root = process.cwd()) {
   const shell = { url: `/flight-offline/${version}/shell.html`, sha256: hash(html) };
   const completionShell = { url: `/flight-offline/${version}/complete.html`, sha256: hash(completionHtml) };
   const manifest = { version, shell, completionShell, assets: entries };
-  for (const [entry, bytes] of [[shell, html], [completionShell, completionHtml]]) {
-    const destination = resolve(root, "public", entry.url.slice(1));
-    await mkdir(dirname(destination), { recursive: true });
-    await writeFile(destination, bytes);
+  // The adapter has already copied public/. Write the current worker and shells into its output too.
+  const publicRoot = resolve(root, "public");
+  for (const destinationRoot of vercelStatic ? [publicRoot, vercelStatic] : [publicRoot]) {
+    for (const [entry, bytes] of [[shell, html], [completionShell, completionHtml]]) {
+      const destination = resolve(destinationRoot, entry.url.slice(1));
+      await mkdir(dirname(destination), { recursive: true });
+      await writeFile(destination, bytes);
+    }
+    await writeFile(resolve(destinationRoot, "flight-sw.js"), template.replace("__FLIGHT_OFFLINE_MANIFEST__", JSON.stringify(manifest)));
   }
-  await writeFile(resolve(root, "public/flight-sw.js"), template.replace("__FLIGHT_OFFLINE_MANIFEST__", JSON.stringify(manifest)));
   return manifest;
 }
 
