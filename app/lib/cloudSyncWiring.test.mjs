@@ -49,7 +49,7 @@ test("le harness ciblé suit la query sur toutes les routes sans exposition glob
 test("le diagnostic runtime targeted est read-only et réutilise le contrôleur production", () => {
   assert.match(runtime, /inspectCloudSyncRuntimeControllerState/);
   assert.match(runtime, /automaticCloudSyncController\.inspect\(\)/);
-  assert.match(runtime, /sessionStorage\.getItem\(CLOUD_SYNC_RUNTIME_DIAGNOSTIC_KEY\)/);
+  assert.match(runtime, /NODE_ENV === "development"[^\n]*\n\s*sessionStorage\.setItem\(CLOUD_SYNC_RUNTIME_DIAGNOSTIC_KEY, JSON\.stringify\(snapshot\)\)/);
   const helper = runtime.match(/function inspectCloudSyncRuntimeControllerState[\s\S]*?\n\}/)?.[0] ?? "";
   assert.doesNotMatch(helper, /bootstrapCloudDataForCurrentUser|syncPendingMutations|syncMutationById|\.rpc\(|\.enqueue\(|\.remove\(|\.setMetadata\(/);
 });
@@ -116,7 +116,7 @@ test("le harness ciblé crée un document métadonnées-only pour un ballon déj
   const metadataWriter = documentStorage.match(/async addMetadataOnlyDocumentForCloudTest[\s\S]*?\n  \}/)?.[0] ?? "";
   assert.match(metadataWriter, /database\.transaction\(DOCUMENTS_STORE, "readwrite"\)/);
   assert.doesNotMatch(metadataWriter, /FILES_STORE|\bFile\b|\.file\b/);
-  assert.match(metadataWriter, /await enqueueLocalSyncMutation\("balloon-document", id\)/);
+  assert.match(metadataWriter, /await enqueueLocalSyncMutation\("balloon-document", id, "UPSERT", scope\)/);
 });
 
 test("le harness ciblé crée un nouveau ballon parent réservé aux documents", () => {
@@ -230,7 +230,10 @@ test("le helper LOCAL WINS délègue au mécanisme de production sans drain glob
   assert.match(runtime, /resolveProtectedPreferenceConflictLocalWins\(entityType/);
   assert.match(runtime, /resolveProtectedPreferenceConflictLocalWins: resolveProtectedConflict/);
   assert.match(runtime, /syncMutationById: syncTargetedMutationById/);
-  assert.match(runtime, /readCloudState: async/);
+  assert.match(runtime, /const resolveProtectedConflict = .*createBrowserCrudConflictResolver\(.*\)\.resolveProtectedLocalWins\(entityType\)/);
+  const browserResolver = readFileSync(new URL("./crudConflictBrowser.ts", import.meta.url), "utf8");
+  assert.match(browserResolver, /readCloudState: readProtectedCloud/);
+  assert.match(browserResolver, /resolveProtectedLocalWins: .*resolveProtectedPreferenceConflictLocalWins\(entityType, protectedDependencies\)/);
   const helper = runtime.match(/const resolveProtectedConflict[\s\S]*?\n    \};/)?.[0] ?? "";
   assert.doesNotMatch(helper, /syncPendingMutations|\.insert\(|\.upsert\(|\.update\(|\.delete\(|\.rpc\(/);
 });
@@ -266,8 +269,8 @@ test("3B conserve les mêmes domaines via syncMutationById", () => {
 });
 
 test("3B.2 produit des mutations flight durables et conserve le mode targeted", () => {
-  assert.match(recordedFlightStorage, /await enqueueLocalSyncMutation\("flight", flight\.id\)/);
-  assert.match(recordedFlightStorage, /enqueueDelete: \(\) => enqueueLocalSyncMutation\("flight", id, "DELETE"\)/);
+  assert.match(recordedFlightStorage, /withSyncIntents\(flight, \[\{ entityType: "flight", entityId: flight\.id, operation: "UPSERT" \}\][^\n]*\)[\s\S]*?enqueueLocalSyncMutation\("flight", flight\.id, "UPSERT", scope\)/);
+  assert.match(recordedFlightStorage, /withSyncIntents\(\{ id, \[LOCAL_SYNC_DELETED\]: true \}, \[\{ entityType: "flight", entityId: id, operation: "DELETE" \}\][^\n]*\)[\s\S]*?await enqueueLocalSyncMutation\("flight", id, "DELETE", scope\)/);
   assert.doesNotMatch(recordedFlightStorage, /enqueueLocalSyncMutation\("recorded-flight"/);
   for (const page of [flightPage, flightCompletePage]) {
     assert.match(page, /cloudSyncTest/);

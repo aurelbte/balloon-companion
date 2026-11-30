@@ -50,3 +50,12 @@ test('new JavaScript instance/reload refuses persisted draft and legacy despite 
  execFileSync(process.execPath,['--experimental-strip-types','--disable-warning=MODULE_TYPELESS_PACKAGE_JSON','--input-type=module','--eval',script]);
 });
 test('only dead legacy storage helpers removed; pure migration still recognizes legacy format',()=>{for(const name of ['saveFlightPreparation','getFlightPreparation','saveCurrentFlight','getCurrentFlight','clearCurrentFlight'])assert.equal(name in flightStorage,false);const migrated=flightStorage.migrateStoredPreparation(legacy);assert.equal(migrated.unresolvedLaunchSiteName,legacy.terrain);assert.equal(migrated.launchSite,null);assert.ok(migrated.departureTime);});
+
+// The briefing summarizes real preparation metadata, never a simulated forecast.
+test('briefing exposes no simulated weather or fixed confidence and preserves operational navigation',t=>{
+ const e=browser(t);savePreparationDraft(draft);const page=renderPage(e);const content=text(page.tree);
+ assert.match(content,/Météo non disponible dans ce briefing/);
+ assert.match(content,/MODERN TERRAIN A/);assert.match(content,/MODERN BALLOON A/);
+ assert.doesNotMatch(content,/78\s*%|12 °C|8 °C|05:58|10 km ou plus|SIMUL\.|Données simulées|Vent par altitude|Conditions complémentaires/);
+ for(const href of ['/prepare','/map'])assert.ok(nodes(page.tree).some(n=>n.props?.href===href));
+});

@@ -16,13 +16,15 @@ test('15 C manual does not activate documentary Kubicek data; diagnosis preserve
   assert.equal(input.model, 'BB26');
   assert.equal(input.groundTemperature.temperatureC, 15);
   assert.equal(result.status, 'UNAVAILABLE');
-  assert.equal(result.reasonCode, 'UNSUPPORTED_MODEL');
+  assert.equal(result.reasonCode, 'PENDING_VERIFICATION');
   const diagnosis = describePreparationLoad(input, result);
   assert.match(diagnosis.parameterId, /KUBICEK/);
-  assert.match(diagnosis.manualRevision, /Revision 19/);
+  assert.match(diagnosis.manualRevision, /Revision 23/);
   assert.equal(diagnosis.candidateEnabled, false);
-  assert.match(diagnosis.message, /données constructeur présentes/);
-  assert.match(diagnosis.message, /calcul non activé dans Prépa/);
+  assert.equal(diagnosis.inactiveCandidate, true);
+  assert.equal(diagnosis.reason, "Calcul constructeur non activé");
+  assert.equal(diagnosis.message, result.message);
+  assert.match(diagnosis.message, /Kubíček BB26.*Revision 23.*Calcul constructeur non activé.*AIRCRAFT_EVIDENCE_UNVERIFIED/);
 });
 test('Cameron alias mapping remains enabled while unknown models remain unavailable with an explicit reason', () => {
   const input = inputFor({ ...balloon, manufacturer: 'Cameron', model: 'Z105', volumeM3: 2974, applicableMtowKg: 952 });
@@ -54,7 +56,7 @@ test('CN-CHA / Ultramagic T150 at manual 15 C maps to FM04 Rev30 but remains una
   assert.equal(input.model, 'T150');
   assert.equal(input.volumeM3, 4245);
   assert.equal(result.status, 'UNAVAILABLE');
-  assert.equal(result.reasonCode, 'UNSUPPORTED_MODEL');
+  assert.equal(result.reasonCode, 'PENDING_VERIFICATION');
   const diagnosis = describePreparationLoad(input, result);
   assert.equal(diagnosis.inactiveCandidate, true);
   assert.equal(diagnosis.reason, 'Calcul constructeur non activé');
@@ -62,7 +64,8 @@ test('CN-CHA / Ultramagic T150 at manual 15 C maps to FM04 Rev30 but remains una
   assert.equal(diagnosis.manualRevision, 'FM04_REVISION_30');
   assert.equal(diagnosis.parameterStatus, 'CANDIDATE_PILOT_VALIDATION');
   assert.equal(diagnosis.candidateEnabled, false);
-  assert.match(diagnosis.message, /T150.*calcul non activé dans Prépa/);
+  assert.equal(diagnosis.message, result.message);
+  assert.match(diagnosis.message, /T150.*Calcul constructeur non activé.*METHOD_NOT_VALIDATED/);
 });
 
 
@@ -81,6 +84,8 @@ test('map card and blocking label distinguish inactive candidates while preservi
  const source=readFileSync(new URL('../map/page.tsx',import.meta.url),'utf8');
  assert.match(source,/UNSUPPORTED_MODEL: loadSupport.inactiveCandidate \? "Calcul constructeur non activé" : "Modèle non pris en charge"/);
  assert.match(source,/UNSUPPORTED_MODEL: loadSupport.inactiveCandidate \? \["Calcul constructeur", "non activé"\] : \["Modèle", "non pris en charge"\]/);
+ assert.match(source,/PENDING_VERIFICATION: loadSupport.inactiveCandidate \? "Calcul constructeur non activé"/);
+ assert.match(source,/PENDING_VERIFICATION: loadSupport.inactiveCandidate \? \["Calcul constructeur", "non activé"\]/);
  assert.match(source,/Référence : \{loadSupport.manualRevision/);
  assert.match(source,/Statut : \{loadSupport.parameterStatus/);
 });

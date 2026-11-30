@@ -66,8 +66,8 @@ test("balloon-document est autorisé automatiquement et son stockage conserve le
   const targeted = service.match(/PHASE_3B_TARGETED_SYNC_ENTITY_TYPES = ([^;]+)/)?.[1] ?? "";
   assert.match(automatic, /balloon-document/);
   assert.equal(targeted, "AUTOMATIC_SYNC_ENTITY_TYPES");
-  assert.match(documentStorage, /enqueueLocalSyncMutation\("balloon-document", id\)/);
-  assert.match(documentStorage, /enqueueLocalSyncMutation\("balloon-document", documentId, "DELETE"\)/);
+  assert.match(documentStorage, /enqueueLocalSyncMutation\("balloon-document", id, "UPSERT", scope\)/);
+  assert.match(documentStorage, /enqueueLocalSyncMutation\("balloon-document", documentId, "DELETE", scope\)/);
 });
 
 test("la migration document limite strictement le payload et laisse le blob local", () => {

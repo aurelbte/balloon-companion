@@ -10,28 +10,6 @@ import NavigationBar from "../components/NavigationBar";
 import { formatInTimeZone } from "../lib/timeZone.ts";
 import Button from "../components/Button";
 
-type WindLevel = {
-  altitude: string;
-  speed: number;
-  direction: number;
-};
-
-const windLevels: WindLevel[] = [
-  { altitude: "Sol", speed: 6, direction: 240 },
-  { altitude: "100 m", speed: 10, direction: 245 },
-  { altitude: "300 m", speed: 14, direction: 255 },
-  { altitude: "600 m", speed: 20, direction: 265 },
-];
-
-const conditions = [
-  { label: "Température", value: "12 °C" },
-  { label: "Point de rosée", value: "8 °C" },
-  { label: "Lever du soleil", value: "05:58" },
-  { label: "Visibilité", value: "10 km ou plus" },
-  { label: "Espaces aériens", value: "À vérifier" },
-  { label: "NOTAM", value: "Non chargés" },
-];
-
 function subscribePreparation(refresh: () => void) {
   const events = [DATA_SCOPE_CHANGED_EVENT, PREPARATION_SESSION_CHANGED_EVENT, "storage", "pageshow", "focus"];
   events.forEach((event) => window.addEventListener(event, refresh));
@@ -190,202 +168,18 @@ export default function BriefingPage() {
           </Link>
         </header>
 
-        {/* Statut & Confiance */}
-        <section className="mb-8 grid grid-cols-2 gap-4">
-          <div
-            className="rounded-lg border p-4"
-            style={{
-              background: "var(--bc-surface)",
-              borderColor: "var(--bc-border)",
-            }}
-          >
-            <p
-              className="text-xs font-bold uppercase tracking-[0.14em]"
-              style={{ color: "var(--bc-text-muted)" }}
-            >
-              Statut
-            </p>
-            <p
-              className="mt-3 text-2xl font-black"
-              style={{ color: "var(--bc-warning)" }}
-            >
-              ⚠
-            </p>
-            <p
-              className="mt-2 text-xs font-semibold"
-              style={{ color: "var(--bc-warning)" }}
-            >
-              À vérifier
-            </p>
-          </div>
-
-          <div
-            className="rounded-lg border p-4"
-            style={{
-              background: "var(--bc-surface)",
-              borderColor: "var(--bc-border)",
-            }}
-          >
-            <p
-              className="text-xs font-bold uppercase tracking-[0.14em]"
-              style={{ color: "var(--bc-text-muted)" }}
-            >
-              Confiance
-            </p>
-            <p
-              className="mt-3 text-3xl font-black"
-              style={{ color: "var(--bc-success)" }}
-            >
-              78%
-            </p>
-          </div>
-        </section>
-
-        {/* Avertissement simulé */}
         <section
-          className="mb-8 rounded-lg border-2 p-4"
-          style={{
-            background: "rgb(239 68 68 / 12%)",
-            borderColor: "var(--bc-danger)",
-          }}
+          className="mb-8 rounded-lg border p-4"
+          aria-labelledby="briefing-weather-title"
+          style={{ background: "var(--bc-surface)", borderColor: "var(--bc-border)" }}
         >
-          <p
-            className="text-center text-xs font-bold uppercase tracking-wider"
-            style={{ color: "var(--bc-danger)" }}
-          >
-            🔴 Données simulées
-          </p>
-          <p
-            className="mt-3 text-center text-sm font-semibold"
-            style={{ color: "var(--bc-danger)" }}
-          >
-            Ces informations ne sont pas opérationnelles et ne doivent pas servir
-            pour une décision de vol.
-          </p>
-        </section>
-
-        {/* Vent par altitude - Cartes prominentes */}
-        <section className="mb-8">
-          <h2
-            className="mb-5 text-sm font-black uppercase tracking-[0.2em]"
-            style={{ color: "var(--bc-accent)" }}
-          >
-            ⬇ Vent par altitude
+          <h2 id="briefing-weather-title" className="text-lg font-bold">
+            Météo non disponible dans ce briefing
           </h2>
-
-          <div className="space-y-4">
-            {windLevels.map((level) => (
-              <div
-                key={level.altitude}
-                className="overflow-hidden rounded-lg border"
-                style={{
-                  background: "var(--bc-surface)",
-                  borderColor: "var(--bc-border)",
-                }}
-              >
-                <div
-                  className="flex items-center justify-between px-5 py-3"
-                  style={{
-                    background: "var(--bc-background-elevated)",
-                    borderBottom: "1px solid var(--bc-border)",
-                  }}
-                >
-                  <h3
-                    className="text-lg font-black"
-                    style={{ color: "var(--bc-text-primary)" }}
-                  >
-                    {level.altitude}
-                  </h3>
-
-                  <span
-                    className="rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-tight"
-                    style={{
-                      background: "var(--bc-warning)",
-                      color: "var(--bc-accent-foreground)",
-                    }}
-                  >
-                    SIMUL.
-                  </span>
-                </div>
-
-                <div className="p-5">
-                  <div className="flex items-baseline gap-3">
-                    <span
-                      className="text-6xl font-black leading-none"
-                      style={{ color: "var(--bc-accent)" }}
-                    >
-                      {level.speed}
-                    </span>
-                    <span
-                      className="text-xl font-bold"
-                      style={{ color: "var(--bc-text-secondary)" }}
-                    >
-                      km/h
-                    </span>
-                  </div>
-
-                  <div className="mt-5 flex items-center justify-between">
-                    <span
-                      className="text-xs font-semibold uppercase tracking-wider"
-                      style={{ color: "var(--bc-text-muted)" }}
-                    >
-                      Direction
-                    </span>
-                    <span
-                      className="text-2xl font-bold"
-                      style={{ color: "var(--bc-text-primary)" }}
-                    >
-                      {level.direction}°
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Conditions complémentaires - Tableau */}
-        <section className="mb-8">
-          <h2
-            className="mb-4 text-sm font-black uppercase tracking-[0.2em]"
-            style={{ color: "var(--bc-accent)" }}
-          >
-            📋 Conditions complémentaires
-          </h2>
-
-          <div
-            className="overflow-hidden rounded-lg border"
-            style={{
-              background: "var(--bc-surface)",
-              borderColor: "var(--bc-border)",
-            }}
-          >
-            <div
-              className="grid grid-cols-2 gap-px"
-              style={{ background: "var(--bc-border)" }}
-            >
-              {conditions.map((condition) => (
-                <div
-                  key={condition.label}
-                  className="px-4 py-5"
-                  style={{ background: "var(--bc-surface)" }}
-                >
-                  <p
-                    className="text-xs font-semibold uppercase tracking-wider"
-                    style={{ color: "var(--bc-text-muted)" }}
-                  >
-                    {condition.label}
-                  </p>
-                  <p
-                    className="mt-2 text-lg font-bold"
-                    style={{ color: "var(--bc-text-primary)" }}
-                  >
-                    {condition.value}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
+          <p className="mt-2 text-sm" style={{ color: "var(--bc-text-secondary)" }}>
+            Consultez les prévisions, leurs horaires et les avertissements sur la carte de préparation.
+            Aucun indice de confiance n’est calculé ici.
+          </p>
         </section>
 
         {/* Actions */}

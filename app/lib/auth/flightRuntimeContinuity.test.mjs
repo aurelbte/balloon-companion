@@ -18,11 +18,13 @@ function harness(t) {
   const memo = (fn, deps) => { const i = cursor++; if (changed(slots[i]?.deps, deps)) slots[i] = { value: fn(), deps }; return slots[i].value; };
   const react = { ...require("react"),
     useState(initial) { const i = cursor++; slots[i] ??= { value: typeof initial === "function" ? initial() : initial }; return [slots[i].value, (v) => { slots[i].value = typeof v === "function" ? v(slots[i].value) : v; }]; },
+    useRef(initial) { const i = cursor++; return slots[i] ??= { current: initial }; },
     useMemo: memo, useCallback: (fn, deps) => memo(() => fn, deps),
     useEffect(fn, deps) { const i = cursor++; if (changed(slots[i]?.deps, deps)) { const previous = slots[i]; slots[i] = { deps, cleanup: previous?.cleanup }; effects.push(() => { previous?.cleanup?.(); slots[i].cleanup = fn(); }); } },
   };
+  t.after(() => slots.forEach((slot) => slot?.cleanup?.()));
   const win = Object.assign(new EventTarget(), { localStorage: {}, indexedDB: {} });
-  for (const [name, value] of Object.entries({ window: win, navigator: { onLine: true } })) {
+  for (const [name, value] of Object.entries({ window: win, document: new EventTarget(), navigator: { onLine: true } })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { configurable: true, value });
     t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : delete globalThis[name]);
@@ -59,7 +61,6 @@ function harness(t) {
     const pending = effects; effects = []; pending.forEach((effect) => effect());
     return runtime;
   };
-  t.after(() => slots.forEach((slot) => slot?.cleanup?.()));
   return {
     render, migrations, transitions, identityTransitions, get auth() { return auth; },
     restore(next, path) { restored = next; pathname = path; },

@@ -17,7 +17,7 @@ test("la fiche mobile tient dans 100dvh au-dessus de la navigation", () => {
 });
 
 test("la carte compacte conserve le plein écran et recadre la trace", () => {
-  assert.match(detail, /<JournalFlightMap flight=\{flight\}/);
+  assert.match(detail, /<JournalFlightMap key=\{flight\.id\} flight=\{flight\}/);
   assert.match(map, /h-\[clamp\(128px,23dvh,220px\)\]/);
   assert.match(map, /aria-label="Ouvrir la carte plein écran"/);
   assert.match(map, /ResizeObserver/);

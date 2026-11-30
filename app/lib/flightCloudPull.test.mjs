@@ -154,7 +154,7 @@ test("projection Journal silencieuse insère, met à jour et tombstone sans touc
   globalThis.window = { localStorage: storage, dispatchEvent: (event) => { events.push(event.type); return true; } };
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "user-1", email: "pull@example.test", firstName: "", lastName: "" } });
   const key = scopedBusinessStorageKey(scope, FLIGHT_COMPLETION_STORAGE_KEY);
-  const ascension = { id: "official-a", sourceFlightId: "flight-a", source: "GPS_BALLOON_COMPANION" };
+  const ascension = { id: "official-a", sourceFlightId: "flight-a", source: "GPS_BALLOON_COMPANION", regulatoryRole: "PIC", supervisedByFiB: false };
   values.set(key, JSON.stringify({ version: 4, openingBalance: { confirmed: false, ascensions: null, officialDurationMinutes: null }, journalFlights: [], officialAscensions: [ascension] }));
   const metadata = { customTitle: "Cloud title", origin: "REAL_GPS", logbookStatus: "CARNET_VALIDATED", recovered: false };
   assert.equal(applyRecordedFlightToJournalFromCloudWithoutEnqueue(scope, "flight-a", flight(), metadata, storage), true);

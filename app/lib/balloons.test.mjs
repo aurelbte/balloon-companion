@@ -1,3 +1,4 @@
+import { cameronDocumentedCatalogModels } from "./cameronCatalog.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BALLOON_CATALOG, catalogModels, catalogVolume } from "./balloonCatalog.ts";
@@ -50,20 +51,23 @@ const input = {
   weights,
 };
 
-test("le catalogue central ne contient que les modèles documentés", () => {
+test("le catalogue conserve les modèles historiques et les références documentées", () => {
   assert.equal(BALLOON_CATALOG.length, 3);
-  assert.deepEqual(catalogModels("Cameron").map(({ model }) => model), ["Z90", "Z105", "Z120", "Z133", "Z150", "Z160", "Z180", "Z210", "Z250", "Z300", "Z350", "Z425"]);
+  const legacyOrder = ["Z90", "Z105", "Z120", "Z133", "Z150", "Z160", "Z180", "Z210", "Z250", "Z275", "Z300", "Z350", "Z425"];
+  const additionalModels = cameronDocumentedCatalogModels.filter(({ model }) => !legacyOrder.includes(model));
+  assert.deepEqual(catalogModels("Cameron").map(({ model }) => model), [...legacyOrder, ...additionalModels.map(({ model }) => model)]);
+  assert.equal(catalogVolume("Cameron", "Z275"), 7_788);
   assert.equal(catalogVolume("Cameron", "Z90"), 2_549);
-  assert.equal(catalogVolume("Cameron", "Z105"), 2_973);
+  assert.equal(catalogVolume("Cameron", "Z105"), 2_974);
   assert.equal(catalogVolume("Cameron", "Z120"), 3_398);
-  assert.equal(catalogVolume("Cameron", "Z133"), 3_766);
-  assert.equal(catalogVolume("Cameron", "Z150"), 4_247);
+  assert.equal(catalogVolume("Cameron", "Z133"), 3_767);
+  assert.equal(catalogVolume("Cameron", "Z150"), 4_248);
   assert.equal(catalogVolume("Cameron", "Z160"), 4_531);
-  assert.equal(catalogVolume("Cameron", "Z180"), 5_097);
+  assert.equal(catalogVolume("Cameron", "Z180"), 5_098);
   assert.equal(catalogVolume("Cameron", "Z210"), 5_947);
-  assert.equal(catalogVolume("Cameron", "Z250"), 7_079);
+  assert.equal(catalogVolume("Cameron", "Z250"), 7_080);
   assert.equal(catalogVolume("Cameron", "Z300"), 8_495);
-  assert.equal(catalogVolume("Cameron", "Z350"), 9_911);
+  assert.equal(catalogVolume("Cameron", "Z350"), 9_912);
   assert.equal(catalogVolume("Cameron", "Z425"), 12_035);
   assert.equal(catalogVolume("Ultramagic", "S105"), 2_950);
   assert.equal(catalogVolume("Ultramagic", "N415"), 11_750);

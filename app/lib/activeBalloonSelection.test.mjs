@@ -65,7 +65,7 @@ test('autosaving never turns an active proposal into an explicit selection',()=>
 
 test('activate button is outside the detail link; flight-record defaults retain recorded registration',()=>{
   const source=readFileSync(new URL('../more/profile/balloons/page.tsx',import.meta.url),'utf8');
-  assert.ok(source.indexOf('</Link>\n      {registry.activeBalloonId !== balloon.id && <button')>0);
+  assert.match(source, /className=\{styles\.balloonCard\}[^\n]*<\/Link>\s*<[^>]+>\s*\{registry\.activeBalloonId === balloon\.id[\s\S]*?: <button[^>]+aria-label=\{`Définir/);
   assert.match(source,/setActiveBalloon\(id\)/);
   assert.match(source,/role=\{feedback.error \? "alert" : "status"\}/);
   const completion=readFileSync(new URL('../flight/complete/ascension/page.tsx',import.meta.url),'utf8');

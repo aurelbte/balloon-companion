@@ -22,7 +22,9 @@ test('PDF action shares the flight action row and retains the existing export fl
   assert.match(action, /onFlightDossier\(trace.traceId\)/);
   assert.match(action, /prepared.status !== "READY"/);
   assert.match(action, /disabled=\{dossierPending\}/);
-  assert.match(action, /exportFlightDossier\(\{ dossier: prepared.data, weather, weatherError \}/);
+  assert.match(action, /let exportDossier = prepared\.data/);
+  assert.match(action, /const input = \{ dossier: exportDossier, weather, weatherError \}/);
+  assert.match(action, /exportFlightDossier\(input, controller\.signal\)/);
   assert.match(action, /role="alert"/);
   assert.match(action, /aria-label="Dossier de vol PDF"/);
   assert.match(action, /<FileDown size=\{18\}/);

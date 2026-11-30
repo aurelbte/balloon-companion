@@ -124,7 +124,7 @@ test("le bouton Météo crée et sélectionne dans le registre dédié", () => {
   assert.match(context, /favoriteWeatherLocationId: result\.selected\.id/);
   assert.match(context, /saveFavoriteWeatherPlaces\(result\.favorites\)/);
   assert.doesNotMatch(context, /FavoriteLaunchSite|loadFavoriteLaunchSites|saveFavoriteLaunchSites/);
-  assert.match(context, /loadHourlyWeatherForecast\(\{ \.\.\.coordinates/);
+  assert.match(context, /startHourlyForecastRuntime\(\{ \.\.\.coordinates, weatherModel: preferences\.weatherModel \}/);
 });
 
 test("l’UI gère renommer et supprimer avec confirmation via le pipeline existant", () => {

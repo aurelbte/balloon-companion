@@ -97,7 +97,7 @@ test("la fiche ballon est une synthèse 2 × 2 sans détails techniques redondan
   for (const label of ["Identité", "Masse équipée", "Limites", "Documents"]) assert.match(`${page}\n${documentsCard}`, new RegExp(label, "i"));
   assert.match(page, /calculateBalloonEmptyWeight\(balloon\)/);
   assert.match(page, /fullCylinders\.length/);
-  assert.match(page, /configurationLimitsConfirmed \? "Confirmées" : "À confirmer"/);
+  assert.match(page, /configurationLimitsConfirmed \? "confirmée" : "à confirmer"/);
   assert.match(page, /Modifier le ballon/);
   assert.match(page, /BalloonDocumentsCard/);
   assert.doesNotMatch(page, />Enveloppe<|>Brûleur<|>Nacelle<|Utilisation dans l.application|Poids cumulé/i);
