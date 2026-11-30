@@ -84,6 +84,9 @@ insert into public.balloons(id,user_id,registration,manufacturer,model,category,
  values('preexisting-duplicate',auth.uid(),' f-abcd ','Other','Other','Libre à air chaud',1000);
 select throws_ok($test$do $guard$
 begin
+  -- Keep the duplicate guard and index creation under the same lock and
+  -- transaction even when the migration runner executes statements in autocommit.
+  lock table public.balloons in share row exclusive mode;
   if exists (
     select 1 from public.balloons
     where deleted_at is null
@@ -92,6 +95,11 @@ begin
   ) then
     raise exception using errcode = '23505', message = 'C11_PRECHECK_DUPLICATE_ACTIVE_REGISTRATION: resolve duplicates explicitly before deployment';
   end if;
+  execute $index$
+    create unique index balloons_user_registration_active_key
+      on public.balloons (user_id, (public.balloon_companion_registration_key(registration) collate "C"))
+      where deleted_at is null
+  $index$;
 end;
 $guard$;$test$, '23505', 'C11_PRECHECK_DUPLICATE_ACTIVE_REGISTRATION: resolve duplicates explicitly before deployment', 'migration guard refuses existing duplicates');
 select is((select count(*) from public.balloons where user_id=auth.uid() and deleted_at is null and public.balloon_companion_registration_key(registration)='F-ABCD'),2::bigint,'guard neither deletes nor chooses an identity');

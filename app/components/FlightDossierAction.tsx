@@ -110,6 +110,9 @@ export default function FlightDossierAction({ trace, timeZone, onFlightDossier, 
     setExportMenuOpen(false);
     try {
       const prepared = onFlightDossier(trace.traceId);
+      if (prepared.status === "READY" && !Number.isFinite(Date.parse(prepared.data.startedAt))) {
+        throw new Error("Date/heure de préparation invalide pour préremplir le dossier.");
+      }
       if (prepared.status === "READY") { setOpeningReference(moroccoDossierOpeningReference()); setFeedbackOpen(false); setPassengerDossier(prepared); }
       else { setDossier(prepared); setFeedbackOpen(true); }
     } catch (error) {

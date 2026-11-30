@@ -263,8 +263,8 @@ test("les registres séparent méthodes, paramètres modèles et limites de conf
   assert.equal(officialLoadMethodMatrix.length, 3);
   assert.deepEqual(enabledOfficialLoadParameterCombinations, []);
   assert.equal(cameronModelParameters.length, 28);
-  assert.equal(kubicekModelParameters[0].verificationStatus, "PENDING_HUMAN_VERIFICATION");
-  assert.equal(ultramagicModelParameters[0].verificationStatus, "PENDING_HUMAN_VERIFICATION");
+  assert.equal(kubicekModelParameters[0].verificationStatus, "CANDIDATE_PILOT_VALIDATION");
+  assert.equal(ultramagicModelParameters[0].verificationStatus, "CANDIDATE_PILOT_VALIDATION");
   assert.equal(officialLoadValidationStrategy.method.minimumCases, 15);
   assert.equal(officialLoadValidationStrategy.familyOrTableRow.minimumCases, 3);
   assert.equal(officialLoadValidationStrategy.modelParameterSet.minimumCases, 2);
@@ -368,7 +368,10 @@ test("le candidat Z105 expose chaque précondition manquante sans fallback DEMO"
   assert.equal(calculateOfficialLoad({ ...input, groundTemperature: undefined }).reasonCode, "NO_GROUND_TEMPERATURE");
   assert.equal(calculateOfficialLoad({ ...input, launchElevationMslM: undefined }).reasonCode, "NO_LAUNCH_ELEVATION");
   assert.equal(calculateOfficialLoad({ ...input, plannedMaximumAltitudeMslM: undefined }).reasonCode, "NO_MAXIMUM_ALTITUDE");
-  assert.equal(calculateOfficialLoad({ ...input, model: "Z350", volumeM3: 9_911 }).reasonCode, "PENDING_VERIFICATION");
+  const z350 = calculateOfficialLoad({ ...input, model: "Z350", volumeM3: 9_911 });
+  assert.equal(z350.status, "AVAILABLE");
+  assert.equal(z350.calculationStatus, "CANDIDATE_PILOT_VALIDATION");
+  assert.equal(calculateOfficialLoad({ ...input, model: "UNKNOWN" }).reasonCode, "UNSUPPORTED_MODEL");
   assert.equal(calculateOfficialLoad({ ...input, volumeM3: 2_970 }).reasonCode, "VOLUME_MISMATCH");
   assert.equal(calculateOfficialLoad({ ...input, manufacturer: " cameron ", model: "Z-105" }).status, "AVAILABLE");
 });
@@ -513,7 +516,7 @@ test("une limite Z105 non confirmée dirige la carte Charge vers la fiche ballon
   const result = calculateOfficialLoad(buildLoadCalculationInput({ balloon, occupantsWeightKg: 330, launchElevationMslM: 100, plannedMaximumAltitudeMslM: 500, groundTemperature: { temperatureC: 14, sourceModel: "Open-Meteo", forecastRun: "n/a", validTime: "2026-08-03T05:00:00.000Z" } }));
   assert.equal(result.status, "UNAVAILABLE");
   if (result.status === "UNAVAILABLE") assert.equal(result.reasonCode, "CONFIGURATION_LIMITS_UNCONFIRMED");
-  assert.equal(loadCardBalloonCorrectionPath(balloon.id, result), "/more/profile/balloons/F-HLFM/edit");
+  assert.equal(loadCardBalloonCorrectionPath(balloon.id, result), `/more/profile/balloons/${encodeURIComponent(balloon.id)}/edit`);
 });
 
 test("une différence de masse équipée modifie la marge du Z105 du même nombre de kg", () => {

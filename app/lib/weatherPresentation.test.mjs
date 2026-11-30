@@ -13,9 +13,9 @@ test("rattache le libellé au pictogramme sans altérer les valeurs de la page m
   const page = readFileSync(new URL("../weather/page.tsx", import.meta.url), "utf8");
   assert.match(page, /conditionFocus}><WeatherIcon code=\{slot\.weatherCode\}/);
   assert.match(page, /WEATHER_LABELS\[slot\.weatherCode\]/);
-  assert.match(page, /valueOrDash\(slot\.windSpeedKmh, " km\/h"\)/);
-  assert.match(page, /valueOrDash\(slot\.windGustKmh, " km\/h"\)/);
-  assert.match(page, /valueOrDash\(slot\.temperatureC, "°C"\)/);
+  assert.match(page, /slot\.windSpeedKmh === undefined \? "—" : formatWeatherWind\(slot\.windSpeedKmh, windUnit\)/);
+  assert.match(page, /slot\.windGustKmh === undefined \? "—" : formatWeatherWind\(slot\.windGustKmh, windUnit\)/);
+  assert.match(page, /slot\.temperatureC === undefined \? "—" : formatWeatherTemperature\(slot\.temperatureC, temperatureUnit\)/);
   assert.doesNotMatch(page, /Math\.round\(slot\./);
 });
 

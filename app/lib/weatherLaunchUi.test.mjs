@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
 import { readFileSync } from 'node:fs';
+import { resolvePreparationBalloon } from './preparationBalloonSelection.ts';
 import { authorizeWeatherLaunch, launchNeedsWeatherConfirmation } from './weather/weatherLaunch.ts';
 import { ANALYSIS_POLICY, classifyWeatherFreshness, freshnessLabel, retrievalLabel } from './weather/weatherFreshness.ts';
 const now=Date.parse('2026-09-18T12:00Z');
@@ -17,6 +18,7 @@ function handler(t,age,{active=false}={}){
  const raw=source.slice(source.indexOf('  const handleStartTracking ='),source.indexOf('  const handleDemoFlightEnd ='));
  const code=ts.transpileModule(raw,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const values={
+  refreshStorageEstimate:async()=>{},resolvePreparationBalloon,
   useCallback:callback=>callback,storageReady:true,isTracking:active,activeFlight:active?{weatherSnapshot:snapshot}:null,
   weatherLaunchBusyRef:busy,geoState:'active',isStale:false,currentPosition:position,
   shouldStartGpslessTargetedLiveFlight:()=>false,setTargetedLiveTestFlightActive:()=>{},loadPreparationDraft:()=>null,

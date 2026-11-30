@@ -11,14 +11,32 @@ import {
   saveFlightCompletionState,
 } from "./flightCompletionStorage.ts";
 import { calculatePilotOfficialTotals, createEmptyFlightCompletionState, defaultOfficialAscensionInput, DEMO_COMPLETION_FLIGHT_ID, ensureCompletionJournalFlight, validateOfficialAscension } from "./flightCompletion.ts";
-import { scopedBusinessStorageKey } from "./auth/dataScopeRuntime.ts";
+import { scopedBusinessStorageKey, setRuntimeAuthSnapshot } from "./auth/dataScopeRuntime.ts";
 
 function memoryStorage() {
   const values = new Map();
   return {
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+    key: (index) => [...values.keys()][index] ?? null,
+    get length() { return values.size; },
   };
+}
+
+const userId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const completionKey = scopedBusinessStorageKey(`USER:${userId}`, FLIGHT_COMPLETION_STORAGE_KEY);
+
+function useAccountStorage(t, storage = memoryStorage()) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "window");
+  globalThis.window = Object.assign(new EventTarget(), { localStorage: storage });
+  setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: userId } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "window", previous);
+    else delete globalThis.window;
+    setRuntimeAuthSnapshot({ state: "UNKNOWN", user: null });
+  });
+  return storage;
 }
 
 test("inspection logbook orpheline lit uniquement l'agrégat scopé et ses intentions", () => {
@@ -33,24 +51,17 @@ test("inspection logbook orpheline lit uniquement l'agrégat scopé et ses inten
   assert.equal(inspectOfficialAscensionForBlockedMutation(scope, entityId, storage).rawStateReadable, false);
 });
 
-test("l’expérience confirmée survit au rechargement du stockage", () => {
-  globalThis.window = {
-    localStorage: memoryStorage(),
-    dispatchEvent: () => true,
-  };
+test("l’expérience confirmée survit au rechargement du stockage", (t) => {
+  useAccountStorage(t);
   persistPilotExperience({ hours: 140, minutes: 0, ascensions: 110 });
   const restored = loadFlightCompletionState();
   assert.equal(restored.openingBalance.confirmed, true);
   assert.equal(restored.openingBalance.officialDurationMinutes, 8_400);
   assert.equal(restored.openingBalance.ascensions, 110);
-  delete globalThis.window;
 });
 
-test("la durée officielle ajustée est persistée indépendamment de la durée GPS", () => {
-  globalThis.window = {
-    localStorage: memoryStorage(),
-    dispatchEvent: () => true,
-  };
+test("la durée officielle ajustée est persistée indépendamment de la durée GPS", (t) => {
+  useAccountStorage(t);
   ensureDemoCompletionPersisted();
   persistOfficialAscension(DEMO_COMPLETION_FLIGHT_ID, {
     ...defaultOfficialAscensionInput(),
@@ -59,12 +70,10 @@ test("la durée officielle ajustée est persistée indépendamment de la durée 
   const restored = loadFlightCompletionState();
   assert.equal(restored.journalFlights[0].durationMinutes, 57);
   assert.equal(restored.officialAscensions[0].officialDurationMinutes, 70);
-  delete globalThis.window;
 });
 
-test("la taille du Journal localStorage reste indépendante du nombre de points GPS", () => {
-  const storage = memoryStorage();
-  globalThis.window = { localStorage: storage, dispatchEvent: () => true };
+test("la taille du Journal localStorage reste indépendante du nombre de points GPS", (t) => {
+  const storage = useAccountStorage(t);
   const state = ensureDemoCompletionPersisted();
   const baseline = JSON.stringify(state);
   const manyPoints = Array.from({ length: 5_000 }, (_, index) => ({
@@ -78,17 +87,13 @@ test("la taille du Journal localStorage reste indépendante du nombre de points 
     ...state,
     journalFlights: state.journalFlights.map((flight) => ({ ...flight, points: manyPoints })),
   });
-  const persisted = storage.getItem(FLIGHT_COMPLETION_STORAGE_KEY);
+  const persisted = storage.getItem(completionKey);
   assert.deepEqual(JSON.parse(persisted).journalFlights[0].points, []);
   assert.ok(persisted.length <= baseline.length + 100);
-  delete globalThis.window;
 });
 
-test("EDIT met à jour A1 de 69 à 70 minutes sans duplication ni mutation du Journal GPS", () => {
-  globalThis.window = {
-    localStorage: memoryStorage(),
-    dispatchEvent: () => true,
-  };
+test("EDIT met à jour A1 de 69 à 70 minutes sans duplication ni mutation du Journal GPS", (t) => {
+  useAccountStorage(t);
   const pending = ensureCompletionJournalFlight(createEmptyFlightCompletionState());
   const sourceFlight = { ...pending.journalFlights[0], id: "J1" };
   const linked = validateOfficialAscension(
@@ -123,13 +128,11 @@ test("EDIT met à jour A1 de 69 à 70 minutes sans duplication ni mutation du Jo
   assert.deepEqual(restored.journalFlights[0].statistics, journalBefore.statistics);
   assert.equal(totalsAfter.ascensions, totalsBefore.ascensions);
   assert.equal(totalsAfter.officialDurationMinutes, (totalsBefore.officialDurationMinutes ?? 0) + 1);
-  delete globalThis.window;
 });
 
-test("la migration sépare le nom généré d'un ancien titre personnalisé", () => {
-  globalThis.window = globalThis;
-  globalThis.localStorage = memoryStorage();
-  localStorage.setItem(FLIGHT_COMPLETION_STORAGE_KEY, JSON.stringify({
+test("la migration sépare le nom généré d'un ancien titre personnalisé", (t) => {
+  const storage = useAccountStorage(t);
+  storage.setItem(completionKey, JSON.stringify({
     version: 3,
     openingBalance: { confirmed: false, ascensions: null, officialDurationMinutes: null },
     journalFlights: [{
@@ -141,14 +144,11 @@ test("la migration sépare le nom généré d'un ancien titre personnalisé", ()
   const restored = loadFlightCompletionState();
   assert.equal(restored.journalFlights[0].generatedTitle, "LFQO → Mérignies");
   assert.equal(restored.journalFlights[0].customTitle, "Vol du matin");
-  delete globalThis.window;
-  delete globalThis.localStorage;
 });
 
-test("un ancien titre technique n'est pas pris pour un nom personnalisé", () => {
-  globalThis.window = globalThis;
-  globalThis.localStorage = memoryStorage();
-  localStorage.setItem(FLIGHT_COMPLETION_STORAGE_KEY, JSON.stringify({
+test("un ancien titre technique n'est pas pris pour un nom personnalisé", (t) => {
+  const storage = useAccountStorage(t);
+  storage.setItem(completionKey, JSON.stringify({
     version: 3,
     openingBalance: { confirmed: false, ascensions: null, officialDurationMinutes: null },
     journalFlights: [{
@@ -160,6 +160,4 @@ test("un ancien titre technique n'est pas pris pour un nom personnalisé", () =>
   const restored = loadFlightCompletionState();
   assert.equal(restored.journalFlights[0].generatedTitle, "Départ inconnu → Arrivée inconnue");
   assert.equal(restored.journalFlights[0].customTitle, undefined);
-  delete globalThis.window;
-  delete globalThis.localStorage;
 });

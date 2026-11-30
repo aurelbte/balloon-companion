@@ -601,7 +601,7 @@ export default function MapPage() {
     CONFIGURATION_LIMIT_MISSING: "Limite de configuration indisponible",
     CONFIGURATION_LIMITS_UNCONFIRMED: "Limites du ballon non confirmées",
     VOLUME_MISMATCH: "Volume incompatible avec le modèle",
-    PENDING_VERIFICATION: "Paramètres constructeur en attente de validation",
+    PENDING_VERIFICATION: loadSupport.inactiveCandidate ? "Calcul constructeur non activé" : "Paramètres constructeur en attente de validation",
     } as const)[loadResult.reasonCode] ?? "Calcul impossible";
   const unavailableLoadCardCopy = loadResult.status === "UNAVAILABLE" ? ({
     NO_BALLOON: ["Ballon", "à sélectionner"],
@@ -618,7 +618,7 @@ export default function MapPage() {
     CONFIGURATION_LIMIT_MISSING: ["Limite du ballon", "indisponible"],
     CONFIGURATION_LIMITS_UNCONFIRMED: ["Limites du ballon", "à confirmer"],
     VOLUME_MISMATCH: ["Volume du ballon", "à vérifier"],
-    PENDING_VERIFICATION: ["Paramètres constructeur", "en attente"],
+    PENDING_VERIFICATION: loadSupport.inactiveCandidate ? ["Calcul constructeur", "non activé"] : ["Paramètres constructeur", "en attente"],
   } as const)[loadResult.reasonCode] : null;
 
   const openLoadCard = () => setLoadPanelOpen(true);
@@ -1088,7 +1088,7 @@ export default function MapPage() {
                 <p className="text-[10px] text-[var(--bc-color-text-muted)]">Marge théorique · détails au toucher</p>
               </div>}
               {loadEstimate && !ultramagicEstimate && <div className="mt-0.5 leading-tight"><p className="text-[11px] font-semibold">Estimation non validée</p><p className="text-[10px] text-[var(--bc-color-text-muted)]">{loadEstimate.kind === "VALUES" ? "Valeurs théoriques · toucher" : "Refus · toucher pour le motif"}</p></div>}
-              {!testLoadEnabled && !loadEstimate && !ultramagicEstimate && loadResult.status === "UNAVAILABLE" && unavailableLoadCardCopy && <div className="mt-0.5 leading-tight"><p className="text-[11px] font-semibold">{unavailableLoadCardCopy[0]}</p><p className="text-[10px] text-[var(--bc-color-text-muted)]">{unavailableLoadCardCopy[1]}</p>{loadResult.reasonCode === "UNSUPPORTED_MODEL" && <p className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{selectedBalloon?.manufacturer} {selectedBalloon?.model} · Toucher pour la raison</p>}</div>}
+              {!testLoadEnabled && !loadEstimate && !ultramagicEstimate && loadResult.status === "UNAVAILABLE" && unavailableLoadCardCopy && <div className="mt-0.5 leading-tight"><p className="text-[11px] font-semibold">{unavailableLoadCardCopy[0]}</p><p className="text-[10px] text-[var(--bc-color-text-muted)]">{unavailableLoadCardCopy[1]}</p>{(loadResult.reasonCode === "UNSUPPORTED_MODEL" || loadSupport.inactiveCandidate) && <p className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{selectedBalloon?.manufacturer} {selectedBalloon?.model} · Toucher pour la raison</p>}</div>}
               {(!testLoadEnabled && displayedMargin !== null) && <p className="mt-0.5 text-xl font-semibold tracking-tight" style={{ color: marginColor }} aria-label={`Marge de charge ${displayedMargin} kilogrammes`}>{`${displayedMargin >= 0 ? "+" : "−"}${Math.abs(displayedMargin)} kg`}</p>}
               {testLoadEnabled && <p className={`${displayedMargin === null ? "text-sm leading-tight" : "text-2xl"} mt-1 font-semibold tracking-tight`} style={{ color: marginColor }} aria-label={blockingMessage ?? `Marge de charge ${displayedMargin} kilogrammes`}>{blockingMessage ?? `${displayedMargin! >= 0 ? "+" : "−"}${Math.abs(displayedMargin!)} kg`}</p>}
               {testLoadEnabled && loadResult.status === "AVAILABLE" && !loadDisplay.showSyntheticMargin && <p className="mt-1 text-[9px] font-semibold leading-tight text-[var(--bc-color-text-muted)]">Dataset officiel Cameron requis</p>}

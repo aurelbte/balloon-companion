@@ -5,9 +5,17 @@ import { readFile } from "node:fs/promises";
 const runtimePath = new URL("../components/cloud/CloudSyncRuntime.tsx", import.meta.url);
 const pagePath = new URL("../more/cloud-sync/page.tsx", import.meta.url);
 
-test("l'UX expose les cinq états et les deux choix sans identifiants techniques", async () => {
+import { CLOUD_SYNC_VERDICT_LABELS } from "./cloudSyncVerdict.ts";
+
+test("l'UX expose les états et les deux choix sans identifiants techniques", async () => {
   const source = await readFile(pagePath, "utf8");
-  for (const label of ["Synchronisé", "Synchronisation en cours", "Hors ligne", "Erreur de synchronisation", "Conflit à résoudre", "Garder ma version", "Utiliser la version Cloud"]) assert.match(source, new RegExp(label));
+  assert.match(source, /CLOUD_SYNC_VERDICT_LABELS\[verdict.state\]/);
+  assert.deepEqual(Object.values(CLOUD_SYNC_VERDICT_LABELS), [
+    "Synchronisation en cours", "Modifications en attente", "Hors ligne — modifications en attente",
+    "Erreur de synchronisation", "Conflit à résoudre", "État de synchronisation non vérifiable",
+    "Données locales — non connecté", "Données synchronisables synchronisées",
+  ]);
+  for (const label of ["Garder ma version", "Utiliser la version Cloud"]) assert.match(source, new RegExp(label));
   assert.doesNotMatch(source, />mutationId</);
   assert.doesNotMatch(source, />revision</);
   assert.match(source, /retryCloudSyncThroughRuntimeController/);

@@ -32,7 +32,8 @@ test("un changement hors journalFlights ne crée aucune mutation flight", () => 
 
 test("la sauvegarde conserve le singleton et enfile les mutations flight calculées", () => {
   const source = readFileSync(new URL("./flightCompletionStorage.ts", import.meta.url), "utf8");
-  assert.match(source, /enqueueLocalSyncMutation\("flight-completion", "singleton"\)/);
+  assert.match(source, /enqueueLocalSyncMutation\("pilot-profile", "singleton"\)/);
+  assert.match(source, /writeBusinessValueWithSync\(window\.localStorage, STORAGE_KEY, JSON\.stringify\(lightweightState\), changes\)/);
   assert.match(source, /journalFlightCloudMutations\(previousState\.journalFlights, lightweightState\.journalFlights\)/);
   assert.match(source, /enqueueLocalSyncMutation\("flight", mutation\.entityId, mutation\.operation\)/);
 });

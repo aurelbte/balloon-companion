@@ -9,7 +9,7 @@ function storage() { const values = new Map(); return { getItem: (key) => values
 
 test("persiste et restaure les préférences séparément pour USER et GUEST", () => {
   const localStorage = storage();
-  globalThis.window = { localStorage };
+  globalThis.window = Object.assign(new EventTarget(), { localStorage });
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("A") });
   saveWeatherPreferences({ favoriteWeatherLocationId: "site-a", weatherModel: "arome_seamless" });
   assert.deepEqual(loadWeatherPreferences(), { favoriteWeatherLocationId: "site-a", weatherModel: "arome_seamless" });
