@@ -9,7 +9,8 @@ const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 export function staticReferences(text, from = "/flight") {
   const references = new Set();
   const decoded = text.replaceAll("\\/", "/");
-  for (const match of decoded.matchAll(/(?:\/_next\/)?static\/(?:chunks|media)\/[^\s"'`<>\\?#]+?\.(?:js|css|woff2?|ttf|otf|png|jpe?g|svg|webp|avif)\b/g)) {
+  // Vercel can publish content-addressed assets under the extra immutable/ segment.
+  for (const match of decoded.matchAll(/(?:\/_next\/)?static\/(?:immutable\/)?(?:chunks|media)\/[^\s"'`<>\\?#]+?\.(?:js|css|woff2?|ttf|otf|png|jpe?g|svg|webp|avif)\b/g)) {
     references.add(match[0].startsWith("/_next/") ? match[0] : "/_next/" + match[0]);
   }
   if (from.endsWith(".css")) {

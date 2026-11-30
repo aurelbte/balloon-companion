@@ -8,7 +8,7 @@ import { webcrypto } from "node:crypto";
 import appManifest from "../app/manifest.ts";
 import { buildFlightOffline, staticReferences } from "./build-flight-offline.mjs";
 
-async function fixture(t, { vercel = false } = {}) {
+async function fixture(t, { vercel = false, immutable = false } = {}) {
   const root = await mkdtemp(resolve(tmpdir(), "flight-offline-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const files = {
@@ -24,6 +24,16 @@ async function fixture(t, { vercel = false } = {}) {
     ".next/static/chunks/journal-unrelated.js": "not flight",
     "public/geo/zone-vol-bourrous.geojson": await readFile(new URL("../public/geo/zone-vol-bourrous.geojson", import.meta.url), "utf8"),
   };
+  if (immutable) {
+    for (const [name, content] of Object.entries(files)) {
+      if (name.startsWith(".next/static/")) {
+        delete files[name];
+        files[name.replace(".next/static/", ".next/static/immutable/")] = content.replaceAll("static/chunks/", "static/immutable/chunks/");
+      } else if (name.endsWith(".html")) {
+        files[name] = content.replaceAll("/_next/static/", "/_next/static/immutable/");
+      }
+    }
+  }
   const deployed = ".next/output/static";
   if (vercel) {
     files[".next/output/config.json"] = JSON.stringify({ version: 3 });
@@ -125,6 +135,19 @@ test("sortie Vercel après onBuildComplete : les deux shells déployés démarre
   await assert.rejects(buildFlightOffline(root), { code: "ENOENT", path: stem + ".prerender-fallback.html" });
   await writeFile(stem + ".prerender-config.json", JSON.stringify({ expiration: 60, fallback: "complete.prerender-fallback.html" }));
   await assert.rejects(buildFlightOffline(root), /requires a static HTML fallback/);
+});
+
+test("Vercel avec assets immuables : précache les scripts, chunks différés, CSS et polices", async t => {
+  const { worker, resources, manifest } = await fixture(t, { vercel: true, immutable: true });
+  const prefix = "/_next/static/immutable/";
+  const paths = ["chunks/complete.js", "chunks/flight.js", "chunks/lazy.js", "chunks/style.css", "media/font.woff2"];
+  assert.deepEqual(manifest.assets.map(({ url }) => url), [...paths.map(path => prefix + path), "/geo/zone-vol-bourrous.geojson"]);
+
+  const h = workerHarness(worker, resources);
+  await h.lifecycle("install"); await h.lifecycle("activate"); h.offline();
+  assert.match(await (await h.request("/flight")).text(), /Static shell/);
+  assert.match(await (await h.request("/flight/complete")).text(), /Completion shell/);
+  for (const path of paths) assert.equal((await h.request(prefix + path, { mode: "cors" })).status, 200);
 });
 
 test("aucune interception ni cache des données auth/API/RSC, météo, tuiles ou autres pages", async t => {
