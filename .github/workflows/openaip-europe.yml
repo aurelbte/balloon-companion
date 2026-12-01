@@ -1,0 +1,87 @@
+name: OpenAIP Europe
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Mode explicite de la mise à jour
+        type: choice
+        options:
+          - dry-run
+          - publish
+          - rollback
+        default: dry-run
+
+permissions: {}
+concurrency:
+  group: openaip-europe-r2
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.OPENAIP_EUROPE_SCHEDULE_ENABLED == '1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      failure_code: ${{ steps.dry-run.outputs.failure_code || steps.write.outputs.failure_code }}
+    environment: ${{ ((github.event_name == 'workflow_dispatch' && inputs.mode != 'dry-run') || (github.event_name == 'schedule' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1')) && 'openaip-europe-write' || 'openaip-europe-dry-run' }}
+    env:
+      OPENAIP_EUROPE_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1' && 'publish' || 'dry-run') }}
+      OPENAIP_EUROPE_RELAY_MAX_BYTES: ${{ vars.OPENAIP_EUROPE_RELAY_MAX_BYTES }}
+      OPENAIP_EUROPE_PIN: ${{ vars.OPENAIP_EUROPE_PIN }}
+      OPENAIP_EUROPE_PUBLIC_BASE: ${{ vars.OPENAIP_EUROPE_PUBLIC_BASE }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - name: Simulate using public reads only
+        id: dry-run
+        if: env.OPENAIP_EUROPE_MODE == 'dry-run'
+        run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/run-openaip-europe.mjs dry-run
+      - name: Publish or roll back the European pointer
+        id: write
+        if: env.OPENAIP_EUROPE_MODE != 'dry-run'
+        env:
+          OPENAIP_EUROPE_WRITE_APPROVED: ${{ vars.OPENAIP_EUROPE_WRITE_APPROVED }}
+          OPENAIP_EUROPE_BUCKET: ${{ vars.OPENAIP_EUROPE_BUCKET }}
+          OPENAIP_EUROPE_CORS_ORIGINS: ${{ vars.OPENAIP_EUROPE_CORS_ORIGINS }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.OPENAIP_EUROPE_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.OPENAIP_EUROPE_R2_SECRET_ACCESS_KEY }}
+        run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/run-openaip-europe.mjs "$OPENAIP_EUROPE_MODE"
+  notify:
+    needs: refresh
+    if: ${{ failure() && needs.refresh.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Notify OpenAIP operator
+        env:
+          OPENAIP_EUROPE_FAILURE_CODE: ${{ needs.refresh.outputs.failure_code }}
+          OPENAIP_EUROPE_ALERT_WEBHOOK: ${{ secrets.OPENAIP_EUROPE_ALERT_WEBHOOK }}
+        run: |
+          node --input-type=module <<'JS'
+          const webhook=process.env.OPENAIP_EUROPE_ALERT_WEBHOOK;
+          const link=`${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
+          const message=process.env.OPENAIP_EUROPE_FAILURE_CODE==='EUROPE_VERCEL_RELAY_SIZE_LIMIT'
+            ? 'OpenAIP Europe : plafond du relais Vercel dépassé. Publication bloquée, catalogue actif conservé.'
+            : 'OpenAIP Europe : échec.';
+          console.log(`::error::${message} ${link}`);
+          if(webhook){
+            try{
+              const url=new URL(webhook);
+              if(url.protocol!=='https:'||url.username||url.password||url.hash)throw Error();
+              const response=await fetch(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+                headers:{'Content-Type':'application/json'},body:JSON.stringify({text:`${message} ${link}`})});
+              if(!response.ok)throw Error();
+            }catch{console.error('::error::OPENAIP_NOTIFICATION_DELIVERY_FAILED');process.exitCode=1;}
+          }
+          JS

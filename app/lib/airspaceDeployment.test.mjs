@@ -32,6 +32,9 @@ test('Next config derives deployment marker from Vercel and rejects incomplete o
  assert.throws(()=>config(prod),/requires/);
  const active={...prod,NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL:'https://r2.invalid',NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION:'a'.repeat(64)};
  assert.equal(config(active).env.NEXT_PUBLIC_BC_VERCEL_ENV,'production');
+ assert.equal(config({...active,NEXT_PUBLIC_AIRSPACE_EUROPE_FOLLOW_ACTIVE:'1'}).env.NEXT_PUBLIC_BC_VERCEL_ENV,'production');
+ assert.throws(()=>config({...active,NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION:undefined,NEXT_PUBLIC_AIRSPACE_EUROPE_FOLLOW_ACTIVE:'1'}),/fallback pin/);
+ assert.equal(airspaceProviderMode('production','production','r2',undefined),'r2');
  assert.throws(()=>config({...active,NEXT_PUBLIC_AIRSPACE_PROVIDER:'api'}),/requires/);
  assert.throws(()=>config({...active,NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION:'latest'}),/SHA-256/);
  for(const url of ['http://r2.invalid','https://user:secret@r2.invalid','https://r2.invalid?token=x','https://r2.invalid/#fragment'])assert.throws(()=>config({...prod,NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL:url}),/HTTPS/);

@@ -1,0 +1,154 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {buildAirspaceCatalog} from './build-airspace-catalog.mjs';
+import {runEuropeJob,createEuropeStore,scopedEuropeCredentials,validateRelayLimit} from './run-openaip-europe.mjs';
+import {prepareAirspaceEuropeDryRun} from './prepare-airspace-europe-r2.mjs';
+import {refreshEuropeDryRun,switchEuropePointer,verifyEuropeCoverage} from './refresh-airspace-europe.mjs';
+
+const sha=b=>createHash('sha256').update(b).digest('hex');
+test('daily replay checks the entire cohort, handles 429, and switches and rolls back only complete local versions',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'bc-europe-refresh-'));t.after(()=>rm(root,{recursive:true,force:true}));
+ const source=join(root,'raw'),output=join(root,'r2');await mkdir(output);
+ const raws=new Map(),rows=[];
+ for(const country of ['MA','GL',...Array.from({length:45},(_,i)=>String.fromCharCode(65+Math.floor(i/26),65+i%26))]){
+  const raw=Buffer.from(JSON.stringify({type:'FeatureCollection',features:[{
+   type:'Feature',properties:{_id:country,country,name:country,type:4,lowerLimit:{value:0,unit:1,referenceDatum:0},upperLimit:{value:100,unit:6,referenceDatum:2}},
+   geometry:{type:'Polygon',coordinates:[[[2,49],[4,49],[4,51],[2,51],[2,49]]]},
+  }]}));
+  const hash=sha(raw),folder=join(source,'datasets',country);await mkdir(folder,{recursive:true});await writeFile(join(folder,hash+'.geojson'),raw);
+  const url=`https://storage.openaip.net/openaip-system-exports/${country.toLowerCase()}_asp.geojson`;
+  raws.set(url,raw);
+  rows.push({country,name:country,url,sha256:hash,bytes:raw.length,count:1,acquisition:{status:200,etag:'"known"',completedAt:'2026-11-29T00:00:00.000Z'}});
+ }
+ await writeFile(join(source,'audit.json'),JSON.stringify({rows}));
+ const baseline=await buildAirspaceCatalog({source,output:join(root,'catalogs')});
+ const waits=[],failure=[],events=[];
+ let requests=0;
+ const options={source,baseline:baseline.directory,output,pause:async ms=>waits.push(ms),notify:r=>failure.push(r),log:r=>events.push(r)};
+ const retry=await refreshEuropeDryRun({...options,fetcher:async(url,{headers})=>{
+  assert.equal(headers['If-None-Match'],'"known"');
+  return ++requests===1?new Response(null,{status:429,headers:{'Retry-After':'2'}}):new Response(null,{status:304});
+ }});
+ assert.equal(retry.status,'UNCHANGED');assert.equal(requests,48);assert.deepEqual(waits,[2000]);assert.equal(failure.length,0);
+ assert.equal(events.filter(x=>x.event==='DATASET_CHECKED').length,47);
+ const first=await switchEuropePointer(output,{current:baseline.version,previous:null,expected:null});
+ const pointer=join(output,'airspaces-europe','active.json');
+ await assert.rejects(refreshEuropeDryRun({...options,fetcher:async()=>new Response(null,{status:429,headers:{'Retry-After':'900'}})}),/HTTP_429/);
+ assert.equal(failure.at(-1).code,'OPENAIP_MA_HTTP_429');
+ await assert.rejects(refreshEuropeDryRun({...options,fetcher:async()=>new Response(null,{status:404})}),/HTTP_404/);
+ assert.deepEqual(JSON.parse(await readFile(pointer)),first);
+ const changed=await refreshEuropeDryRun({...options,fetcher:async url=>{
+  if(!url.endsWith('/ma_asp.geojson'))return new Response(null,{status:304});
+  const data=JSON.parse(raws.get(url));data.features[0].properties.name='MA corrigé';
+  return Response.json(data);
+ }});
+ assert.equal(changed.status,'READY');assert.equal(changed.changed,1);assert.notEqual(changed.version,baseline.version);
+ await assert.rejects(switchEuropePointer(output,{current:changed.version,previous:baseline.version,expected:null}),/POINTER_CONFLICT/);
+ const second=await switchEuropePointer(output,{current:changed.version,previous:baseline.version,expected:baseline.version});
+ const rolledBack=await switchEuropePointer(output,{current:second.previous,previous:second.current,expected:second.current});
+ assert.equal(rolledBack.current,first.current);
+ await writeFile(join(output,'airspaces-europe','versions',changed.version,'NOTICE.txt'),'corrupt');
+ await assert.rejects(switchEuropePointer(output,{current:changed.version,previous:first.current,expected:first.current}),/STAGED_OBJECT_MISMATCH/);
+ assert.deepEqual(JSON.parse(await readFile(pointer)),rolledBack);
+ const original=JSON.parse(await readFile(join(baseline.directory,'catalog.json')));
+ const bad=structuredClone(original);bad.countries[0].bands[0].cells=[];
+ assert.throws(()=>verifyEuropeCoverage(original,bad),/SPATIAL_REGRESSION/);
+ bad.countries.pop();assert.throws(()=>verifyEuropeCoverage(original,bad),/COHORT_INCOMPLETE/);
+
+ // Exercise the scheduled job and the actual S3 command adapter without network.
+ const objects=new Map();
+ const base=await prepareAirspaceEuropeDryRun(baseline.directory);
+ for(const item of base.objects){
+  const body=await readFile(join(baseline.directory,item.key.split('/').at(-1))).catch(async error=>{
+   if(!item.key.endsWith('/NOTICE.txt'))throw error;
+   return readFile(join(output,item.key));
+  });
+  objects.set(item.key,{...item,body,etag:sha(body)});
+ }
+ const puts=[];
+ const pointerKey='airspaces-europe/active.json';
+ const precondition=()=>Object.assign(Error('precondition'),{$metadata:{httpStatusCode:412}});
+ let fight=false,loseAck=false;
+ const store=createEuropeStore({bucket:'synthetic-bucket'},{async send(command){
+  const {Key:key,Body:body,ContentType:contentType,ContentEncoding:contentEncoding,CacheControl:cacheControl,IfMatch,IfNoneMatch}=command.input;
+  const old=objects.get(key);
+  if(command.constructor.name==='GetObjectCommand'){
+   assert.ok(old);
+   return {Body:{transformToByteArray:async()=>old.body},ETag:old.etag,ContentType:old.contentType,ContentEncoding:old.contentEncoding,CacheControl:old.cacheControl};
+  }
+  puts.push({key,IfMatch,IfNoneMatch});
+  if(key===pointerKey&&fight)throw precondition();
+  if((IfNoneMatch&&old)||(IfMatch&&IfMatch!==old?.etag))throw precondition();
+  objects.set(key,{body,contentType,contentEncoding,cacheControl,etag:sha(body)});
+  if(key===pointerKey&&loseAck)throw Error('connection lost');
+ }});
+ const identical=async url=>new Response(raws.get(url),{headers:{'Content-Type':'application/geo+json'}});
+ const revised=async url=>{
+  const data=JSON.parse(raws.get(url));
+  if(url.endsWith('/ma_asp.geojson'))data.features[0].properties.name='MA corrigé';
+  return Response.json(data);
+ };
+ const job={pin:baseline.version,readPublic:async key=>objects.get(key)??null,store,
+  verifyPublic:async items=>{for(const item of items)assert.deepEqual(item.body,objects.get(item.key)?.body);},
+  fetcher:identical,now:()=>Date.parse("2026-12-01T04:00:00Z")};
+ const replay=await runEuropeJob(job);
+ assert.equal(replay.status,'UNCHANGED');
+ assert.equal(replay.relayMaxBytes,5_609_115);
+ assert.equal(puts.length,0);
+ const relayMaxBytes=replay.largestRelayBytes-1;
+ assert.equal((await runEuropeJob({...job,relayMaxBytes})).relayCompatible,false);
+ assert.equal((await runEuropeJob({...job,relayMaxBytes:replay.largestRelayBytes})).relayCompatible,true);
+ const relayEvents=[];
+ await assert.rejects(runEuropeJob({...job,mode:'publish',relayMaxBytes,log:event=>relayEvents.push(event)}),/VERCEL_RELAY_SIZE_LIMIT/);
+ assert.deepEqual(relayEvents.at(-1),{event:'OPENAIP_EUROPE_RELAY_SIZE_REFUSED',largestRelayBytes:replay.largestRelayBytes,relayMaxBytes});
+ assert.equal(puts.length,0);
+ assert.equal((await runEuropeJob({...job,mode:'publish'})).status,'BOOTSTRAPPED');
+ assert.deepEqual(puts[0],{key:pointerKey,IfNoneMatch:'*',IfMatch:undefined});
+ assert.equal((await runEuropeJob({...job,mode:'publish'})).status,'UNCHANGED');
+ assert.equal(puts.length,1);
+ const activeBeforeRefusal=objects.get(pointerKey);
+ const revisedReplay=await runEuropeJob({...job,fetcher:revised});
+ await assert.rejects(runEuropeJob({...job,mode:'publish',fetcher:revised,relayMaxBytes:revisedReplay.largestRelayBytes-1}),/VERCEL_RELAY_SIZE_LIMIT/);
+ assert.equal(puts.length,1);
+ assert.deepEqual(objects.get(pointerKey),activeBeforeRefusal);
+ await assert.rejects(runEuropeJob({...job,mode:'publish',fetcher:revised,verifyPublic:async()=>{throw Error('CORS_FAILED');}}),/CORS_FAILED/);
+ assert.equal(JSON.parse(objects.get(pointerKey).body).current,baseline.version);
+ fight=true;
+ await assert.rejects(runEuropeJob({...job,mode:'publish',fetcher:revised}),/POINTER_CONFLICT/);
+ fight=false;loseAck=true;
+ const published=await runEuropeJob({...job,mode:'publish',fetcher:revised});
+ assert.equal(published.status,'PUBLISHED');
+ assert.equal(published.previous,baseline.version);
+ assert.equal(puts.at(-2).key,`airspaces-europe/versions/${published.current}/catalog.json`);
+ assert.equal(puts.at(-1).key,pointerKey);
+ assert.ok(puts.at(-1).IfMatch);
+ const rollback=await runEuropeJob({...job,mode:'rollback',fetcher:()=>assert.fail('rollback reads only the stored release')});
+ assert.equal(rollback.current,baseline.version);
+ assert.equal(rollback.previous,published.current);
+ await assert.rejects(store.put({key:'airspaces/active.json'},{IfNoneMatch:'*'}),/KEY_REFUSED/);
+ await assert.rejects(store.put({key:base.objects[0].key},{IfMatch:'forbidden'}),/CONDITIONAL_WRITE_REQUIRED/);
+
+});
+
+test('the measured production relay limit is inclusive and configuration can only lower it',()=>{
+ assert.equal(validateRelayLimit(5_609_115),5_609_115);
+ assert.equal(validateRelayLimit(4_500_000),4_500_000);
+ for(const bytes of [5_609_116,32*1024*1024,0,1.5,NaN]){
+  assert.throws(()=>validateRelayLimit(bytes),/EUROPE_INVALID_RELAY_LIMIT/);
+ }
+});
+
+test('temporary S3 claims restrict the secret to Europe GetObject and PutObject',()=>{
+ const credentials=scopedEuropeCredentials({endpoint:'https://synthetic.r2.cloudflarestorage.com',bucket:'fixture',
+  credentials:{accessKeyId:'fixture',secretAccessKey:'fake-parent-secret'}},3000);
+ const jwt=Buffer.from(credentials.sessionToken,'base64').toString().slice(4);
+ const claims=JSON.parse(Buffer.from(jwt.split('.')[1],'base64url'));
+ assert.deepEqual(claims.actions,['GetObject','PutObject']);
+ assert.deepEqual(claims.paths,{prefixPaths:['airspaces-europe/versions/'],objectPaths:['airspaces-europe/active.json']});
+ assert.equal(claims.exp-claims.iat,3600);
+ assert.equal(credentials.secretAccessKey,sha(jwt));
+});

@@ -1,6 +1,6 @@
 import {adaptNationalExport,type NationalDataset} from './airspaceNationalDataset.ts';
 import {NationalAirspaceProvider,nationalSha256,type NationalViewResult,type NationalCountryResult} from './airspaceNationalProvider.ts';
-import {airspaceEuropeVersionKey,isAirspaceEuropeVersion} from './airspaceEuropeRelease.ts';
+import {AIRSPACE_EUROPE_ACTIVE,airspaceEuropeVersionKey,isAirspaceEuropeVersion,parseAirspaceEuropePointer} from './airspaceEuropeRelease.ts';
 import {AirspaceCatalogIndex,validateAirspaceCatalog,catalogAssetKey,type AirspaceCatalog,type CatalogAsset} from './airspaceCatalog.ts';
 import {AirspaceRequestPool,airspaceAbort} from './airspaceRequestPool.ts';
 import {IndexedDbCatalogCache,type CatalogCache} from './airspaceCatalogCache.ts';
@@ -14,11 +14,11 @@ interface MemoryRecord {data:NationalDataset;bytes:number;}
 /** Schema 2 is development-local only; schema 1 R2 remains handled by the existing provider. */
 export class CatalogAirspaceProvider{
  private fetcher:typeof fetch;private cache:CatalogCache;private pool:AirspaceRequestPool;private fallback:NationalAirspaceProvider;
- private catalog:AirspaceCatalog|null=null;private index:AirspaceCatalogIndex|null=null;private legacy=false;private memory=new Map<string,MemoryRecord>();private bytes=0;private budget:number;private catalogUrl:string;private assetBase:string;private europeVersion:string|undefined;
+ private catalog:AirspaceCatalog|null=null;private index:AirspaceCatalogIndex|null=null;private legacy=false;private memory=new Map<string,MemoryRecord>();private bytes=0;private budget:number;private catalogUrl:string;private assetBase:string;private europeVersion:string|undefined;private followActive:boolean;
  private protectedKeys=new Set<string>();private pruning:Promise<void>=Promise.resolve();
  private metrics={requests:0,decodedNetworkBytes:0,aborted:0,memoryHits:0,diskHits:0,decodeMs:0};
- constructor(options:{fetcher?:typeof fetch;cache?:CatalogCache;memoryBytes?:number;concurrency?:number;catalogUrl?:string;europeVersion?:string;legacy?:NationalAirspaceProvider}={}){
-  this.fetcher=options.fetcher??((input,init)=>fetch(input,init));this.cache=options.cache??new IndexedDbCatalogCache();this.pool=new AirspaceRequestPool(options.concurrency??2);this.budget=options.memoryBytes??24*1024*1024;if(!Number.isSafeInteger(this.budget)||this.budget<0)throw Error('INVALID_MEMORY_BUDGET');this.europeVersion=options.europeVersion;
+ constructor(options:{fetcher?:typeof fetch;cache?:CatalogCache;memoryBytes?:number;concurrency?:number;catalogUrl?:string;europeVersion?:string;followActive?:boolean;legacy?:NationalAirspaceProvider}={}){
+  this.fetcher=options.fetcher??((input,init)=>fetch(input,init));this.cache=options.cache??new IndexedDbCatalogCache();this.pool=new AirspaceRequestPool(options.concurrency??2);this.budget=options.memoryBytes??24*1024*1024;if(!Number.isSafeInteger(this.budget)||this.budget<0)throw Error('INVALID_MEMORY_BUDGET');this.europeVersion=options.europeVersion;this.followActive=Boolean(this.europeVersion&&options.followActive);
   if(this.europeVersion!==undefined&&!isAirspaceEuropeVersion(this.europeVersion))throw Error('INVALID_EUROPE_CATALOG_VERSION');
   this.assetBase=this.europeVersion?`/api/airspace-r2/${airspaceEuropeVersionKey(this.europeVersion)}`:'/api/airspace-catalog';
   this.catalogUrl=this.europeVersion?`${this.assetBase}/catalog.json`:options.catalogUrl??`${this.assetBase}/catalog`;this.fallback=options.legacy??new NationalAirspaceProvider({fetcher:this.fetcher});
@@ -33,9 +33,33 @@ export class CatalogAirspaceProvider{
  }
  private async ensureCatalog(signal?:AbortSignal){
   if(this.catalog||this.legacy)return;
-  let raw:string;try{raw=await this.pool.read(this.catalogUrl,s=>this.text(this.catalogUrl,s,8*1024*1024),signal);}catch(e){if(!this.europeVersion&&e instanceof Error&&e.message==='HTTP_404'){this.legacy=true;return;}throw e;}
-  if(signal?.aborted)throw airspaceAbort();const catalog=validateAirspaceCatalog(JSON.parse(raw)),{version,...content}=catalog;
-  if((this.europeVersion&&version!==this.europeVersion)||await nationalSha256(JSON.stringify(content))!==version)throw Error('CATALOG_HASH_MISMATCH');if(signal?.aborted)throw airspaceAbort();
+  const relay='/api/airspace-r2/';
+  const versions=[this.europeVersion];
+  if(this.followActive){
+   const url=relay+AIRSPACE_EUROPE_ACTIVE;
+   try{
+    const pointer=parseAirspaceEuropePointer(JSON.parse(await this.pool.read(url,s=>this.text(url,s,4096),signal)));
+    versions.unshift(pointer.current,...(pointer.previous?[pointer.previous]:[]));
+   }catch{if(signal?.aborted)throw airspaceAbort();}
+  }
+  let catalog:AirspaceCatalog|undefined;
+  for(const expected of new Set(versions)){
+   const base=expected?relay+airspaceEuropeVersionKey(expected):this.assetBase;
+   const url=expected?base+'/catalog.json':this.catalogUrl;
+   try{
+    const raw=await this.pool.read(url,s=>this.text(url,s,8*1024*1024),signal);
+    const candidate=validateAirspaceCatalog(JSON.parse(raw)),{version,...content}=candidate;
+    if((expected&&version!==expected)||await nationalSha256(JSON.stringify(content))!==version)throw Error('CATALOG_HASH_MISMATCH');
+    if(signal?.aborted)throw airspaceAbort();
+    if(this.catalog)return;
+    catalog=candidate;this.assetBase=base;break;
+   }catch(e){
+    if(signal?.aborted)throw airspaceAbort();
+    if(!this.europeVersion&&e instanceof Error&&e.message==='HTTP_404'){this.legacy=true;return;}
+    if(!this.followActive)throw e;
+   }
+  }
+  if(!catalog)throw Error('EUROPE_CATALOG_UNAVAILABLE');
   this.catalog=catalog;this.index=new AirspaceCatalogIndex(catalog);this.protectedKeys=new Set(catalog.countries.flatMap(c=>c.assets.map(catalogAssetKey)));
  }
  private remember(key:string,data:NationalDataset,rawBytes:number,normalizedBytes?:number){const bytes=rawBytes+(normalizedBytes??new TextEncoder().encode(JSON.stringify(data.airspaces)).length);if(bytes>this.budget)return;const old=this.memory.get(key);if(old)this.bytes-=old.bytes;this.memory.delete(key);this.memory.set(key,{data,bytes});this.bytes+=bytes;while(this.bytes>this.budget){const [first,r]=this.memory.entries().next().value!;this.memory.delete(first);this.bytes-=r.bytes;}}

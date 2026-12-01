@@ -1,9 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import ts from 'typescript';
-import {isAirspaceEuropeObject} from '../../lib/airspaceEuropeRelease.ts';
+import {AIRSPACE_EUROPE_ACTIVE,isAirspaceEuropeObject} from '../../lib/airspaceEuropeRelease.ts';
 import {airspacePublicBase} from '../../lib/airspaceNationalRemote.ts';
 function load(t,environment='preview'){
  const old=process.env.VERCEL_ENV,base=process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL;process.env.VERCEL_ENV=environment;process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL='https://public.invalid';t.after(()=>{if(old===undefined)delete process.env.VERCEL_ENV;else process.env.VERCEL_ENV=old;if(base===undefined)delete process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL;else process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL=base;});
- const exports={},js=ts.transpileModule(readFileSync(new URL('./[...key]/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','exports',js)(()=>({airspacePublicBase,isAirspaceEuropeObject}),exports);return exports;
+ const exports={},js=ts.transpileModule(readFileSync(new URL('./[...key]/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','exports',js)(()=>({airspacePublicBase,AIRSPACE_EUROPE_ACTIVE,isAirspaceEuropeObject}),exports);return exports;
 }
 const context=key=>({params:Promise.resolve({key:key.split('/')})}),version='a'.repeat(64);
 test('unpinned production relay stays closed and Preview cannot access another prefix or arbitrary URL',async t=>{
@@ -72,4 +72,21 @@ test('pinned production permits only its European version and rollback closes th
  assert.equal((await get(catalog)).status,404);
  assert.equal((await get('airspaces/active.json')).status,404);
  assert.deepEqual(urls,[`https://public.invalid/${catalog}`]);
+});
+
+test('Europe follow-active is opt-in and its pointer is never cached',async t=>{
+ const route=load(t,'production');
+ const values={NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION:version,NEXT_PUBLIC_AIRSPACE_PROVIDER:'r2',NEXT_PUBLIC_AIRSPACE_EUROPE_FOLLOW_ACTIVE:'1'};
+ for(const [key,value] of Object.entries(values)){
+  const previous=process.env[key];process.env[key]=value;
+  t.after(()=>{if(previous===undefined)delete process.env[key];else process.env[key]=previous;});
+ }
+ t.mock.method(globalThis,'fetch',async()=>Response.json({schema:1,current:version,previous:null}));
+ const get=key=>route.GET(new Request('https://production.invalid/x'),context(key));
+ assert.equal((await get('airspaces-europe/active.json')).headers.get('Cache-Control'),'no-store');
+ assert.equal((await get('airspaces/active.json')).status,404);
+ assert.equal((await get('airspaces-europe/versions/'+'b'.repeat(64)+'/catalog.json')).status,200);
+ delete process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_FOLLOW_ACTIVE;
+ assert.equal((await get('airspaces-europe/active.json')).status,404);
+ assert.equal((await get('airspaces-europe/versions/'+'b'.repeat(64)+'/catalog.json')).status,404);
 });

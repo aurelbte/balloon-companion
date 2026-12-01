@@ -4,6 +4,9 @@ const preview = process.env.VERCEL_ENV === "preview";
 const production = process.env.VERCEL_ENV === "production";
 const requestedEuropeVersion = process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION;
 const europeVersion = preview || production ? requestedEuropeVersion : undefined;
+if (process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_FOLLOW_ACTIVE === "1" && !europeVersion) {
+  throw new Error("European active pointer requires a Vercel European fallback pin");
+}
 if (europeVersion !== undefined && !/^[a-f0-9]{64}$/.test(europeVersion)) {
   throw new Error("Invalid Vercel airspace Europe version: expected a SHA-256");
 }

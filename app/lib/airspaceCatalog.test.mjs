@@ -100,3 +100,27 @@ test('pinned Europe transport verifies catalog identity and never falls back to 
   assert.equal((await load(unavailable)).state,'UNAVAILABLE');
  }
 });
+
+test('active Europe follows a verified version per session, then tries previous and finally the pin', async () => {
+ const original=fixture('FR'),updated=fixture('GL');
+ const pin=catalog([original]),current=catalog([updated]),checks=[];
+ const get=(pointer,badCurrent=false)=>new CatalogAirspaceProvider({
+  europeVersion:pin.version,followActive:true,cache:new MemoryCatalogCache(),
+  fetcher:async url=>{
+   checks.push(url);
+   if(url.endsWith('/active.json'))return Response.json(pointer);
+   if(url.includes(current.version))return url.endsWith('/catalog.json')?(badCurrent?Response.json(pin):Response.json(current)):new Response(updated.raw);
+   if(url.includes(pin.version))return url.endsWith('/catalog.json')?Response.json(pin):new Response(original.raw);
+   return new Response(null,{status:404});
+  },
+ });
+ const scopes=[{bounds:box(2.5,3,50,51),zoom:12}];
+ const pointer={schema:1,current:current.version,previous:pin.version};
+ const active=get(pointer);
+ assert.equal((await active.load(scopes,true)).countries[0].country,'GL');
+ assert.equal((await active.load(scopes,false)).countries[0].fromCache,true);
+ assert.equal(checks.filter(url=>url.endsWith('active.json')).length,1);
+ assert.equal((await get(pointer,true).load(scopes,true)).countries[0].country,'FR');
+ assert.equal((await get({schema:1,current:'invalid',previous:null}).load(scopes,true)).countries[0].country,'FR');
+ assert.equal((await get({schema:1,current:pin.version,previous:current.version}).load(scopes,true)).countries[0].country,'FR');
+});

@@ -57,7 +57,7 @@ NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION=c9560df06e1a6a925faeba38a910a3e452273d1b1d60
 
 ### Retour durable au national en production
 
-1. Retirer `NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION` de **Production**. Restaurer les valeurs nationales relevées à l'étape 1 si elles avaient été modifiées pendant l'activation. Le lecteur national R2 conserve son pointeur `airspaces/active.json` et sa base habituelle.
+1. Retirer `NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION` de **Production**, ainsi que `NEXT_PUBLIC_AIRSPACE_EUROPE_FOLLOW_ACTIVE` si le suivi du pointeur européen a été activé. Restaurer les valeurs nationales relevées à l'étape 1 si elles avaient été modifiées pendant l'activation. Le lecteur national R2 conserve son pointeur `airspaces/active.json` et sa base habituelle.
 2. Relancer un build **Production** depuis le même code. Vérifier que le relais européen répond 404 et que la couverture nationale existante se charge via R2 dans la carte.
 3. En cas d'urgence, **Deployments → déploiement national de référence → Instant Rollback** restaure le build précédent s'il est éligible. Retirer aussi le pin Production pour éviter qu'un prochain build réactive l'Europe.
 

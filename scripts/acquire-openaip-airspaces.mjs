@@ -12,8 +12,8 @@ const encode=v=>Buffer.from(JSON.stringify(v,null,2)+'\n');
 function check(v,c){if(!v)throw Error(c);}
 async function optional(path){try{return JSON.parse(await readFile(path,'utf8'));}catch(e){if(e.code==='ENOENT')return null;throw e;}}
 async function immutable(path,body){try{await writeFile(path,body,{flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;check(sha(await readFile(path))===sha(body),'LOCAL_IMMUTABLE_CONFLICT');}}
-function metadata(r){return{status:r.status,etag:r.headers.get('etag'),lastModified:r.headers.get('last-modified'),serverDate:r.headers.get('date'),contentType:r.headers.get('content-type')};}
-async function request(fetcher,url,init,body=false){
+function metadata(r){return{status:r.status,etag:r.headers.get('etag'),lastModified:r.headers.get('last-modified'),serverDate:r.headers.get('date'),contentType:r.headers.get('content-type'),retryAfter:r.headers.get('retry-after')};}
+export async function request(fetcher,url,init,body=false){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
  try{const response=await fetcher(url,{...init,signal:controller.signal,redirect:'error',cache:'no-store'});const meta=metadata(response);
   if(!body||response.status!==200){await response.body?.cancel();return{...meta,bytes:null};}
