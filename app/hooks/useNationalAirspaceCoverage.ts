@@ -12,7 +12,7 @@ import type {AirspaceCoverageStatus} from '../services/airspaceTileLoader';
 let shared:NationalAirspaceProvider|null=null;
 const EMPTY:AirspaceFeatureCollection={type:'FeatureCollection',features:[]};
 const REMOTE=AIRSPACE_PROVIDER_MODE==='r2';
-const NOTICE=`Exports OpenAIP ${REMOTE?'R2':'locaux'} · cycle AIRAC non attesté · non exhaustif`;
+const NOTICE=`Exports OpenAIP ${REMOTE||AIRSPACE_PROVIDER_MODE==='europe'?'R2':'locaux'} · cycle AIRAC non attesté · non exhaustif`;
 export function createDevelopmentNationalProvider(){return REMOTE?createRemoteNationalProvider({publicBase:process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL??'',sameOrigin:AIRSPACE_PREVIEW}):new NationalAirspaceProvider();}
 function scopeBounds(input:UseAirspaceCoverageInput):GeographicBounds|null{
  const viewport=input.explorationEnabled?input.viewport?.bounds:null;

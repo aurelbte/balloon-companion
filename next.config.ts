@@ -1,14 +1,16 @@
 import type { NextConfig } from "next";
 
 const preview = process.env.VERCEL_ENV === "preview";
-const europeVersion = preview ? process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION : undefined;
+const production = process.env.VERCEL_ENV === "production";
+const requestedEuropeVersion = process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION;
+const europeVersion = preview || production ? requestedEuropeVersion : undefined;
 if (europeVersion !== undefined && !/^[a-f0-9]{64}$/.test(europeVersion)) {
-  throw new Error("Invalid Preview airspace Europe version: expected a SHA-256");
+  throw new Error("Invalid Vercel airspace Europe version: expected a SHA-256");
 }
-if (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER === "r2" && !process.env.VERCEL_ENV) {
+if (process.env.NODE_ENV === "production" && (process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER === "r2" || requestedEuropeVersion !== undefined) && !process.env.VERCEL_ENV) {
   throw new Error("R2 build requires VERCEL_ENV from the deployment platform; refusing an ambiguous provider fallback");
 }
-if (preview || (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER === "r2")) {
+if (preview || europeVersion !== undefined || (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER === "r2")) {
   const value = process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL;
   if (process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER !== "r2" || !value) {
     throw new Error("R2 Preview/Production requires NEXT_PUBLIC_AIRSPACE_PROVIDER=r2 and NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL");

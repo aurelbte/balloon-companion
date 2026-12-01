@@ -6,7 +6,7 @@ function load(t,environment='preview'){
  const exports={},js=ts.transpileModule(readFileSync(new URL('./[...key]/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','exports',js)(()=>({airspacePublicBase,isAirspaceEuropeObject}),exports);return exports;
 }
 const context=key=>({params:Promise.resolve({key:key.split('/')})}),version='a'.repeat(64);
-test('proxy is entirely unavailable in production and cannot access another prefix or arbitrary URL',async t=>{
+test('unpinned production relay stays closed and Preview cannot access another prefix or arbitrary URL',async t=>{
  const route=load(t,'production');let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return new Response('{}');});assert.equal((await route.GET(new Request('https://preview.invalid/api/airspace-r2/airspaces/active.json'),context('airspaces/active.json'))).status,404);assert.equal(calls,0);
  process.env.VERCEL_ENV='preview';for(const key of ['osm-power-lines/active.json','airspaces/../active.json','https://other.invalid/a','airspaces/versions/'+version+'/US.geojson.gz'])assert.equal((await route.GET(new Request('https://preview.invalid/x'),context(key))).status,404);
  assert.equal((await route.GET(new Request('https://preview.invalid/x?url=https://other.invalid'),context('airspaces/active.json'))).status,404);assert.equal(calls,0);
@@ -46,4 +46,30 @@ test('European Preview reads only its pinned public catalog and assets', async t
  process.env.VERCEL_ENV='production';
  assert.equal((await get(prefix+'/catalog.json')).status,404);
  assert.equal(urls.length,3);
+});
+
+test('pinned production permits only its European version and rollback closes the relay again', async t => {
+ const route=load(t,'production');
+ const keys=['NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION','NEXT_PUBLIC_AIRSPACE_PROVIDER'];
+ for(const key of keys){
+  const previous=process.env[key];
+  t.after(()=>{if(previous===undefined)delete process.env[key];else process.env[key]=previous;});
+ }
+ process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION=version;
+ process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER='r2';
+ const urls=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+  urls.push(url);
+  return new Response('{}',{headers:{'Content-Type':'application/json'}});
+ });
+ const get=key=>route.GET(new Request('https://production.invalid/x'),context(key));
+ const catalog=`airspaces-europe/versions/${version}/catalog.json`;
+ assert.equal((await get(catalog)).status,200);
+ for(const key of ['airspaces/active.json',catalog.replace(version,'b'.repeat(64))]){
+  assert.equal((await get(key)).status,404);
+ }
+ delete process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION;
+ assert.equal((await get(catalog)).status,404);
+ assert.equal((await get('airspaces/active.json')).status,404);
+ assert.deepEqual(urls,[`https://public.invalid/${catalog}`]);
 });

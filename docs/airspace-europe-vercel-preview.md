@@ -32,6 +32,35 @@ Variables à préparer exclusivement pour la branche `feature/airspace-europe` d
 | `NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL` | URL HTTPS publique fixe de l'espace R2 choisi, sans identifiants, paramètres ni fragment |
 | `NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION` | SHA-256 du catalogue européen à épingler |
 
-Conserver `npm run build` et le marqueur système `VERCEL_ENV`. La Preview épinglée lit le catalogue et ses fichiers via le relais HTTPS same-origin. Le relais autorise la version sélectionnée et le client valide son identité et les SHA des données décompressées. Sans le pin, la Preview garde le lecteur national existant. Le pin n'affecte pas la production. Un catalogue européen manquant ou invalide reste indisponible.
+Conserver `npm run build` et le marqueur système `VERCEL_ENV`. La Preview épinglée lit le catalogue et ses fichiers via le relais HTTPS same-origin. Le relais autorise la version sélectionnée et le client valide son identité et les SHA des données décompressées. Sans le pin, la Preview garde le lecteur national existant. Une variable ciblée sur Preview ne s'applique pas à Production. Un catalogue européen manquant ou invalide reste indisponible.
 
 Retour arrière après publication autorisée : conserver les objets des anciennes versions, réépingler un SHA européen déjà publié et vérifié, puis reconstruire la Preview. La version locale précédente `2e71dfbd782d0aa10e9bca3f2a3ff8991bfe9e7de616aff008a1245d69b6a44c` a aussi fait l'objet d'un dry-run. Sa disponibilité distante reste à vérifier. Retirer le pin revient au lecteur national Preview. Aucun pointeur mutable, ordonnanceur, identifiant R2 ni import de correspondance privée n'est requis.
+
+
+## Mise en production du catalogue européen
+
+La version publiée et vérifiée contient 74 objets publics, dont les données de 47 pays ou territoires et le catalogue avec son index. Utiliser uniquement cette version pour la première activation.
+
+1. Relever dans Vercel le déploiement Production national de référence et les valeurs Production existantes du fournisseur et de la base R2.
+2. Préparer sur la branche de production le commit qui contient le support du pin européen côté client et relais.
+3. Dans **Project → Settings → Environment Variables**, vérifier les deux valeurs R2 et ajouter le pin ci-dessous en sélectionnant **Production** seulement. Conserver les réglages Preview déjà validés et le marqueur système `VERCEL_ENV`.
+4. Faire construire le commit autorisé pour **Production** via `npm run build` avec ces valeurs. Les variables publiques sont intégrées au build. Un changement de variable seul ne modifie pas un déploiement existant.
+5. Contrôler que le catalogue de la version répond en HTTPS via `/api/airspace-r2/airspaces-europe/versions/<version>/catalog.json`. Vérifier l'affichage du Maroc, du Groenland et d'une zone frontalière en Prépa et en Vol, ainsi que l'attribution OpenAIP et l'avertissement de couverture. Confirmer que le worker hors ligne est servi.
+
+```dotenv
+NEXT_PUBLIC_AIRSPACE_PROVIDER=r2
+NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL=https://pub-2e6fdd961e8345a0984d4bdc2af49aa3.r2.dev
+NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION=c9560df06e1a6a925faeba38a910a3e452273d1b1d6021bd36f50684e4bb6c9d
+```
+
+[Variables d'environnement Vercel](https://vercel.com/docs/environment-variables)
+
+### Retour durable au national en production
+
+1. Retirer `NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION` de **Production**. Restaurer les valeurs nationales relevées à l'étape 1 si elles avaient été modifiées pendant l'activation. Le lecteur national R2 conserve son pointeur `airspaces/active.json` et sa base habituelle.
+2. Relancer un build **Production** depuis le même code. Vérifier que le relais européen répond 404 et que la couverture nationale existante se charge via R2 dans la carte.
+3. En cas d'urgence, **Deployments → déploiement national de référence → Instant Rollback** restaure le build précédent s'il est éligible. Retirer aussi le pin Production pour éviter qu'un prochain build réactive l'Europe.
+
+Aucune modification de R2 ni des variables Preview n'est nécessaire pour ce retour arrière.
+
+[Instant Rollback Vercel](https://vercel.com/docs/instant-rollback)

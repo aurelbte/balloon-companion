@@ -2,14 +2,16 @@ import {isAirspaceEuropeObject} from '../../../lib/airspaceEuropeRelease';
 import {airspacePublicBase} from '../../../lib/airspaceNationalRemote';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
-/** Preview-only public read relay. No AWS credentials, private bucket, writes or local files.
- * Same-origin HTTPS avoids requiring a new global bucket CORS rule for each Preview URL.
+/** Public read relay for Preview and an explicitly pinned European production deployment.
+ * Same-origin HTTPS avoids requiring a new global bucket CORS rule for each deployment URL.
  * Fetch decodes upstream gzip: forward decoded bytes, NEVER the gzip/length headers.
  */
 export async function GET(request:Request,context:{params:Promise<{key:string[]}>}){
- if(process.env.VERCEL_ENV!=='preview')return new Response(null,{status:404});
- const parts=(await context.params).key,key=parts.join('/');
  const europeVersion=process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION;
+ const preview=process.env.VERCEL_ENV==='preview';
+ const productionEurope=process.env.VERCEL_ENV==='production'&&process.env.NEXT_PUBLIC_AIRSPACE_PROVIDER==='r2'&&europeVersion!==undefined;
+ if(!preview&&!productionEurope)return new Response(null,{status:404});
+ const parts=(await context.params).key,key=parts.join('/');
  const allowed=europeVersion!==undefined?isAirspaceEuropeObject(key,europeVersion):/^airspaces\/(?:active\.json|versions\/[a-f0-9]{64}\/(?:manifest\.json|NOTICE\.txt|FR\.geojson\.gz|BE\.geojson\.gz|GB\.geojson\.gz|MA\.geojson\.gz))$/.test(key);
  if(new URL(request.url).search||!allowed)return new Response(null,{status:404});
  let base:string;try{base=airspacePublicBase(process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL??'');}catch{return Response.json({error:'R2_PUBLIC_CONFIGURATION_UNAVAILABLE'},{status:503,headers:{'Cache-Control':'no-store'}});}

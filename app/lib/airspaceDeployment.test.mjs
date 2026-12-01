@@ -9,7 +9,9 @@ test('production selects national R2 only with the explicit r2 flag; Preview rem
  assert.equal(airspaceProviderMode('production','production','r2'),'r2');assert.equal(airspaceProviderMode('production',undefined,'r2'),'r2');
  const europeVersion='a'.repeat(64);
  assert.equal(airspaceProviderMode('production','preview','r2',europeVersion),'europe');
- assert.equal(airspaceProviderMode('production','production','r2',europeVersion),'r2');
+ assert.equal(airspaceProviderMode('production','production','r2',europeVersion),'europe');
+ assert.equal(airspaceProviderMode('production','production','r2',undefined),'r2');
+ assert.equal(airspaceProviderMode('production','production','r2','invalid'),'r2');
  assert.equal(airspaceProviderMode('production','production','api',europeVersion),'api');
  assert.equal(airspaceProviderMode('production','preview','r2'),'r2');assert.equal(airspaceProviderMode('production','preview','api'),'r2');assert.equal(airspaceProviderMode('development','local','r2'),'r2');assert.equal(airspaceProviderMode('development','local',undefined),'local');assert.equal(airspaceProviderMode('development','local','api'),'api');
 });
@@ -28,6 +30,10 @@ test('Next config derives deployment marker from Vercel and rejects incomplete o
  assert.equal(config({...preview,NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION:'a'.repeat(64)}).env.NEXT_PUBLIC_BC_VERCEL_ENV,'preview');
  const prod={NODE_ENV:'production',VERCEL_ENV:'production',NEXT_PUBLIC_AIRSPACE_PROVIDER:'r2'};
  assert.throws(()=>config(prod),/requires/);
+ const active={...prod,NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL:'https://r2.invalid',NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION:'a'.repeat(64)};
+ assert.equal(config(active).env.NEXT_PUBLIC_BC_VERCEL_ENV,'production');
+ assert.throws(()=>config({...active,NEXT_PUBLIC_AIRSPACE_PROVIDER:'api'}),/requires/);
+ assert.throws(()=>config({...active,NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION:'latest'}),/SHA-256/);
  for(const url of ['http://r2.invalid','https://user:secret@r2.invalid','https://r2.invalid?token=x','https://r2.invalid/#fragment'])assert.throws(()=>config({...prod,NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL:url}),/HTTPS/);
  assert.equal(config({...prod,NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL:'https://r2.invalid'}).env.NEXT_PUBLIC_BC_VERCEL_ENV,'production');
  assert.equal(config({NODE_ENV:'production',VERCEL_ENV:'production'}).env.NEXT_PUBLIC_BC_VERCEL_ENV,'production');
