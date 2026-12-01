@@ -10,6 +10,7 @@ on:
         type: choice
         options:
           - dry-run
+          - verify-r2-read
           - publish
           - rollback
         default: dry-run
@@ -47,7 +48,7 @@ jobs:
         id: dry-run
         if: env.OPENAIP_EUROPE_MODE == 'dry-run'
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/run-openaip-europe.mjs dry-run
-      - name: Publish or roll back the European pointer
+      - name: Verify R2 read, publish or roll back the European pointer
         id: write
         if: env.OPENAIP_EUROPE_MODE != 'dry-run'
         env:

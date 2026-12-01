@@ -29,11 +29,12 @@ const isVersionedKey=key=>isAirspaceEuropeObject(key,key.split('/')[2]);
 const pointerItem=pointer=>({key:AIRSPACE_EUROPE_ACTIVE,body:Buffer.from(JSON.stringify(pointer)+'\n'),contentType:'application/json',cacheControl:'no-store'});
 const check=(condition,code)=>{if(!condition)throw Error(code);};
 
-export function scopedEuropeCredentials(config,now=Date.now()) {
+export function scopedEuropeCredentials(config,now=Date.now(),readOnlyKey) {
   const {host}=new URL(config.endpoint),iat=Math.floor(now/1000);
   const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-  const claims={bucket:config.bucket,actions:['GetObject','PutObject'],
-    paths:{prefixPaths:['airspaces-europe/versions/'],objectPaths:[AIRSPACE_EUROPE_ACTIVE]},
+  if(readOnlyKey!==undefined)check(isVersionedKey(readOnlyKey)&&readOnlyKey.endsWith('/catalog.json'),'EUROPE_KEY_REFUSED');
+  const claims={bucket:config.bucket,actions:readOnlyKey?['GetObject']:['GetObject','PutObject'],
+    paths:readOnlyKey?{objectPaths:[readOnlyKey]}:{prefixPaths:['airspaces-europe/versions/'],objectPaths:[AIRSPACE_EUROPE_ACTIVE]},
     sub:host.split('.')[0],iss:config.credentials.accessKeyId,aud:host,iat,exp:iat+3600};
   const data=encode({alg:'HS256',typ:'JWT'})+'.'+encode(claims);
   const jwt=data+'.'+createHmac('sha256',config.credentials.secretAccessKey).update(data).digest('base64url');
@@ -82,6 +83,15 @@ export function publicEuropeReader(base) {
 function verifyObject(expected,actual) {
   check(actual&&actual.body.length===expected.body.length&&sha(actual.body)===sha(expected.body)&&actual.contentType===expected.contentType&&
     actual.contentEncoding===expected.contentEncoding&&actual.cacheControl===expected.cacheControl,'EUROPE_REMOTE_INTEGRITY_OR_METADATA');
+}
+
+export async function verifyEuropeR2Read(pin,readAuthenticated,readPublic) {
+  const key=airspaceEuropeVersionKey(pin)+'/catalog.json';
+  const authenticated=await readAuthenticated(key);
+  const {version,...content}=validateAirspaceCatalog(JSON.parse(authenticated.body));
+  check(version===pin&&sha(JSON.stringify(content))===pin,'EUROPE_CATALOG_HASH_MISMATCH');
+  verifyObject(authenticated,await readPublic(key));
+  return {status:'R2_READ_VERIFIED',version,publicationPerformed:false};
 }
 
 async function releaseFiles(plan,directory) {
@@ -207,8 +217,9 @@ export async function runEuropeJob({mode='dry-run',pin,readPublic,store,verifyPu
 async function main(mode='dry-run'){
   const pin=process.env.OPENAIP_EUROPE_PIN;
   const base=process.env.OPENAIP_EUROPE_PUBLIC_BASE;
-  check(['dry-run','publish','rollback'].includes(mode),'EUROPE_INVALID_MODE');
-  check(mode==='dry-run'||process.env.OPENAIP_EUROPE_WRITE_APPROVED==='1','EUROPE_WRITE_NOT_APPROVED');
+  const verifyOnly=mode==='verify-r2-read';
+  check(['dry-run','verify-r2-read','publish','rollback'].includes(mode),'EUROPE_INVALID_MODE');
+  check(mode==='dry-run'||verifyOnly||process.env.OPENAIP_EUROPE_WRITE_APPROVED==='1','EUROPE_WRITE_NOT_APPROVED');
   let client,store,verifyPublic;
   try{
     if(mode!=='dry-run'){
@@ -217,8 +228,13 @@ async function main(mode='dry-run'){
         R2_SECRET_ACCESS_KEY:process.env.R2_SECRET_ACCESS_KEY,R2_BUCKET_AIRSPACES:process.env.OPENAIP_EUROPE_BUCKET,
         R2_AIRSPACES_PUBLIC_BASE_URL:base,R2_AIRSPACES_CORS_ORIGINS:process.env.OPENAIP_EUROPE_CORS_ORIGINS,
       });
-      client=createR2Client({...config,credentials:scopedEuropeCredentials(config)});
+      const readOnlyKey=verifyOnly?airspaceEuropeVersionKey(pin)+'/catalog.json':undefined;
+      client=createR2Client({...config,credentials:scopedEuropeCredentials(config,Date.now(),readOnlyKey)});
       store=createEuropeStore(config,client);
+      if(verifyOnly){
+        console.log(JSON.stringify(await verifyEuropeR2Read(pin,store.read,publicEuropeReader(base))));
+        return;
+      }
       verifyPublic=createAirspacePublicVerifier(config);
     }
     const result=await runEuropeJob({mode,pin,readPublic:publicEuropeReader(base),store,verifyPublic,

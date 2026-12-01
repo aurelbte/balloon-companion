@@ -5,7 +5,7 @@ import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {buildAirspaceCatalog} from './build-airspace-catalog.mjs';
-import {runEuropeJob,createEuropeStore,scopedEuropeCredentials,validateRelayLimit} from './run-openaip-europe.mjs';
+import {runEuropeJob,createEuropeStore,scopedEuropeCredentials,validateRelayLimit,verifyEuropeR2Read} from './run-openaip-europe.mjs';
 import {prepareAirspaceEuropeDryRun} from './prepare-airspace-europe-r2.mjs';
 import {refreshEuropeDryRun,switchEuropePointer,verifyEuropeCoverage} from './refresh-airspace-europe.mjs';
 
@@ -86,6 +86,16 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
   objects.set(key,{body,contentType,contentEncoding,cacheControl,etag:sha(body)});
   if(key===pointerKey&&loseAck)throw Error('connection lost');
  }});
+ const catalogKey=`airspaces-europe/versions/${baseline.version}/catalog.json`;
+ const publicCatalog=async key=>{
+  assert.equal(key,catalogKey);
+  return objects.get(key);
+ };
+ assert.deepEqual(await verifyEuropeR2Read(baseline.version,store.read,publicCatalog),
+  {status:'R2_READ_VERIFIED',version:baseline.version,publicationPerformed:false});
+ await assert.rejects(verifyEuropeR2Read(baseline.version,store.read,async key=>({...await publicCatalog(key),body:Buffer.from('{}')})),
+  /EUROPE_REMOTE_INTEGRITY_OR_METADATA/);
+ assert.equal(puts.length,0);
  const identical=async url=>new Response(raws.get(url),{headers:{'Content-Type':'application/geo+json'}});
  const revised=async url=>{
   const data=JSON.parse(raws.get(url));
@@ -151,4 +161,16 @@ test('temporary S3 claims restrict the secret to Europe GetObject and PutObject'
  assert.deepEqual(claims.paths,{prefixPaths:['airspaces-europe/versions/'],objectPaths:['airspaces-europe/active.json']});
  assert.equal(claims.exp-claims.iat,3600);
  assert.equal(credentials.secretAccessKey,sha(jwt));
+});
+
+test('credential verification permits only GetObject on the pinned catalog',()=>{
+ const key=`airspaces-europe/versions/${'a'.repeat(64)}/catalog.json`;
+ const config={endpoint:'https://synthetic.r2.cloudflarestorage.com',bucket:'fixture',
+  credentials:{accessKeyId:'fixture',secretAccessKey:'fake-parent-secret'}};
+ const credentials=scopedEuropeCredentials(config,3000,key);
+ const jwt=Buffer.from(credentials.sessionToken,'base64').toString().slice(4);
+ const claims=JSON.parse(Buffer.from(jwt.split('.')[1],'base64url'));
+ assert.deepEqual(claims.actions,['GetObject']);
+ assert.deepEqual(claims.paths,{objectPaths:[key]});
+ assert.throws(()=>scopedEuropeCredentials(config,3000,'airspaces-europe/active.json'),/EUROPE_KEY_REFUSED/);
 });
