@@ -1,5 +1,8 @@
 "use client";
 
+import { useEffect, useRef, type RefObject } from "react";
+import { observeFlightAirspaceDialog } from "./airspaceDialogPosition";
+import styles from "./AirspaceDetails.module.css";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   normalizeOpenAipAltitudeLimit,
@@ -20,6 +23,7 @@ interface AirspaceDetailsProps {
   onClose: () => void;
   contextLabel?: "ESPACE ACTUEL" | "ESPACE CONSULTÉ";
   frequencies: AirspaceFrequencyPresentation[];
+  cockpitViewport?: RefObject<HTMLDivElement | null>;
 }
 
 function formatAltitudeLimit(limit: OpenAipAltitudeLimit | null): string {
@@ -35,38 +39,39 @@ export default function AirspaceDetails({
   onClose,
   contextLabel = "ESPACE CONSULTÉ",
   frequencies,
+  cockpitViewport,
 }: AirspaceDetailsProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const hasMultipleAirspaces = totalCount > 1;
 
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const stop = cockpitViewport?.current && observeFlightAirspaceDialog(dialog, cockpitViewport.current);
+    if (cockpitViewport && !stop) return;
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+      stop?.();
+    };
+  }, [cockpitViewport]);
+
   return (
-    <aside
+    <dialog
+      ref={dialogRef}
       aria-label="Informations sur l’espace aérien"
-      style={{
-        position: "fixed",
-        left: "12px",
-        bottom: "calc(max(6px, env(safe-area-inset-bottom)) + 252px)",
-        zIndex: 25,
-        width: "min(330px, calc(100vw - 92px))",
-        maxHeight: "42vh",
-        overflowY: "auto",
-        padding: "var(--bc-space-3)",
-        borderRadius: "var(--bc-radius-dock)",
-        border: "1px solid rgba(196, 181, 253, 0.55)",
-        background: "rgba(7, 17, 31, 0.94)",
-        boxShadow: "var(--bc-shadow-floating)",
-        color: "var(--bc-text-primary)",
-        backdropFilter: "blur(10px)",
+      className={styles.card}
+      data-cockpit={cockpitViewport ? true : undefined}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: "8px",
-        }}
-      >
-        <div style={{ minWidth: 0 }}>
+      <button type="button" onClick={onClose} aria-label="Fermer la fiche" className={styles.close}>
+        <X size={20} />
+      </button>
+      <div className={styles.body} key={currentIndex} tabIndex={0} role="region" aria-label="Détails de la zone">
+        <div>
           <p
             style={{
               margin: "0 0 4px",
@@ -100,131 +105,107 @@ export default function AirspaceDetails({
             {airspace.typeLabel} · Classe {airspace.icaoClassLabel}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Fermer la fiche"
+        <p role="status" style={{ fontSize: "11px", margin: "10px 0" }}>{airspaceVerticalNotice(airspace.lowerLimit, airspace.upperLimit)}</p>
+        <dl
           style={{
-            flex: "0 0 auto",
-            width: "40px",
-            height: "40px",
             display: "grid",
-            placeItems: "center",
-            border: "none",
-            borderRadius: "var(--bc-radius-control)",
-            background: "rgba(255, 255, 255, 0.09)",
-            color: "inherit",
+            gridTemplateColumns: "1fr 1fr",
+            gap: "10px 14px",
+            margin: "12px 0 0",
           }}
         >
-          <X size={20} />
-        </button>
-      </div>
-
-      <p role="status" style={{ fontSize: "11px", margin: "10px 0" }}>{airspaceVerticalNotice(airspace.lowerLimit, airspace.upperLimit)}</p>
-      <dl
-        style={{
-          display: "grid",
-          gridTemplateColumns: "1fr 1fr",
-          gap: "10px 14px",
-          margin: "12px 0 0",
-        }}
-      >
-        <div>
-          <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
-            PLANCHER
-          </dt>
-          <dd style={{ margin: "2px 0 0", fontSize: "14px", fontWeight: 750 }}>
-            {formatAltitudeLimit(airspace.lowerLimit)}
-          </dd>
-        </div>
-        <div>
-          <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
-            PLAFOND
-          </dt>
-          <dd style={{ margin: "2px 0 0", fontSize: "14px", fontWeight: 750 }}>
-            {formatAltitudeLimit(airspace.upperLimit)}
-          </dd>
-        </div>
-        {frequencies.map((frequency, index) => (
-          <div
-            key={`${frequency.value}-${frequency.name ?? index}`}
-            style={{
-              gridColumn: "1 / -1",
-              padding: frequency.isOperational ? "8px 9px" : 0,
-              borderRadius: "9px",
-              background: frequency.isOperational
-                ? "rgba(96, 165, 250, 0.12)"
-                : "transparent",
-            }}
-          >
-            {frequency.name && (
-              <dt
+          <div>
+            <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
+              PLANCHER
+            </dt>
+            <dd style={{ margin: "2px 0 0", fontSize: "14px", fontWeight: 750 }}>
+              {formatAltitudeLimit(airspace.lowerLimit)}
+            </dd>
+          </div>
+          <div>
+            <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
+              PLAFOND
+            </dt>
+            <dd style={{ margin: "2px 0 0", fontSize: "14px", fontWeight: 750 }}>
+              {formatAltitudeLimit(airspace.upperLimit)}
+            </dd>
+          </div>
+          {frequencies.map((frequency, index) => (
+            <div
+              key={`${frequency.value}-${frequency.name ?? index}`}
+              style={{
+                gridColumn: "1 / -1",
+                padding: frequency.isOperational ? "8px 9px" : 0,
+                borderRadius: "9px",
+                background: frequency.isOperational
+                  ? "rgba(96, 165, 250, 0.12)"
+                  : "transparent",
+              }}
+            >
+              {frequency.name && (
+                <dt
+                  style={{
+                    color: frequency.isOperational
+                      ? "#bfdbfe"
+                      : "var(--bc-text-primary)",
+                    fontSize: "13px",
+                    fontWeight: 800,
+                  }}
+                >
+                  {frequency.name}
+                </dt>
+              )}
+              <dd
                 style={{
-                  color: frequency.isOperational
-                    ? "#bfdbfe"
-                    : "var(--bc-text-primary)",
-                  fontSize: "13px",
-                  fontWeight: 800,
+                  margin: frequency.name ? "2px 0 0" : 0,
+                  fontSize: "18px",
+                  lineHeight: 1,
+                  fontWeight: 850,
                 }}
               >
-                {frequency.name}
-              </dt>
-            )}
-            <dd
-              style={{
-                margin: frequency.name ? "2px 0 0" : 0,
-                fontSize: "18px",
-                lineHeight: 1,
-                fontWeight: 850,
-              }}
-            >
-              {frequency.value}
-            </dd>
-          </div>
-        ))}
-        <div style={{ gridColumn: "1 / -1" }}>
-          <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
-            PAYS
-          </dt>
-          <dd style={{ margin: "2px 0 0", fontSize: "13px" }}>
-            {airspace.country ?? "—"}
-          </dd>
-        </div>
-        {airspace.remarks && (
+                {frequency.value}
+              </dd>
+            </div>
+          ))}
           <div style={{ gridColumn: "1 / -1" }}>
             <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
-              REMARQUES
+              PAYS
             </dt>
-            <dd
-              style={{
-                margin: "2px 0 0",
-                fontSize: "12px",
-                lineHeight: 1.35,
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {airspace.remarks}
+            <dd style={{ margin: "2px 0 0", fontSize: "13px" }}>
+              {airspace.country ?? "—"}
             </dd>
           </div>
-        )}
-      </dl>
+          {airspace.remarks && (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
+                REMARQUES
+              </dt>
+              <dd
+                style={{
+                  margin: "2px 0 0",
+                  fontSize: "12px",
+                  lineHeight: 1.35,
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {airspace.remarks}
+              </dd>
+            </div>
+          )}
+        </dl>
+        <p className={styles.notice}>
+          Données indicatives — vérifier l’AIP et les NOTAM officiels.
+        </p>
+      </div>
 
       {hasMultipleAirspaces && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginTop: "var(--bc-space-3)",
-            paddingTop: "var(--bc-space-2)",
-            borderTop: "1px solid var(--bc-color-border-glass)",
-          }}
-        >
+        <div className={styles.navigation}>
           <button
             type="button"
             onClick={onPrevious}
             aria-label="Espace aérien précédent"
-            style={navigationButtonStyle}
+            className={styles.navigationButton}
           >
             <ChevronLeft size={20} />
           </button>
@@ -235,35 +216,12 @@ export default function AirspaceDetails({
             type="button"
             onClick={onNext}
             aria-label="Espace aérien suivant"
-            style={navigationButtonStyle}
+            className={styles.navigationButton}
           >
             <ChevronRight size={20} />
           </button>
         </div>
       )}
-
-      <p
-        style={{
-          margin: "10px 0 0",
-          color: "var(--bc-text-muted)",
-          fontSize: "10px",
-          lineHeight: 1.3,
-        }}
-      >
-        Données indicatives — vérifier l’AIP et les NOTAM officiels.
-      </p>
-    </aside>
+    </dialog>
   );
 }
-
-const navigationButtonStyle = {
-  width: "40px",
-  height: "40px",
-  display: "grid",
-  placeItems: "center",
-  border: "1px solid rgba(255, 255, 255, 0.16)",
-  borderRadius: "var(--bc-radius-control)",
-  background: "rgba(255, 255, 255, 0.08)",
-  color: "inherit",
-  cursor: "pointer",
-};

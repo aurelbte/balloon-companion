@@ -1,0 +1,194 @@
+/* Only touch devices with limited landscape height use this layout. */
+@media (orientation: landscape) and (max-height: 480px) and (pointer: coarse) {
+  .cockpit {
+    --flight-inset: var(--flight-visible-top, 0px) auto auto var(--flight-visible-left, 0px);
+    --flight-width: var(--flight-visible-width, 100%);
+    --flight-height: var(--flight-visible-height, 100dvh);
+    --safe-left: max(8px, env(safe-area-inset-left));
+    --safe-right: max(8px, env(safe-area-inset-right));
+    --safe-top: max(6px, env(safe-area-inset-top));
+    --safe-bottom: max(4px, env(safe-area-inset-bottom));
+    --navigation-height: calc(44px + var(--safe-bottom));
+    --instrument-height: 60px;
+    --altimeter-width: 218px;
+    --instrument-bottom: calc(var(--navigation-height) + 6px);
+    --control-bottom: calc(var(--instrument-bottom) + var(--instrument-height) + 6px);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* These positions replace the shared components' inline viewport anchors. */
+  .cockpit > nav {
+    position: absolute;
+    height: var(--navigation-height);
+    padding: 2px var(--safe-right) var(--safe-bottom) var(--safe-left) !important;
+  }
+
+  .cockpit > nav > div > * {
+    min-height: 40px;
+  }
+
+  .cockpit :global(.flight-altimeter) {
+    position: absolute;
+    inset: var(--safe-top) auto auto var(--safe-left);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    column-gap: 8px;
+    width: var(--altimeter-width);
+    padding: 6px 8px;
+  }
+
+  .cockpit :global(.flight-altimeter[data-flight-phase]) :global(.flight-altimeter__value) {
+    font-size: 24px;
+  }
+
+  .cockpit :global(.flight-altimeter__context) {
+    grid-area: 1 / 2 / span 3;
+    margin: 0;
+    padding: 0 0 0 7px;
+    border-top: 0;
+    border-left: 1px solid var(--bc-color-border-glass);
+  }
+
+  .cockpit :global(.flight-altimeter__alternate) {
+    margin-top: 3px;
+    font-size: 13px;
+  }
+
+  .cockpit :global(.flight-altimeter__secondary) {
+    font-size: 12px;
+  }
+
+  .cockpit :global(.flight-altimeter__context) [role="status"] {
+    margin-top: 2px !important;
+  }
+
+  .cockpit :global(.flight-cockpit-dock) {
+    position: absolute;
+    right: var(--safe-right);
+    left: var(--safe-left);
+    bottom: var(--instrument-bottom) !important;
+    height: var(--instrument-height);
+    animation: none;
+    min-height: 0;
+    padding: 4px;
+  }
+
+  .cockpit :global(.flight-instrument) {
+    min-height: 0;
+    padding-inline: 4px;
+  }
+
+  .cockpit :global(.flight-instrument__label) {
+    font-size: 9px;
+  }
+
+  .cockpit :global(.flight-cockpit-dock[data-flight-phase]) :global(.flight-instrument) :global(.flight-instrument__value) {
+    margin-top: 2px;
+    font-size: 20px;
+  }
+
+  .cockpit :global(.flight-cockpit-dock[data-flight-phase]) :global(.flight-instrument--vario) :global(.flight-instrument__value) {
+    font-size: 24px;
+  }
+
+  .cockpit :global(.flight-instrument__unit) {
+    margin-top: 2px;
+    min-height: 0;
+    font-size: 9px;
+  }
+
+  .cockpit :global(.flight-control-cluster) {
+    position: absolute !important;
+    right: var(--safe-right) !important;
+    bottom: var(--control-bottom) !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 6px !important;
+  }
+
+  .cockpit :global(.flight-control-cluster) > div {
+    grid-auto-flow: column;
+  }
+
+  .cockpit :global(.flight-control-cluster) :global(.bc-floating-action) {
+    width: 44px;
+    height: 44px;
+  }
+
+  .cockpit :global(.flight-control-cluster) :global(.bc-button) {
+    padding-inline: 8px;
+  }
+
+  .cockpit :global(.flight-airspace-badge) {
+    position: absolute !important;
+    right: var(--safe-right) !important;
+    top: var(--safe-top) !important;
+    max-width: calc(100% - var(--safe-left) - var(--safe-right) - var(--altimeter-width) - 12px) !important;
+  }
+
+  .cockpit :global(.flight-airspace-badge) > * {
+    max-width: 100% !important;
+  }
+
+  .cockpit :global(.flight-wind-profile) {
+    position: absolute !important;
+    top: auto !important;
+    left: var(--safe-left) !important;
+    bottom: var(--control-bottom);
+  }
+
+  .cockpit :global(.flight-wind-profile) > button {
+    width: 44px;
+    min-height: 44px !important;
+    padding: 2px 6px !important;
+  }
+
+  .cockpit :global(.flight-wind-profile) > aside,
+  .cockpit :global(.flight-planned-trajectories) > :global(.bc-floating-panel) {
+    position: absolute;
+    bottom: 60px;
+    width: min(310px, calc(var(--flight-width) - var(--safe-left) - var(--safe-right) - var(--altimeter-width) - 8px)) !important;
+    max-height: max(44px, calc(var(--flight-height) - var(--safe-top) - var(--control-bottom) - 60px)) !important;
+    margin: 0;
+    overflow-y: auto;
+  }
+
+  .cockpit :global(.flight-wind-profile) > aside {
+    left: calc(var(--altimeter-width) + 8px);
+  }
+
+  .cockpit :global(.flight-planned-trajectories) {
+    position: absolute;
+    left: calc(var(--safe-left) + 52px);
+    bottom: var(--control-bottom);
+  }
+
+  .cockpit :global(.flight-planned-trajectories) > button {
+    max-width: 112px;
+    overflow: hidden;
+  }
+
+  .cockpit :global(.flight-planned-trajectories) > :global(.bc-floating-panel) {
+    left: calc(var(--altimeter-width) - 44px);
+  }
+
+  .cockpit :global(.flight-map-options),
+  .cockpit :global(.flight-live-sharing) {
+    position: absolute !important;
+    top: calc(var(--safe-top) + 44px) !important;
+    right: var(--safe-right) !important;
+    bottom: calc(var(--control-bottom) + 60px) !important;
+    max-width: calc(100% - var(--safe-left) - var(--safe-right) - var(--altimeter-width) - 8px);
+    overflow-y: auto;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 650px) and (pointer: coarse) {
+  .cockpit {
+    --altimeter-width: 174px;
+  }
+
+  .cockpit :global(.flight-airspace-badge) {
+    max-width: 112px !important;
+  }
+}

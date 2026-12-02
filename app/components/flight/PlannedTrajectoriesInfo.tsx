@@ -39,7 +39,7 @@ export default function PlannedTrajectoriesInfo({
   if (trajectories.length === 0) return null;
 
   return (
-    <aside className="fixed bottom-[calc(205px+env(safe-area-inset-bottom))] left-3 z-20 text-white">
+    <aside className="flight-planned-trajectories fixed bottom-[calc(205px+env(safe-area-inset-bottom))] left-3 z-20 text-white">
       <FloatingAction
         onClick={() => setOpen((value) => !value)}
         className={open ? "w-auto grid-flow-col gap-2 px-3" : ""}
