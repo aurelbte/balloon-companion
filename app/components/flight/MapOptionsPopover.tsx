@@ -100,6 +100,7 @@ export default function MapOptionsPopover({
         }}
       />
       <div
+        className="flight-map-options"
         style={{
           position: "fixed",
           top: `max(64px, calc(env(safe-area-inset-top) + ${MAP_OPTIONS_POPOVER_LAYOUT.topSafeClearance}px))`,

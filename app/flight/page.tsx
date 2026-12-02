@@ -36,6 +36,7 @@ import FlightInstruments from "../components/flight/FlightInstruments";
 import FlightControls from "../components/flight/FlightControls";
 import MapOptionsPopover from "../components/flight/MapOptionsPopover";
 import AirspaceDetails from "../components/flight/AirspaceDetails";
+import cockpitStyles from "./FlightCockpit.module.css";
 import CurrentAirspaceBadge from "../components/flight/CurrentAirspaceBadge";
 import FlightRecoveryDialog from "../components/flight/FlightRecoveryDialog";
 import RecordedFlightScreen from "../components/flight/RecordedFlightScreen";
@@ -85,6 +86,23 @@ import { useBalloonRegistry } from "../hooks/useBalloons.ts";
 export default function FlightPage() {
   const router = useRouter();
   const airspaceViewportRef = useRef<HTMLDivElement>(null);
+  const bindCockpit = useCallback((root: HTMLDivElement | null) => {
+    const viewport = window.visualViewport;
+    if (!root || !viewport) return;
+    const update = () => {
+      root.style.setProperty("--flight-visible-width", `${viewport.width}px`);
+      root.style.setProperty("--flight-visible-height", `${viewport.height}px`);
+      root.style.setProperty("--flight-visible-top", `${viewport.offsetTop}px`);
+      root.style.setProperty("--flight-visible-left", `${viewport.offsetLeft}px`);
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+    };
+  }, []);
   const auth = useBalloonAuth();
   const balloonRegistry = useBalloonRegistry();
   const currentUserId = auth.state === "SIGNED_IN" ? (auth.user?.id ?? null) : null;
@@ -754,11 +772,13 @@ export default function FlightPage() {
 
   return (
     <div
+      ref={bindCockpit}
+      className={cockpitStyles.cockpit}
       style={{
         position: "fixed",
-        inset: 0,
-        width: "100%",
-        height: "100dvh",
+        inset: "var(--flight-inset, 0)",
+        width: "var(--flight-width, 100%)",
+        height: "var(--flight-height, 100dvh)",
         overflow: "hidden",
       }}
     >

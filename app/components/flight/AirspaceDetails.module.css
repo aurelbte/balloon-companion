@@ -124,3 +124,14 @@
   width: 34px;
   height: 34px;
 }
+
+.card[data-tight][open] {
+  grid-template-rows: 28px minmax(28px, 1fr);
+  padding: 4px 6px;
+  row-gap: 2px;
+}
+
+.card[data-tight] :is(.close, .navigationButton) {
+  width: 32px;
+  height: 28px;
+}
