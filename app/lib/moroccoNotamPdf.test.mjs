@@ -7,7 +7,7 @@ import { PDFDocument, StandardFonts, PDFName, PDFDict, PDFCheckBox, decodePDFRaw
 import { addMoroccoNotamPanel, moroccoNotamWarningGroups, MOROCCO_NOTAM_FIELD } from './moroccoNotamPdf.ts';
 import { createMoroccoFlightDossierPdf, wrapDossierText } from './moroccoFlightDossierPdf.ts';
 import { exportMoroccoFlightDossier } from './moroccoFlightDossierExport.ts';
-import { dossierPdfFixture } from './flightDossierPdf.fixtures.mjs';
+import { denseMoroccoWeatherPdfFixture, dossierPdfFixture } from './flightDossierPdf.fixtures.mjs';
 
 const content = page => {
   const contents = page.node.Contents();
@@ -155,10 +155,14 @@ test('nominal generator keeps ten pages and the validated layout outside page 7'
 });
 
 test('dense and incomplete weather always retain NOTAM, all existing fields, data, warnings and correct pagination', async t => {
+  // Both independent exports compute the load timestamp from the clock.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-05T07:00:00Z') });
   const baseline = originalPagination();
   let sawOverflow = false;
-  for (const variant of ['ordinary', 'dense', 'different', 'missing', 'unavailable', 'long-taf']) {
-    const input = variant === 'ordinary' ? await dossierPdfFixture() : await extendedWeather(variant === 'dense' ? 12 : 8);
+  for (const variant of ['ordinary', 'dense', 'overflow', 'different', 'missing', 'unavailable', 'long-taf']) {
+    const input = variant === 'ordinary' ? await dossierPdfFixture()
+      : variant === 'overflow' ? await denseMoroccoWeatherPdfFixture()
+      : await extendedWeather(variant === 'dense' ? 12 : 8);
     if (variant === 'dense') input.weather.altitudeWind.points.forEach((point, i) => {
       point.levels.forEach((level, j) => { level.sourceLevel = `Niveau-${i}-${j}`; });
       point.rejectedLevels.forEach((rejected, j) => { rejected.reason = `Avertissement distinct ${i}-${j}`; });
@@ -179,6 +183,7 @@ test('dense and incomplete weather always retain NOTAM, all existing fields, dat
       assert.equal(current.isReadOnly(), field.isReadOnly());
       if ('getText' in field) assert.equal(current.getText(), field.getText(), field.getName());
       if ('getSelected' in field) assert.deepEqual(current.getSelected(), field.getSelected());
+      if (field instanceof PDFCheckBox) assert.equal(current.isChecked(), field.isChecked(), field.getName());
     }
     const form = pdf.getForm();
     assert.equal(form.getFields().filter(field => field instanceof PDFCheckBox).length, 39);
@@ -202,6 +207,23 @@ test('dense and incomplete weather always retain NOTAM, all existing fields, dat
         for (const rejected of point.rejectedLevels) assert.ok(all.includes(hex(rejected.reason)), rejected.reason);
       }
     }
+    if (variant === 'overflow') {
+      assert.equal(pdf.getPageCount(), old.getPageCount() + 1);
+      const movedHour = hex('05/11 11:00 UTC+1 (05/11 10:00 UTC)');
+      assert.ok(content(old.getPage(6)).includes(movedHour), 'hour starts on the NOTAM page before reservation');
+      assert.ok(!content(pdf.getPage(6)).includes(movedHour), 'hour moved out of the NOTAM page');
+      assert.ok(content(pdf.getPage(7)).includes(movedHour), 'hour continues on the next weather page');
+      assert.equal(input.weather.landingGroundWind.status, 'AVAILABLE');
+      for (const level of ['10 m AGL', '80 m AGL', '120 m AGL', '180 m AGL', '925 hPa', '900 hPa', '850 hPa', '800 hPa']) {
+        const expected = input.weather.altitudeWind.points.filter(point => point.levels.some(row => row.sourceLevel === level)).length;
+        assert.equal(occurrences(all, `<${hex(level)}> Tj`), expected, level);
+      }
+      assert.ok(all.includes(hex('Hauteur géopotentielle absente.')));
+      assert.ok(all.includes(hex(input.weather.aviation.departure.metar.result.data.metarRaw)));
+      const rendered = [...all.matchAll(/<([0-9A-F]+)> Tj/g)].map(([, text]) => Buffer.from(text, 'hex').toString('latin1')).join(' ');
+      assert.ok(rendered.includes(input.weather.aviation.departure.taf.result.data.tafRaw));
+      assert.equal(form.getFields().length, old.getForm().getFields().length + 1);
+    }
     if (variant === 'long-taf') assert.ok(all.includes(hex('FIN-MESSAGE')));
     for (let i = 4; i < pdf.getPageCount(); i++) {
       assert.ok(contentWithForms(pdf.getPage(i)).includes(hex(`${i + 1} / ${pdf.getPageCount()}`)), `${variant}: page ${i + 1} numbering`);
@@ -210,6 +232,10 @@ test('dense and incomplete weather always retain NOTAM, all existing fields, dat
     const reopened = await PDFDocument.load(await pdf.save());
     assert.equal(reopened.getForm().getTextField(MOROCCO_NOTAM_FIELD).getText(), 'Commentaire conservé après débordement.\nDeuxième ligne.');
     assert.equal(reopened.getPageCount(), pdf.getPageCount());
+    if (variant === 'overflow') for (const field of reopened.getForm().getFields()) {
+      const widgets = field.acroField.getWidgets();
+      assert.ok(widgets.length && widgets.every(widget => widget.getAppearances()?.normal), field.getName());
+    }
     assert.equal(JSON.stringify(input), before);
   }
   assert.ok(sawOverflow, 'at least one fixture exercises an additional weather page');
