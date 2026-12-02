@@ -1,0 +1,34 @@
+name: OpenAIP Europe CI
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: OpenAIP Europe checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Test OpenAIP routing, integrity and rollback
+        run: >-
+          node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test
+          scripts/openaip-europe-workflow.test.mjs
+          scripts/refresh-airspace-europe.test.mjs
+          scripts/acquire-openaip-airspaces.test.mjs
+          scripts/build-airspace-catalog.test.mjs
+          scripts/publish-airspaces-r2.test.mjs
+          app/api/airspace-r2/route.test.mjs
+          app/lib/airspaceCatalog.test.mjs

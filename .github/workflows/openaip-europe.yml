@@ -22,16 +22,23 @@ concurrency:
 
 jobs:
   refresh:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.OPENAIP_EUROPE_SCHEDULE_ENABLED == '1')
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && github.event.schedule == '0 4 * * *' &&
+      vars.OPENAIP_EUROPE_SCHEDULE_ENABLED == '1'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
       contents: read
     outputs:
       failure_code: ${{ steps.dry-run.outputs.failure_code || steps.write.outputs.failure_code }}
-    environment: ${{ ((github.event_name == 'workflow_dispatch' && inputs.mode != 'dry-run') || (github.event_name == 'schedule' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1')) && 'openaip-europe-write' || 'openaip-europe-dry-run' }}
+    environment: >-
+      ${{ (github.event_name == 'schedule' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1' && 'openaip-europe-write-scheduled') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode != '' && inputs.mode != 'dry-run' && 'openaip-europe-write') ||
+      'openaip-europe-dry-run' }}
     env:
-      OPENAIP_EUROPE_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1' && 'publish' || 'dry-run') }}
+      OPENAIP_EUROPE_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode) || (github.event_name == 'schedule' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1' && 'publish') || 'dry-run' }}
       OPENAIP_EUROPE_RELAY_MAX_BYTES: ${{ vars.OPENAIP_EUROPE_RELAY_MAX_BYTES }}
       OPENAIP_EUROPE_PIN: ${{ vars.OPENAIP_EUROPE_PIN }}
       OPENAIP_EUROPE_PUBLIC_BASE: ${{ vars.OPENAIP_EUROPE_PUBLIC_BASE }}
