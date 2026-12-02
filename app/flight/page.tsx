@@ -84,6 +84,7 @@ import { useBalloonRegistry } from "../hooks/useBalloons.ts";
 
 export default function FlightPage() {
   const router = useRouter();
+  const airspaceViewportRef = useRef<HTMLDivElement>(null);
   const auth = useBalloonAuth();
   const balloonRegistry = useBalloonRegistry();
   const currentUserId = auth.state === "SIGNED_IN" ? (auth.user?.id ?? null) : null;
@@ -761,6 +762,11 @@ export default function FlightPage() {
         overflow: "hidden",
       }}
     >
+    <div
+      ref={airspaceViewportRef}
+      aria-hidden="true"
+      className="pointer-events-none absolute top-[max(12px,env(safe-area-inset-top))] right-[max(12px,env(safe-area-inset-right))] bottom-[max(12px,env(safe-area-inset-bottom))] left-[max(12px,env(safe-area-inset-left))]"
+    />
     {/* Carte plein écran */}
     <div
       style={{
@@ -1074,6 +1080,7 @@ export default function FlightPage() {
 
       {selectedAirspace && (
         <AirspaceDetails
+          cockpitViewport={airspaceViewportRef}
           airspace={selectedAirspace}
           currentIndex={selectedAirspaceIndex}
           totalCount={selectedAirspaces.length}
