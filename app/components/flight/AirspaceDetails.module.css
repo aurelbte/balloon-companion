@@ -1,0 +1,38 @@
+.viewport {
+  position: fixed;
+  inset: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  z-index: 43;
+  pointer-events: none;
+}
+
+.popup {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: var(--bc-space-3);
+  border-radius: var(--bc-radius-dock);
+  border: 1px solid rgba(196, 181, 253, 0.55);
+  background: rgba(7, 17, 31, 0.94);
+  box-shadow: var(--bc-shadow-floating);
+  color: var(--bc-text-primary);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+  visibility: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(196 181 253 / 38%) transparent;
+  overflow-wrap: anywhere;
+}

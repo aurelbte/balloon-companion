@@ -781,6 +781,7 @@ export default function MapPage() {
   return (
     <main className="min-h-dvh overflow-x-hidden bg-[var(--bc-color-canvas)]">
       <header
+        data-airspace-popup-obstacle
         className="sticky top-0 z-40 border-b px-3 pb-1 pt-[max(4px,env(safe-area-inset-top))]"
         style={{
           background: "var(--bc-color-canvas-elevated)",
@@ -810,10 +811,10 @@ export default function MapPage() {
         </div>
       </header>
 
-      {traces.length > 0 && analysisFreshness !== "FRESH" && <section role="status" className="px-4 py-2 text-sm">
+      {traces.length > 0 && analysisFreshness !== "FRESH" && <section data-airspace-popup-obstacle role="status" className="px-4 py-2 text-sm">
         <button type="button" disabled={loading} onClick={refreshAnalysis}>Actualiser l’analyse</button>
       </section>}
-      <div className="relative h-[clamp(430px,68dvh,700px)]">
+      <div data-airspace-popup-map className="relative h-[clamp(430px,68dvh,700px)]">
           <PreparationMap
             traces={displayedTraces}
             visibleTraceIds={visibleTraceIds}
@@ -844,6 +845,7 @@ export default function MapPage() {
         )}
 
         <FloatingAction
+          data-airspace-popup-obstacle
           onClick={() => setSelectorsVisible((value) => !value)}
           className="absolute left-3 top-3 z-30 rounded-full"
           aria-label={
@@ -863,6 +865,7 @@ export default function MapPage() {
         {selectorsVisible && (
           <aside
             aria-label="Modèles météo"
+            data-airspace-popup-obstacle
             className="absolute left-2 top-1/2 z-20 grid -translate-y-1/2 gap-0.5"
           >
             {WEATHER_MODEL_REGISTRY.filter((model) => model.supported).map(
@@ -893,6 +896,7 @@ export default function MapPage() {
         {selectorsVisible && (
           <aside
             aria-label="Altitudes"
+            data-airspace-popup-obstacle
             className="absolute right-2 top-1/2 z-20 grid -translate-y-1/2 gap-0.5"
           >
             {ANALYSIS_ALTITUDE_OPTIONS.map((altitude) => {
@@ -921,7 +925,7 @@ export default function MapPage() {
           </aside>
         )}
 
-        <div className="absolute right-3 top-3 z-30">
+        <div data-airspace-popup-obstacle className="absolute right-3 top-3 z-30">
           <FloatingAction
             onClick={() => {
               setLegendOpen(false);
@@ -933,7 +937,7 @@ export default function MapPage() {
             <Layers3 size={19} />
           </FloatingAction>
           {displayOpen && (
-            <FloatingPanel className="absolute right-0 mt-2 w-48 text-white">
+            <FloatingPanel data-airspace-popup-obstacle className="absolute right-0 mt-2 w-48 text-white">
               <p className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-white/55">Fond de carte</p>
               <label className="flex min-h-10 items-center justify-between gap-3 text-xs font-semibold">
                 Carte classique
@@ -977,10 +981,10 @@ export default function MapPage() {
           )}
         </div>
 
-        <FloatingAction onClick={() => setRecenterToken((value) => value + 1)} className="absolute right-3 top-16 z-20 rounded-full" aria-label="Recentrer les trajectoires"><LocateFixed size={18} /></FloatingAction>
+        <FloatingAction data-airspace-popup-obstacle onClick={() => setRecenterToken((value) => value + 1)} className="absolute right-3 top-16 z-20 rounded-full" aria-label="Recentrer les trajectoires"><LocateFixed size={18} /></FloatingAction>
 
 
-      <section aria-label="Actions de l’analyse" className="pointer-events-none absolute bottom-[max(40px,calc(env(safe-area-inset-bottom)+12px))] left-[max(12px,env(safe-area-inset-left))] right-[max(52px,calc(env(safe-area-inset-right)+52px))] z-40 max-w-[420px]">
+      <section data-airspace-popup-obstacle aria-label="Actions de l’analyse" className="pointer-events-none absolute bottom-[max(40px,calc(env(safe-area-inset-bottom)+12px))] left-[max(12px,env(safe-area-inset-left))] right-[max(52px,calc(env(safe-area-inset-right)+52px))] z-40 max-w-[420px]">
         <div className="flex items-stretch gap-2">
         <button
           type="button"
@@ -1004,7 +1008,7 @@ export default function MapPage() {
             }} />}
         </div>
         {legendOpen && (
-          <div className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 grid max-h-[34vh] gap-2 overflow-y-auto rounded-[var(--bc-radius-control)] border border-white/20 bg-[var(--bc-color-surface-glass)] p-2.5 text-white shadow-[var(--bc-shadow-high)] backdrop-blur-md">
+          <div data-airspace-popup-obstacle className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 grid max-h-[34vh] gap-2 overflow-y-auto rounded-[var(--bc-radius-control)] border border-white/20 bg-[var(--bc-color-surface-glass)] p-2.5 text-white shadow-[var(--bc-shadow-high)] backdrop-blur-md">
             {!dossierTrace && displayedTraces.length > 1 && <p className="text-[10px]">Pour le PDF, cochez une seule stratégie ou touchez son point d’arrivée.</p>}
             <div>
               <div className="grid grid-cols-2 gap-1">
@@ -1044,7 +1048,7 @@ export default function MapPage() {
       </section>
 
       {(notice || loading) && (
-        <p className="absolute left-1/2 top-[max(14px,env(safe-area-inset-top))] z-40 -translate-x-1/2 rounded-full border border-white/20 bg-[var(--bc-color-surface-glass)] px-3 py-2 text-[10px] font-bold text-white shadow-[var(--bc-shadow-low)]">
+        <p data-airspace-popup-obstacle className="absolute left-1/2 top-[max(14px,env(safe-area-inset-top))] z-40 -translate-x-1/2 rounded-full border border-white/20 bg-[var(--bc-color-surface-glass)] px-3 py-2 text-[10px] font-bold text-white shadow-[var(--bc-shadow-low)]">
           {loading ? "Mise à jour météo…" : notice}
         </p>
       )}
@@ -1053,6 +1057,7 @@ export default function MapPage() {
 
 
       <section
+        data-airspace-popup-obstacle
         className="relative z-30 border-t px-3 py-2.5"
         style={{
           background: "var(--bc-color-canvas-elevated)",

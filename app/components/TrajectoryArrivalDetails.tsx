@@ -44,7 +44,7 @@ export default function TrajectoryArrivalDetails({ trace, airspaces, timeZone, o
     return () => controller.abort();
   }, [end.latitude, end.longitude, end.timestamp, trace.model.providerModelId]);
 
-  return <aside className={styles.popup} aria-label="Détails de la trajectoire sélectionnée">
+  return <aside data-airspace-popup-obstacle className={styles.popup} aria-label="Détails de la trajectoire sélectionnée">
     <div className={styles.top}><div><strong>{trace.label} · {trace.model.label}</strong><span>{time(trace.projection.startedAt, timeZone)} → {time(end.timestamp, timeZone)} · {duration(trace.projection.durationSeconds)}</span></div><button type="button" onClick={onClose} aria-label="Fermer"><X size={18} /></button></div>
     <div className={styles.tabs}><button type="button" aria-pressed={tab === "weather"} onClick={() => setTab("weather")}>Météo vol</button><button type="button" aria-pressed={tab === "airspaces"} onClick={() => setTab("airspaces")}>Espaces aériens</button></div>
     {tab === "weather" ? <div className={styles.content}>

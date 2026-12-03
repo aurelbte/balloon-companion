@@ -113,6 +113,7 @@ export default function MapOptionsPopover({
         }}
       >
         <FloatingPanel
+          data-airspace-popup-obstacle
           ref={panelRef}
           role="dialog"
           aria-label="Options de carte"

@@ -868,6 +868,7 @@ export default function FlightPage() {
 
       {geoState === "simulation" && (
         <div
+          data-airspace-popup-obstacle
           style={{
             position: "fixed",
             top: "max(58px, calc(env(safe-area-inset-top) + 42px))",
@@ -901,6 +902,7 @@ export default function FlightPage() {
 
       {layerSettings.airspaces && airspaceCoverage.visibleLoading && (
         <div
+          data-airspace-popup-obstacle
           role="status"
           style={{
             position: "fixed",
@@ -947,6 +949,7 @@ export default function FlightPage() {
 
       {storageError && (
         <div
+          data-airspace-popup-obstacle
           role="alert"
           style={{
             position: "fixed",
@@ -1029,7 +1032,7 @@ export default function FlightPage() {
         />
       )}
 
-      {weatherLaunchNotice && !weatherFlightAlreadyActive && <p role="status" style={{ position: "fixed", bottom: "110px", left: "16px", zIndex: 60, background: "#101c2c", color: "white", padding: "12px" }}>{weatherLaunchNotice}</p>}
+      {weatherLaunchNotice && !weatherFlightAlreadyActive && <p data-airspace-popup-obstacle role="status" style={{ position: "fixed", bottom: "110px", left: "16px", zIndex: 60, background: "#101c2c", color: "white", padding: "12px" }}>{weatherLaunchNotice}</p>}
       {weatherLaunchConfirmation && !weatherFlightAlreadyActive && <div role="dialog" aria-modal="true" aria-labelledby="weather-launch-title" aria-describedby="weather-launch-description" style={{ position: "fixed", inset: 0, zIndex: 100, background: "var(--bc-color-surface-overlay)", display: "grid", placeItems: "center", padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))" }}>
         <section style={{ width: "min(100%, 400px)", maxHeight: "100%", overflowY: "auto", border: "1px solid var(--bc-color-border-strong)", borderRadius: "24px", background: "var(--bc-color-canvas-elevated)", color: "var(--bc-color-text)", padding: "clamp(20px, 6vw, 28px)", boxShadow: "var(--bc-shadow-floating)" }}>
           <h2 id="weather-launch-title" style={{ margin: 0, fontSize: "clamp(1.3rem, 6vw, 1.65rem)", lineHeight: 1.15 }}>Données météo non vérifiables</h2>

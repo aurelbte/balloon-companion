@@ -1824,6 +1824,7 @@ export default function FlightMap({
           href="https://www.maptiler.com/"
           target="_blank"
           rel="noreferrer"
+          data-airspace-popup-obstacle
           aria-label="MapTiler"
           style={{
             position: "absolute",
