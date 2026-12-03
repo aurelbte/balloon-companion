@@ -9,6 +9,7 @@ import { BrowserFlightTrackCloudService } from "../lib/flightTrackCloudBrowser";
 import { createBrowserSupabaseClient } from "../lib/supabase/client";
 import { enqueueFlightTrackJob, IndexedDbFlightTrackQueueStorage } from "../lib/flightTrackQueue";
 
+import { requestJournalTrack } from "./journalTrackRequests";
 import { CLOUD_SYNC_VERDICT_CHANGED_EVENT } from "../lib/cloudSyncVerdict";
 
 export type RecordedFlightJournalPointsState = Readonly<{
@@ -25,22 +26,34 @@ export function useRecordedFlightJournalPoints(
 export function useRecordedFlightJournalPointsState(
   flight: JournalFlight,
   allowLazyCloudDownload: boolean,
+  reader: "detail" | "thumbnail" = "detail",
 ): RecordedFlightJournalPointsState {
-  const [points, setPoints] = useState(flight.points);
-  const [trackState, setTrackState] = useState<RecordedFlightJournalPointsState["trackState"]>(flight.points.length ? "LOCAL" : flight.origin === "REAL_GPS" ? "LOADING_CLOUD" : "UNAVAILABLE");
+  const sourceFlightId = (flight as JournalFlight & { sourceFlightId?: string }).sourceFlightId ?? flight.id;
+  const scope = getRuntimeDataScope();
+  const generation = getRuntimeDataScopeGeneration();
+  const requestKey = JSON.stringify([scope, generation, sourceFlightId]);
+  const needsTrack = flight.origin === "REAL_GPS" && flight.points.length === 0;
+  const [loaded, setLoaded] = useState<(RecordedFlightJournalPointsState & { key: string }) | null>(null);
+  const state = needsTrack && loaded?.key === requestKey ? loaded : {
+    points: flight.points,
+    trackState: flight.points.length ? "LOCAL" : needsTrack ? "LOADING_CLOUD" : "UNAVAILABLE",
+  } satisfies RecordedFlightJournalPointsState;
 
   useEffect(() => {
-    setPoints(flight.points);
-    if (flight.points.length > 0 || flight.origin !== "REAL_GPS") { setTrackState(flight.points.length ? "LOCAL" : "UNAVAILABLE"); return; }
+    if (!needsTrack || (reader === "thumbnail" && !allowLazyCloudDownload)) return;
+    const setTrackState = (trackState: RecordedFlightJournalPointsState["trackState"]) => {
+      setLoaded((previous) => previous?.key === requestKey && previous.points.length
+        ? previous
+        : { key: requestKey, points: flight.points, trackState });
+    };
+    const setRecordedPoints = (points: readonly JournalFlightPoint[]) => {
+      setLoaded({ key: requestKey, points, trackState: "LOCAL" });
+    };
     let active = true;
     let running = false;
     let pendingRead = false;
     let pendingDownload = false;
-    const scope = getRuntimeDataScope();
-    const generation = getRuntimeDataScopeGeneration();
     const current = () => active && getRuntimeDataScope() === scope && getRuntimeDataScopeGeneration() === generation;
-    const sourceFlightId = (flight as JournalFlight & { sourceFlightId?: string }).sourceFlightId ?? flight.id;
-    setTrackState("LOADING_CLOUD");
 
     const read = async (allowDownload: boolean) => {
       let downloading = false;
@@ -48,8 +61,7 @@ export function useRecordedFlightJournalPointsState(
         const recorded = await loadRecordedFlightForJournal(sourceFlightId);
         if (!current()) return;
         if (recorded?.points.length) {
-          setPoints(recordedFlightPointsToJournalPoints(recorded));
-          setTrackState("LOCAL");
+          setRecordedPoints(recordedFlightPointsToJournalPoints(recorded));
           return;
         }
         // Sync notifications only reread local data; they must not create a retry loop.
@@ -59,27 +71,32 @@ export function useRecordedFlightJournalPointsState(
         if (!scope?.startsWith("USER:")) { setTrackState("UNAVAILABLE"); return; }
         setTrackState("LOADING_CLOUD");
         downloading = true;
-        const service = new BrowserFlightTrackCloudService(createBrowserSupabaseClient(), scope as `USER:${string}`);
-        if (!recorded) {
-          const restored = await service.restoreMissingLocalMetadata(sourceFlightId);
-          if (!current()) return;
-          if (restored === "ABSENT") { setTrackState("REMOTE_UNAVAILABLE"); return; }
-        }
-        await service.download(sourceFlightId);
+        const userScope = scope as `USER:${string}`;
+        const sameSession = () => getRuntimeDataScope() === scope && getRuntimeDataScopeGeneration() === generation;
+        await requestJournalTrack(requestKey, current, async (hasReader) => {
+          const latest = await loadRecordedFlightForJournal(sourceFlightId);
+          if (!sameSession() || !hasReader() || !navigator.onLine || latest?.points.length) return;
+          const service = new BrowserFlightTrackCloudService(createBrowserSupabaseClient(), userScope);
+          if (!latest) {
+            const restored = await service.restoreMissingLocalMetadata(sourceFlightId);
+            if (!sameSession() || !hasReader()) return;
+            if (restored === "ABSENT") throw new Error("REMOTE_TRACK_NOT_AVAILABLE");
+          }
+          await service.download(sourceFlightId);
+        }, reader === "thumbnail");
         if (!current()) return;
         const hydrated = await loadRecordedFlightForJournal(sourceFlightId);
         if (!current()) return;
         if (hydrated?.points.length) {
-          setPoints(recordedFlightPointsToJournalPoints(hydrated));
-          setTrackState("LOCAL");
+          setRecordedPoints(recordedFlightPointsToJournalPoints(hydrated));
         } else {
-          setTrackState("DOWNLOAD_ERROR");
+          setTrackState(navigator.onLine ? "DOWNLOAD_ERROR" : "CLOUD_OFFLINE");
         }
       } catch (error: unknown) {
         if (!current()) return;
         const remoteUnavailable = error instanceof Error && error.message === "REMOTE_TRACK_NOT_AVAILABLE";
         setTrackState(!navigator.onLine ? "CLOUD_OFFLINE" : remoteUnavailable ? "REMOTE_UNAVAILABLE" : "DOWNLOAD_ERROR");
-        if (downloading && scope?.startsWith("USER:")) {
+        if (downloading && reader === "detail" && !remoteUnavailable && scope?.startsWith("USER:")) {
           const userScope = scope as `USER:${string}`;
           void enqueueFlightTrackJob(new IndexedDbFlightTrackQueueStorage(userScope), { scope: userScope, flightId: sourceFlightId, operation: "DOWNLOAD" }).catch(() => {});
         }
@@ -112,7 +129,7 @@ export function useRecordedFlightJournalPointsState(
       window.removeEventListener(CLOUD_SYNC_VERDICT_CHANGED_EVENT, onSync);
       window.removeEventListener("online", onOnline);
     };
-  }, [flight, allowLazyCloudDownload]);
+  }, [flight.points, needsTrack, allowLazyCloudDownload, reader, requestKey, scope, generation, sourceFlightId]);
 
-  return { points, trackState };
+  return { points: state.points, trackState: state.trackState };
 }

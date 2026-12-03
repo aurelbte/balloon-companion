@@ -1,7 +1,8 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import type { JournalFlight, JournalFlightPoint } from "../../lib/journalMockData";
-import { useRecordedFlightJournalPoints } from "../../hooks/useRecordedFlightJournalPoints";
+import { useRecordedFlightJournalPointsState } from "../../hooks/useRecordedFlightJournalPoints";
 
 type JournalTraceThumbnailProps = {
   flight: JournalFlight;
@@ -44,10 +45,26 @@ export default function JournalTraceThumbnail({
   flight,
   label,
 }: JournalTraceThumbnailProps) {
-  const points = useRecordedFlightJournalPoints(flight);
+  const thumbnailRef = useRef<SVGSVGElement>(null);
+  const [isVisible, setIsVisible] = useState(false);
+  const needsTrack = flight.origin === "REAL_GPS" && flight.points.length === 0;
+
+  useEffect(() => {
+    const thumbnail = thumbnailRef.current;
+    if (!needsTrack || !thumbnail) return;
+    const observer = new IntersectionObserver((entries) => {
+      const latest = entries.at(-1);
+      if (latest) setIsVisible(latest.isIntersecting);
+    });
+    observer.observe(thumbnail);
+    return () => observer.disconnect();
+  }, [needsTrack]);
+
+  const { points } = useRecordedFlightJournalPointsState(flight, isVisible, "thumbnail");
   const path = tracePath(points);
   return (
     <svg
+      ref={thumbnailRef}
       className="h-full w-full"
       viewBox={`0 0 ${VIEWBOX_WIDTH} ${VIEWBOX_HEIGHT}`}
       role="img"
