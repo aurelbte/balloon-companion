@@ -138,7 +138,7 @@ export default function LiveFlightSimulatorPanel({
   };
 
   return (
-    <div style={{ position: "fixed", right: 10, top: "max(104px, calc(env(safe-area-inset-top) + 88px))", zIndex: 35 }}>
+    <div data-airspace-popup-obstacle style={{ position: "fixed", right: 10, top: "max(104px, calc(env(safe-area-inset-top) + 88px))", zIndex: 35 }}>
       {!visibility.panelVisible ? (
         <button type="button" aria-label="Ouvrir le simulateur Live" onClick={() => setExpanded(true)} style={{ width: 42, minHeight: 32, padding: "0 8px", border: "1px solid rgba(253,230,138,.34)", borderRadius: 999, background: "rgba(7,17,31,.76)", color: "rgba(253,230,138,.82)", fontSize: 9, fontWeight: 850, letterSpacing: ".08em" }}>DEV</button>
       ) : (

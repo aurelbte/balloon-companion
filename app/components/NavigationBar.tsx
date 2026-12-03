@@ -30,6 +30,7 @@ export default function NavigationBar({
 
   return (
     <nav
+      data-airspace-popup-obstacle
       className="fixed inset-x-0 bottom-0 border-t px-4 pt-3 backdrop-blur-xl"
       style={{
         background: "var(--bc-color-surface-glass)",

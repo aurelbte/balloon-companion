@@ -269,6 +269,7 @@ export default function FlightInstruments({
         }
       `}</style>
       <section
+        data-airspace-popup-obstacle
         className={`bc-floating-panel flight-altimeter ${
           highContrast ? "bc-surface--overlay" : "bc-surface--floating"
         }`}
@@ -298,6 +299,7 @@ export default function FlightInstruments({
       </section>
 
       <section
+        data-airspace-popup-obstacle
         className={`bc-bottom-dock flight-cockpit-dock ${
           highContrast ? "bc-surface--overlay" : ""
         }`}

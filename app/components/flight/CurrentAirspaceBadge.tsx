@@ -37,6 +37,7 @@ export default function CurrentAirspaceBadge({
 
   return (
     <div
+      data-airspace-popup-obstacle
       role="status"
       aria-live="polite"
       style={{

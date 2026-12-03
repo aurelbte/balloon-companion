@@ -58,6 +58,7 @@ export default function FlightControls({
       }}
     >
       <div
+        data-airspace-popup-obstacle
         className="bc-surface--floating"
         style={{
           display: "grid",
@@ -132,6 +133,7 @@ export default function FlightControls({
 
       {!isTracking ? (
         <Button
+          data-airspace-popup-obstacle
           onClick={onStartTracking}
           style={{ pointerEvents: "auto" }}
           className="text-[11px] tracking-[0.04em]"
@@ -143,6 +145,7 @@ export default function FlightControls({
         </Button>
       ) : (
         <Button
+          data-airspace-popup-obstacle
           variant="danger"
           onClick={onStopTracking}
           style={{ pointerEvents: "auto" }}
