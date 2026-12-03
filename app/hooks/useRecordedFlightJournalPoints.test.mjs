@@ -5,11 +5,13 @@ import ts from "typescript";
 
 const source = readFileSync(new URL("./useRecordedFlightJournalPoints.ts", import.meta.url), "utf8");
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+const requestSource = readFileSync(new URL("./journalTrackRequests.ts", import.meta.url), "utf8");
+const requestJs = ts.transpileModule(requestSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const points = [{ latitude: 50, longitude: 3 }, { latitude: 50.1, longitude: 3.1 }];
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 
-function harness(t, { allowDownload = true, local = { points: [] }, online = true } = {}) {
+function harness(t, { allowDownload = true, local = { points: [] }, online = true, reader = "detail" } = {}) {
   const oldWindow = globalThis.window, oldNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const listeners = new Map();
   const browser = {
@@ -23,10 +25,13 @@ function harness(t, { allowDownload = true, local = { points: [] }, online = tru
   let download = async () => { throw new Error("R2_DOWNLOAD_503"); };
   let restore = async () => { local = { points: [] }; return "RESTORED"; };
   const react = {
-    useState(initial) { const i = cursor++; slots[i] ??= { value: initial }; return [slots[i].value, value => { slots[i].value = value; }]; },
+    useState(initial) { const i = cursor++; slots[i] ??= { value: initial }; return [slots[i].value, value => { slots[i].value = typeof value === "function" ? value(slots[i].value) : value; }]; },
     useEffect(fn, deps) { const i = cursor++, old = slots[i]; if (!old || deps.some((dep, j) => dep !== old.deps[j])) { slots[i] = { deps }; pending.push(() => { old?.cleanup?.(); slots[i].cleanup = fn(); }); } },
   };
+  const requestExports = {};
+  new Function("exports", requestJs)(requestExports);
   const mocks = {
+    "./journalTrackRequests": requestExports,
     react,
     "../lib/flightCompletionStorage": { FLIGHT_COMPLETION_EVENT: "completion", loadRecordedFlightForJournal: async id => { assert.equal(id, "source-a"); reads++; return local; } },
     "../lib/cloudSyncVerdict": { CLOUD_SYNC_VERDICT_CHANGED_EVENT: "sync" },
@@ -42,7 +47,7 @@ function harness(t, { allowDownload = true, local = { points: [] }, online = tru
   const exports = {};
   new Function("require", "exports", js)(id => { assert.ok(id in mocks, id); return mocks[id]; }, exports);
   const flight = { id: "journal-a", sourceFlightId: "source-a", origin: "REAL_GPS", points: [] };
-  const render = () => { cursor = 0; const value = exports.useRecordedFlightJournalPointsState(flight, allowDownload); const effects = pending; pending = []; effects.forEach(fn => fn()); return value; };
+  const render = () => { cursor = 0; const value = exports.useRecordedFlightJournalPointsState(flight, allowDownload, reader); const effects = pending; pending = []; effects.forEach(fn => fn()); return value; };
   const unmount = () => slots.forEach(slot => slot.cleanup?.());
   const emit = event => { for (const fn of listeners.get(event) ?? []) fn(); };
   t.after(() => { unmount(); if (oldWindow === undefined) delete globalThis.window; else globalThis.window = oldWindow; if (oldNavigator) Object.defineProperty(globalThis, "navigator", oldNavigator); else delete globalThis.navigator; });
@@ -115,8 +120,32 @@ for (const scenario of ["unmount", "user-switch"]) {
       assert.equal([...h.listeners.values()].reduce((sum, value) => sum + value.size, 0), 0);
     } else h.switchUser();
     h.setLocal({ points }); gate.resolve(); await flush();
-    assert.equal(h.render().points.length, 0);
     const reads = h.reads(); h.emit("online"); h.emit("sync"); await flush();
-    assert.equal(h.reads(), reads);
+    assert.equal(h.reads(), reads, "les anciens lecteurs ne relisent pas le cache");
+    assert.equal(h.render().points.length, 0, "la réponse de la session précédente reste invisible");
   });
 }
+
+
+test("miniature invisible : aucune lecture du cache ou du Cloud", async t => {
+  const h = harness(t, { allowDownload: false, reader: "thumbnail" });
+  h.render(); h.emit("online"); h.emit("sync"); await flush();
+  assert.equal(h.reads(), 0);
+  assert.deepEqual(h.calls, []);
+});
+
+test("miniature hors ligne : les points du cache restent utilisables", async t => {
+  const h = harness(t, { online: false, reader: "thumbnail", local: { points } });
+  h.render(); await flush();
+  assert.deepEqual(h.render(), { points, trackState: "LOCAL" });
+  assert.deepEqual(h.calls, []);
+});
+
+test("objet distant indisponible : la miniature ne relance pas le transport ni la file persistante", async t => {
+  const h = harness(t, { reader: "thumbnail" });
+  h.setDownload(async () => { throw new Error("REMOTE_TRACK_NOT_AVAILABLE"); });
+  h.render(); await flush();
+  assert.equal(h.render().trackState, "REMOTE_UNAVAILABLE");
+  h.emit("online"); h.emit("sync"); await flush();
+  assert.deepEqual(h.calls, [["download", "source-a"]]);
+});
