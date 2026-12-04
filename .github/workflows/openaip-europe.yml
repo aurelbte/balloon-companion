@@ -33,6 +33,7 @@ jobs:
       contents: read
     outputs:
       failure_code: ${{ steps.dry-run.outputs.failure_code || steps.write.outputs.failure_code }}
+      validated_status: ${{ steps.dry-run.outputs.validated_status || steps.write.outputs.validated_status }}
     environment: >-
       ${{ (github.event_name == 'schedule' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1' && 'openaip-europe-write-scheduled') ||
       (github.event_name == 'workflow_dispatch' && inputs.mode != '' && inputs.mode != 'dry-run' && 'openaip-europe-write') ||
@@ -122,5 +123,59 @@ jobs:
                 headers:{'Content-Type':'application/json'},body:JSON.stringify({text:`${message} ${link}`})});
               if(!response.ok)throw Error();
             }catch{console.error('::error::OPENAIP_NOTIFICATION_DELIVERY_FAILED');process.exitCode=1;}
+          }
+          JS
+
+  healthcheck:
+    continue-on-error: true
+    needs: [refresh, verify-scheduled-read]
+    if: >-
+      ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'schedule' &&
+      github.event.schedule == '0 4 * * *' && vars.OPENAIP_EUROPE_SCHEDULE_ENABLED == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Report OpenAIP schedule to Healthchecks.io
+        env:
+          OPENAIP_EUROPE_HEALTHCHECK_URL: ${{ secrets.OPENAIP_EUROPE_HEALTHCHECK_URL }}
+          REFRESH_RESULT: ${{ needs.refresh.result }}
+          VALIDATED_STATUS: ${{ needs.refresh.outputs.validated_status }}
+          READ_CHECK_RESULT: ${{ needs.verify-scheduled-read.result }}
+          READ_CHECK_REQUIRED: ${{ vars.OPENAIP_EUROPE_SCHEDULE_VERIFY_READ == '1' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH != '1' }}
+        run: |
+          node --input-type=module <<'JS'
+          const {OPENAIP_EUROPE_HEALTHCHECK_URL, REFRESH_RESULT, VALIDATED_STATUS,
+            READ_CHECK_RESULT, READ_CHECK_REQUIRED} = process.env;
+          if (!OPENAIP_EUROPE_HEALTHCHECK_URL) process.exit(0);
+
+          const readCheckPassed = READ_CHECK_REQUIRED === 'true'
+            ? READ_CHECK_RESULT === 'success'
+            : READ_CHECK_REQUIRED === 'false' && READ_CHECK_RESULT === 'skipped';
+          const success = REFRESH_RESULT === 'success' &&
+            ['READY', 'PUBLISHED', 'UNCHANGED'].includes(VALIDATED_STATUS) &&
+            readCheckPassed;
+
+          try {
+            const url = new URL(OPENAIP_EUROPE_HEALTHCHECK_URL);
+            const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+            const parts = url.pathname.replace(/\/$/, '').slice(1).split('/');
+            const [key, slug] = parts;
+            const validPath = (parts.length === 1 && uuid.test(key)) ||
+              (parts.length === 2 && !uuid.test(key) && /^[a-zA-Z0-9_-]+$/.test(key) && /^[a-z0-9_-]+$/.test(slug));
+            if (url.origin !== 'https://hc-ping.com' || url.username || url.password ||
+                url.search || url.hash || !validPath) throw Error();
+
+            url.pathname = '/' + parts.join('/') + (success ? '' : '/fail');
+            const response = await fetch(url, {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+            });
+            if (!response.ok) throw Error();
+          } catch {
+            console.warn('::warning::OPENAIP_HEALTHCHECK_DELIVERY_FAILED');
           }
           JS

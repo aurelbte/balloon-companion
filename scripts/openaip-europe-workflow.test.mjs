@@ -90,3 +90,94 @@ test('scheduled credential check is opt-in, read-only and incompatible with sche
   assert.equal(probe.steps.at(-1).env.OPENAIP_EUROPE_WRITE_APPROVED,undefined);
   assert.match(probe.steps.at(-1).run,/scripts\/run-openaip-europe\.mjs verify-r2-read$/);
 });
+
+const healthcheck = workflow.jobs.healthcheck;
+const healthcheckStep = healthcheck.steps.at(-1);
+const healthcheckScript = healthcheckStep.run.split('\n').slice(1, -2).join('\n');
+const fakePingUrl = 'https://hc-ping.com/00000000-0000-0000-0000-000000000001';
+
+test('Healthchecks waits for both scheduled jobs and is isolated from business and R2 credentials', () => {
+  function enabled({event='schedule', ref='refs/heads/main', schedule=cron, enabled='1'}={}) {
+    return runInNewContext(healthcheck.if.replace(/^\$\{\{\s*|\s*\}\}$/g,''), {
+      always: () => true,
+      github: {event_name:event,ref,event:{schedule}},
+      vars: {OPENAIP_EUROPE_SCHEDULE_ENABLED:enabled},
+    });
+  }
+  assert.equal(enabled(),true);
+  for (const flags of [{enabled:''},{event:'workflow_dispatch'},{ref:'refs/heads/feature'},{schedule:'15 4 * * *'}]) {
+    assert.equal(enabled(flags),false);
+  }
+  assert.deepEqual(healthcheck.needs,['refresh','verify-scheduled-read']);
+  assert.deepEqual(healthcheck.permissions,{});
+  assert.equal(healthcheck['continue-on-error'],true);
+  assert.equal(healthcheck.environment,undefined);
+  assert.equal(healthcheckStep.env.OPENAIP_EUROPE_HEALTHCHECK_URL,'${{ secrets.OPENAIP_EUROPE_HEALTHCHECK_URL }}');
+  assert.equal(healthcheckStep.env.VALIDATED_STATUS,'${{ needs.refresh.outputs.validated_status }}');
+  assert.match(job.outputs.validated_status,/steps\.dry-run\.outputs\.validated_status.*steps\.write\.outputs\.validated_status/);
+  assert.doesNotMatch(JSON.stringify(healthcheck),/R2_ACCESS_KEY|run-openaip-europe/);
+
+  const probe = workflow.jobs['verify-scheduled-read'];
+  const probeRequired = healthcheckStep.env.READ_CHECK_REQUIRED.replace(/^\$\{\{\s*|\s*\}\}$/g,'');
+  for (const verify of ['', '1']) for (const publish of ['', '1']) {
+    const context = {
+      github:{ref:'refs/heads/main',event_name:'schedule',event:{schedule:cron}},
+      vars:{OPENAIP_EUROPE_SCHEDULE_ENABLED:'1',OPENAIP_EUROPE_SCHEDULE_VERIFY_READ:verify,OPENAIP_EUROPE_SCHEDULE_PUBLISH:publish},
+    };
+    assert.equal(runInNewContext(probeRequired,context),runInNewContext(probe.if,context));
+  }
+});
+
+async function reportHealthcheck(overrides={}, respond=async()=>({ok:true})) {
+  const calls = [], warnings = [];
+  const exit = Symbol('exit');
+  const env = {
+    OPENAIP_EUROPE_HEALTHCHECK_URL:fakePingUrl,
+    REFRESH_RESULT:'success',VALIDATED_STATUS:'READY',READ_CHECK_RESULT:'skipped',READ_CHECK_REQUIRED:'false',
+    ...overrides,
+  };
+  try {
+    await runInNewContext('(async () => {\n'+healthcheckScript+'\n})()', {
+      process:{env,exit:code=>{assert.equal(code,0);throw exit;}},
+      URL,AbortSignal,
+      fetch:(url, options)=>{calls.push({url:url.href,method:options.method,redirect:options.redirect});return respond();},
+      console:{warn:message=>warnings.push(message)},
+    });
+  } catch (error) {
+    if (error!==exit) throw error;
+  }
+  return {calls,warnings};
+}
+
+test('Healthchecks signals success only after validated refresh and required read check', async () => {
+  for (const status of ['READY','PUBLISHED','UNCHANGED']) {
+    assert.deepEqual((await reportHealthcheck({VALIDATED_STATUS:status})).calls,
+      [{url:fakePingUrl,method:'POST',redirect:'error'}]);
+  }
+  assert.equal((await reportHealthcheck({READ_CHECK_REQUIRED:'true',READ_CHECK_RESULT:'success'})).calls[0].url,fakePingUrl);
+  const slugUrl='https://hc-ping.com/fake-ping-key/open-aip';
+  assert.equal((await reportHealthcheck({OPENAIP_EUROPE_HEALTHCHECK_URL:slugUrl})).calls[0].url,slugUrl);
+
+  for (const overrides of [
+    {REFRESH_RESULT:'failure'},{REFRESH_RESULT:'cancelled'},{REFRESH_RESULT:'skipped'},
+    {VALIDATED_STATUS:''},{VALIDATED_STATUS:'BOOTSTRAPPED'},
+    {READ_CHECK_REQUIRED:'true'},{READ_CHECK_REQUIRED:'true',READ_CHECK_RESULT:'failure'},
+    {READ_CHECK_REQUIRED:'true',READ_CHECK_RESULT:'cancelled'},{READ_CHECK_REQUIRED:''},
+  ]) {
+    assert.deepEqual((await reportHealthcheck(overrides)).calls,
+      [{url:fakePingUrl+'/fail',method:'POST',redirect:'error'}]);
+  }
+});
+
+test('delivery failures stay silent about the URL and do not retry', async () => {
+  for (const respond of [async()=>({ok:false}),async()=>{throw Error(fakePingUrl); }]) {
+    const result=await reportHealthcheck({},respond);
+    assert.equal(result.calls.length,1);
+    assert.deepEqual(result.warnings,['::warning::OPENAIP_HEALTHCHECK_DELIVERY_FAILED']);
+  }
+  assert.deepEqual(await reportHealthcheck({OPENAIP_EUROPE_HEALTHCHECK_URL:''}),{calls:[],warnings:[]});
+  for (const invalid of [fakePingUrl+'/fail',fakePingUrl+'?create=1','https://invalid.example/check']) {
+    const result=await reportHealthcheck({OPENAIP_EUROPE_HEALTHCHECK_URL:invalid});
+    assert.deepEqual(result,{calls:[],warnings:['::warning::OPENAIP_HEALTHCHECK_DELIVERY_FAILED']});
+  }
+});

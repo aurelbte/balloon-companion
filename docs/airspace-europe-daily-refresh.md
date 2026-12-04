@@ -37,6 +37,18 @@ Statuts JSON attendus : `UNCHANGED` ou `READY`. Une erreur journalise la phase e
 8. Mettre en service le lecteur une seule fois après contrôle du pointeur public. Dans les variables Vercel de Production, conserver `NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION` sur le pin et ajouter `NEXT_PUBLIC_AIRSPACE_EUROPE_FOLLOW_ACTIVE=1`, puis reconstruire Production. Contrôler le catalogue et les grands datasets via le relais. Les bascules quotidiennes suivantes ne requièrent pas de déploiement.
 9. Pour les dry-runs quotidiens à **04 h UTC**, définir `OPENAIP_EUROPE_SCHEDULE_ENABLED=1` dans les variables du dépôt et laisser `OPENAIP_EUROPE_SCHEDULE_PUBLISH` absente. GitHub peut retarder un run en période de charge. [Planification GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 
+### Suivi du cron avec Healthchecks.io
+
+Après validation, créer un contrôle Healthchecks.io pour `0 4 * * *` en UTC avec une grâce initiale de deux heures. Dans **Settings → Secrets and variables → Actions → Secrets** du dépôt, enregistrer l’URL HTTPS de succès fournie par Healthchecks.io dans le secret `OPENAIP_EUROPE_HEALTHCHECK_URL`. Utiliser l’URL de base `https://hc-ping.com/<uuid>` ou `https://hc-ping.com/<clé>/<slug>`, sans suffixe, paramètre ni fragment. Laisser le secret absent pour désactiver l’envoi.
+
+Le job de notification attend la fin de `refresh` et du contrôle authentifié planifié. Il s’exécute uniquement pour le cron actif sur `main`.
+
+- Le succès est envoyé après un rafraîchissement réussi qui a validé `READY`, `PUBLISHED` ou `UNCHANGED`, et après réussite du contrôle authentifié lorsqu’il est prévu par la configuration du cron. Si ce contrôle n’est pas requis, son état attendu est `skipped`.
+- En cas d’échec, de résultat métier manquant ou non accepté, ou de contrôle requis ignoré ou en échec, le job envoie `/fail`. Un cron absent ou une annulation avant l’envoi est détecté par l’absence de signal à l’expiration de la grâce.
+- Un problème de livraison produit uniquement l’avertissement `OPENAIP_HEALTHCHECK_DELIVERY_FAILED`. L’URL et les détails de l’erreur ne sont pas journalisés. Il n’y a ni seconde tentative d’envoi ni nouvelle tentative de publication. Les alertes GitHub et le webhook facultatif existants restent indépendants.
+
+Les tests du workflow remplacent le transport HTTP et utilisent une URL fictive. Pour qualifier la réception des courriels avant la mise en service, utiliser un contrôle Healthchecks.io de test séparé. [API des signaux](https://healthchecks.io/docs/http_api/) · [Planification et délai de grâce](https://healthchecks.io/docs/configuring_checks/)
+
 ### Contrôle des pull requests
 
 Le workflow **OpenAIP Europe CI** exécute le contrôle **OpenAIP Europe checks** sur les pull requests vers `main`. Il vérifie le routage, les refus d’écriture, l’intégrité et le rollback avec des fixtures locales. Il dispose uniquement de `contents: read`, sans environnement de déploiement ni secrets R2. Après un premier run réussi, sélectionner ce contrôle GitHub Actions comme obligatoire dans le ruleset de `main`, avant d’autoriser la publication planifiée.
