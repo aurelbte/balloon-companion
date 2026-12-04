@@ -265,6 +265,9 @@ async function main(mode='dry-run'){
       }});
     console.log(JSON.stringify(result));
     check(result.relayCompatible!==false,'EUROPE_VERCEL_RELAY_SIZE_LIMIT');
+    if (process.env.GITHUB_OUTPUT && ['READY', 'PUBLISHED', 'UNCHANGED'].includes(result.status)) {
+      appendFileSync(process.env.GITHUB_OUTPUT, `validated_status=${result.status}\n`);
+    }
   }finally{client?.destroy();}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
