@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync,existsSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {AirspaceCatalogIndex,validateAirspaceCatalog} from './airspaceCatalog.ts';
-import {buildAirspaceSpatialIndex,AirspaceSpatialIndex,geometryIntersectsRegions} from './airspaceSpatialIndex.ts';
+import {buildAirspaceSpatialIndex,AirspaceSpatialIndex,geometryIntersectsRegions,trackIntersectsAirspaceIndex} from './airspaceSpatialIndex.ts';
 import {CatalogAirspaceProvider} from './airspaceCatalogProvider.ts';
 import {MemoryCatalogCache,catalogPruneKeys} from './airspaceCatalogCache.ts';
 import {AirspaceRequestPool} from './airspaceRequestPool.ts';
@@ -123,4 +123,30 @@ test('active Europe follows a verified version per session, then tries previous 
  assert.equal((await get(pointer,true).load(scopes,true)).countries[0].country,'FR');
  assert.equal((await get({schema:1,current:'invalid',previous:null}).load(scopes,true)).countries[0].country,'FR');
  assert.equal((await get({schema:1,current:pin.version,previous:current.version}).load(scopes,true)).countries[0].country,'FR');
+});
+
+test('Russia exclusion flags border crossings without loading Russia and preserves cached neighbours', async () => {
+ const neighbour=fixture('FI'), russia=fixture('RU'), original=catalog([neighbour,russia]);
+ const {version:_previous,...body}=original;
+ const excludedRussiaCells=buildAirspaceSpatialIndex([poly(3,5,49,52),poly(179,-179,-1,1)]);
+ const reduced={...body,excludedRussiaCells,countries:body.countries.map(country=>
+  country.country==='RU' ? {...country,status:'UNAVAILABLE',assets:[],bands:[]} : country)};
+ const release={...reduced,version:sha(JSON.stringify(reduced))};
+ assert.throws(()=>validateAirspaceCatalog({...original,excludedRussiaCells}),/INVALID_EUROPE_RUSSIA_EXCLUSION/);
+ const cache=new MemoryCatalogCache(), scope={bounds:box(2.5,4.5,50,51),zoom:12};
+ await new CatalogAirspaceProvider({cache,fetcher:network(original,[neighbour,russia])}).load([scope],true);
+ const filtered=new CatalogAirspaceProvider({cache,fetcher:async url=>{
+  assert.ok(url.endsWith('/catalog'),'No download for excluded Russia or cached Finland');
+  return Response.json(release);
+ }});
+ const result=await filtered.load([scope],true);
+ assert.deepEqual(result.countries.map(country=>country.country),['FI']);
+ const mask=filtered.getRussiaExclusion();
+ assert.ok(mask.intersects(scope.bounds));
+ const point=(longitude,latitude=50)=>({longitude,latitude});
+ assert.ok(trackIntersectsAirspaceIndex(mask,[point(1),point(7)]));
+ assert.ok(trackIntersectsAirspaceIndex(mask,[point(178,0),point(-178,0)]));
+ assert.ok(!trackIntersectsAirspaceIndex(mask,[point(-4),point(-2)]));
+ assert.deepEqual((await filtered.load([scope],false)).countries.map(country=>country.country),['FI']);
+ assert.ok(cache.records.has(`RU:detail:${russia.asset.version}`),'Rollback cache remains intact');
 });

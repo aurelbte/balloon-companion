@@ -5,8 +5,8 @@ import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {buildAirspaceCatalog} from './build-airspace-catalog.mjs';
-import {runEuropeJob,createEuropeStore,scopedEuropeCredentials,validateRelayLimit,verifyEuropeR2Read} from './run-openaip-europe.mjs';
-import {prepareAirspaceEuropeDryRun} from './prepare-airspace-europe-r2.mjs';
+import {runEuropeJob,createEuropeStore,scopedEuropeCredentials,validateRelayLimit,verifyEuropeR2Read,warnRelaySize} from './run-openaip-europe.mjs';
+import {EUROPE_COUNTRY_CODES,prepareAirspaceEuropeDryRun} from './prepare-airspace-europe-r2.mjs';
 import {refreshEuropeDryRun,switchEuropePointer,verifyEuropeCoverage} from './refresh-airspace-europe.mjs';
 
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -14,7 +14,7 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
  const root=await mkdtemp(join(tmpdir(),'bc-europe-refresh-'));t.after(()=>rm(root,{recursive:true,force:true}));
  const source=join(root,'raw'),output=join(root,'r2');await mkdir(output);
  const raws=new Map(),rows=[];
- for(const country of ['MA','GL',...Array.from({length:45},(_,i)=>String.fromCharCode(65+Math.floor(i/26),65+i%26))]){
+ for(const country of EUROPE_COUNTRY_CODES){
   const raw=Buffer.from(JSON.stringify({type:'FeatureCollection',features:[{
    type:'Feature',properties:{_id:country,country,name:country,type:4,lowerLimit:{value:0,unit:1,referenceDatum:0},upperLimit:{value:100,unit:6,referenceDatum:2}},
    geometry:{type:'Polygon',coordinates:[[[2,49],[4,49],[4,51],[2,51],[2,49]]]},
@@ -38,7 +38,7 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
  const first=await switchEuropePointer(output,{current:baseline.version,previous:null,expected:null});
  const pointer=join(output,'airspaces-europe','active.json');
  await assert.rejects(refreshEuropeDryRun({...options,fetcher:async()=>new Response(null,{status:429,headers:{'Retry-After':'900'}})}),/HTTP_429/);
- assert.equal(failure.at(-1).code,'OPENAIP_MA_HTTP_429');
+ assert.equal(failure.at(-1).code,'OPENAIP_AL_HTTP_429');
  await assert.rejects(refreshEuropeDryRun({...options,fetcher:async()=>new Response(null,{status:404})}),/HTTP_404/);
  assert.deepEqual(JSON.parse(await readFile(pointer)),first);
  const changed=await refreshEuropeDryRun({...options,fetcher:async url=>{
@@ -142,9 +142,49 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
  await assert.rejects(store.put({key:'airspaces/active.json'},{IfNoneMatch:'*'}),/KEY_REFUSED/);
  await assert.rejects(store.put({key:base.objects[0].key},{IfMatch:'forbidden'}),/CONDITIONAL_WRITE_REQUIRED/);
 
+ const noRussia=async url=>{
+  assert.ok(!url.endsWith('/ru_asp.geojson'));
+  return identical(url);
+ };
+ const filtered=await runEuropeJob({...job,mode:'publish',excludeRussia:true,fetcher:noRussia});
+ assert.equal(filtered.status,'PUBLISHED');
+ assert.equal(filtered.previous,baseline.version);
+ const filteredPrefix=`airspaces-europe/versions/${filtered.current}`;
+ const filteredCatalog=JSON.parse(objects.get(filteredPrefix+'/catalog.json').body);
+ assert.deepEqual(filteredCatalog.countries.filter(c=>c.status==='AVAILABLE').map(c=>c.country), EUROPE_COUNTRY_CODES.filter(c=>c!=='RU'));
+ assert.ok(filteredCatalog.excludedRussiaCells.length);
+ assert.deepEqual(filteredCatalog.countries.find(c=>c.country==='RU').assets,[]);
+ assert.ok(![...objects.keys()].some(key=>key.startsWith(filteredPrefix+'/RU.')));
+ const unchanged=await runEuropeJob({...job,excludeRussia:true,fetcher:noRussia});
+ assert.equal(unchanged.status,'UNCHANGED');
+ assert.equal(unchanged.checked,46);
+ const wrongCohort=structuredClone(filteredCatalog);
+ wrongCohort.countries.find(c=>c.country==='AL').country='ZZ';
+ assert.throws(()=>verifyEuropeCoverage(filteredCatalog,wrongCohort),/COHORT_INCOMPLETE/);
+
+ const filteredPointer=objects.get(pointerKey);
+ await assert.rejects(runEuropeJob({...job,mode:'publish',fetcher:async url=>{
+  if(url.endsWith('/ru_asp.geojson'))return new Response(null,{status:404});
+  return identical(url);
+ }}),/OPENAIP_RU_HTTP_404/);
+ assert.equal(objects.get(pointerKey),filteredPointer);
+ const restored=await runEuropeJob({...job,mode:'publish',fetcher:async(url,{headers})=>{
+  if(url.endsWith('/ru_asp.geojson'))assert.equal(Object.keys(headers).length,1);
+  return identical(url);
+ }});
+ assert.equal(restored.current,baseline.version);
+ assert.equal(restored.previous,filtered.current);
+ const backToFiltered=await runEuropeJob({...job,mode:'rollback',fetcher:()=>assert.fail('rollback must not fetch OpenAIP')});
+ assert.equal(backToFiltered.current,filtered.current);
+
 });
 
 test('the measured production relay limit is inclusive and configuration can only lower it',()=>{
+ const warnings=[];
+ const log=event=>warnings.push(event);
+ assert.equal(warnRelaySize(4_487_291,5_609_115,log),false);
+ assert.equal(warnRelaySize(4_487_292,5_609_115,log),true);
+ assert.deepEqual(warnings,[{event:'OPENAIP_EUROPE_RELAY_SIZE_WARNING',largestRelayBytes:4_487_292,relayMaxBytes:5_609_115}]);
  assert.equal(validateRelayLimit(5_609_115),5_609_115);
  assert.equal(validateRelayLimit(4_500_000),4_500_000);
  for(const bytes of [5_609_116,32*1024*1024,0,1.5,NaN]){

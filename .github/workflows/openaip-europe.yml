@@ -39,6 +39,7 @@ jobs:
       'openaip-europe-dry-run' }}
     env:
       OPENAIP_EUROPE_MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode) || (github.event_name == 'schedule' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1' && 'publish') || 'dry-run' }}
+      OPENAIP_EUROPE_EXCLUDE_RU: ${{ vars.OPENAIP_EUROPE_EXCLUDE_RU }}
       OPENAIP_EUROPE_RELAY_MAX_BYTES: ${{ vars.OPENAIP_EUROPE_RELAY_MAX_BYTES }}
       OPENAIP_EUROPE_PIN: ${{ vars.OPENAIP_EUROPE_PIN }}
       OPENAIP_EUROPE_PUBLIC_BASE: ${{ vars.OPENAIP_EUROPE_PUBLIC_BASE }}
@@ -66,6 +67,35 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.OPENAIP_EUROPE_R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.OPENAIP_EUROPE_R2_SECRET_ACCESS_KEY }}
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/run-openaip-europe.mjs "$OPENAIP_EUROPE_MODE"
+  verify-scheduled-read:
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name == 'schedule' &&
+      github.event.schedule == '0 4 * * *' && vars.OPENAIP_EUROPE_SCHEDULE_ENABLED == '1' &&
+      vars.OPENAIP_EUROPE_SCHEDULE_VERIFY_READ == '1' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH != '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    environment: openaip-europe-write-scheduled
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - name: Verify scheduled R2 credentials with GetObject only
+        env:
+          OPENAIP_EUROPE_PIN: ${{ vars.OPENAIP_EUROPE_PIN }}
+          OPENAIP_EUROPE_PUBLIC_BASE: ${{ vars.OPENAIP_EUROPE_PUBLIC_BASE }}
+          OPENAIP_EUROPE_BUCKET: ${{ vars.OPENAIP_EUROPE_BUCKET }}
+          OPENAIP_EUROPE_CORS_ORIGINS: ${{ vars.OPENAIP_EUROPE_CORS_ORIGINS }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.OPENAIP_EUROPE_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.OPENAIP_EUROPE_R2_SECRET_ACCESS_KEY }}
+        run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/run-openaip-europe.mjs verify-r2-read
   notify:
     needs: refresh
     if: ${{ failure() && needs.refresh.result == 'failure' }}

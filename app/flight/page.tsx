@@ -15,6 +15,8 @@ import { navigateToFlightCompletion } from "../lib/flightCompletionNavigation";
 import { useFlightRuntime } from "../contexts/FlightRuntimeContext";
 import { useSelectedAirspace } from "../hooks/useSelectedAirspace";
 import { useFlightContext } from "../hooks/useFlightContext";
+import { RUSSIA_COVERAGE_NOTICE } from "../lib/airspaceCatalog";
+import { trackIntersectsAirspaceIndex } from "../lib/airspaceSpatialIndex";
 import { useAirspaceCoverage, type AirspaceCoverageViewport } from "../hooks/useAirspaceCoverage";
 import {
   buildGpsProjectionPoints,
@@ -743,6 +745,18 @@ export default function FlightPage() {
   );
   const predictedModelLabel = historicalWeatherSnapshot?.modelLabel ?? null;
 
+  const russiaExclusion = airspaceCoverage.russiaExclusion;
+  const projectionTouchesRussia = russiaExclusion && (
+    (layerSettings.gpsProjection && flightSession.state.isRecording &&
+      trackIntersectsAirspaceIndex(russiaExclusion, flightSession.projections.gps)) ||
+    flightSession.projections.planned.some(trajectory => trackIntersectsAirspaceIndex(
+      russiaExclusion, trajectory.geometry.map(([longitude, latitude]) => ({ longitude, latitude })),
+    ))
+  );
+  const russiaCoverageNotice = projectionTouchesRussia
+    ? `${RUSSIA_COVERAGE_NOTICE} sur la trajectoire.`
+    : airspaceCoverage.russiaCoverageNotice;
+
   if (auth.state === "SIGNED_OUT" && auth.authChoiceState === "AUTH_CHOICE_PENDING") return (
     <main style={{ padding: "32px 20px" }}>
       <h1>Accéder au vol local</h1>
@@ -900,7 +914,7 @@ export default function FlightPage() {
         </div>
       )}
 
-      {layerSettings.airspaces && airspaceCoverage.visibleLoading && (
+      {layerSettings.airspaces && (airspaceCoverage.visibleLoading || russiaCoverageNotice) && (
         <div
           data-airspace-popup-obstacle
           role="status"
@@ -916,10 +930,11 @@ export default function FlightPage() {
             color: "var(--bc-text-primary)",
             fontSize: "10px",
             fontWeight: 700,
-            whiteSpace: "nowrap",
+            maxWidth: "calc(100% - 32px)",
+            textAlign: "center",
           }}
         >
-          Chargement des espaces…
+          {russiaCoverageNotice ?? "Chargement des espaces…"}
         </div>
       )}
 
@@ -1069,6 +1084,7 @@ export default function FlightPage() {
         }
         airspacesLoading={airspaceCoverage.visibleLoading}
         airspacesError={airspaceCoverage.statusMessage}
+        airspaceExclusionNotice={russiaExclusion ? RUSSIA_COVERAGE_NOTICE : undefined}
         airspacesStatus={airspaceCoverage.uiState}
         onBaseMapChange={handleBaseMapChange}
         onSettingsChange={handleLayerSettingsChange}

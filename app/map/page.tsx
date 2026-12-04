@@ -24,6 +24,8 @@ import {
   X,
 } from "lucide-react";
 import { prepareFlightDossierOperations } from "../lib/flightDossierOperations";
+import { RUSSIA_COVERAGE_NOTICE } from "../lib/airspaceCatalog";
+import { trackIntersectsAirspaceIndex } from "../lib/airspaceSpatialIndex";
 import { describePreparationAirspaces } from "../lib/preparationAirspaceSummary";
 import { describePreparationLoad } from "../lib/preparationLoadSupport";
 import { describePreparationLoadEstimate } from "../lib/preparationLoadEstimate";
@@ -516,11 +518,17 @@ export default function MapPage() {
       .map((airspace) => [airspace.airspaceCompositeKey || airspace.airspaceId, airspace])).values()],
     [airspaceCoverage.airspaces, displayedTraces],
   );
+  const russiaExclusion = airspaceCoverage.russiaExclusion;
+  const trajectoryTouchesRussia = russiaExclusion && displayedTraces.some((trace) =>
+    trackIntersectsAirspaceIndex(russiaExclusion, trace.projection.points));
+  const russiaCoverageNotice = trajectoryTouchesRussia
+    ? `${RUSSIA_COVERAGE_NOTICE} sur la trajectoire.`
+    : russiaExclusion ? RUSSIA_COVERAGE_NOTICE : null;
   const airspaceSummary = describePreparationAirspaces({
     count: intersectedAirspaces.length,
     hasTrajectory: displayedTraces.some((trace) => trace.projection.points.length >= 2),
     hasUsableCoverage: airspaceCoverage.loadedCoverage.length > 0,
-    coverageStatus: airspaceCoverage.visibleCoverage.status,
+    coverageStatus: trajectoryTouchesRussia ? "PARTIAL" : airspaceCoverage.visibleCoverage.status,
   });
   const selectedAirspaceFrequencies = useMemo(
     () =>
@@ -1004,7 +1012,10 @@ export default function MapPage() {
           onFlightDossier={(traceId) => {
               const dossier = prepareFlightDossier(traceId, displayedTraces, selectedBalloon);
               if (dossier.status !== "READY") return dossier;
-              return { ...dossier, data: { ...dossier.data, moroccoPreparationIdentity: displayedTraces.find(trace => trace.traceId === traceId)?.moroccoPreparationIdentity, launchSiteName: config.request.launchSite.name, launchTimeZone: config.request.launchTimeZone, operations: prepareFlightDossierOperations(dossier.data, loadInput, airspaceCoverage.airspaces, testLoadEnabled) } };
+              return { ...dossier, data: { ...dossier.data, moroccoPreparationIdentity: displayedTraces.find(trace => trace.traceId === traceId)?.moroccoPreparationIdentity, launchSiteName: config.request.launchSite.name, launchTimeZone: config.request.launchTimeZone, operations: prepareFlightDossierOperations(dossier.data, loadInput, airspaceCoverage.airspaces, testLoadEnabled,
+                russiaExclusion && trackIntersectsAirspaceIndex(russiaExclusion, dossier.data.points)
+                  ? `${RUSSIA_COVERAGE_NOTICE} sur la trajectoire.`
+                  : undefined) } };
             }} />}
         </div>
         {legendOpen && (
@@ -1047,9 +1058,9 @@ export default function MapPage() {
         )}
       </section>
 
-      {(notice || loading) && (
+      {(notice || loading || airspaceCoverage.russiaCoverageNotice || trajectoryTouchesRussia) && (
         <p data-airspace-popup-obstacle className="absolute left-1/2 top-[max(14px,env(safe-area-inset-top))] z-40 -translate-x-1/2 rounded-full border border-white/20 bg-[var(--bc-color-surface-glass)] px-3 py-2 text-[10px] font-bold text-white shadow-[var(--bc-shadow-low)]">
-          {loading ? "Mise à jour météo…" : notice}
+          {[trajectoryTouchesRussia ? russiaCoverageNotice : airspaceCoverage.russiaCoverageNotice, loading ? "Mise à jour météo…" : notice].filter(Boolean).join(" · ")}
         </p>
       )}
       </div>
@@ -1149,6 +1160,7 @@ export default function MapPage() {
                 {airspaceSummary.value}
               </p>
               <p className="mt-1 text-[9px] leading-tight text-[var(--bc-color-text-muted)]">{airspaceSummary.label}</p>
+              {russiaCoverageNotice && <p className="mt-1 text-[9px] leading-tight text-[var(--bc-color-text-muted)]">{russiaCoverageNotice}</p>}
               {airspaceSummary.coverageNotice && <p className="mt-1 text-[9px] leading-tight text-[var(--bc-color-text-muted)]">{airspaceSummary.coverageNotice}</p>}
             </button>
 

@@ -5,7 +5,8 @@ export const AIRSPACE_CATALOG_SCHEMA=2;
 export interface CatalogAsset {country:string;kind:'low'|'detail';version:string;file:string;bytes:number;normalizedBytes?:number;gzipBytes:number;gzipSha256:string;count:number;}
 export interface CatalogBand {minZoom:number;maxZoom:number|null;kind:'low'|'detail';cells:string[];}
 export interface CatalogCountry {country:string;name:string;status:'AVAILABLE'|'UNAVAILABLE';sourceUrl:string;acquiredAt:string|null;sourceUpdatedAt:string|null;bands:CatalogBand[];assets:CatalogAsset[];}
-export interface AirspaceCatalog {schema:2;adapter:typeof NATIONAL_ADAPTER_VERSION;version:string;indexDepth:10;countries:CatalogCountry[];airac:{status:'UNATTESTED';cycle:null};}
+export const RUSSIA_COVERAGE_NOTICE = "Couverture OpenAIP Russie non incluse";
+export interface AirspaceCatalog {schema:2;adapter:typeof NATIONAL_ADAPTER_VERSION;version:string;indexDepth:10;excludedRussiaCells?: string[];countries:CatalogCountry[];airac:{status:'UNATTESTED';cycle:null};}
 export const catalogAssetKey=(a:CatalogAsset)=>`${a.country}:${a.kind}:${a.version}`;
 export function validateAirspaceCatalog(value:unknown):AirspaceCatalog{
  const c=value as AirspaceCatalog,hash=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
@@ -15,6 +16,13 @@ export function validateAirspaceCatalog(value:unknown):AirspaceCatalog{
   const kinds=new Set<string>();for(const a of e.assets){if(a.country!==e.country||!['low','detail'].includes(a.kind)||kinds.has(a.kind)||!hash(a.version)||!hash(a.gzipSha256)||a.file!==`${a.country}.${a.kind}.${a.version}.geojson.gz`||!Number.isSafeInteger(a.count)||a.count<=0||!Number.isSafeInteger(a.bytes)||a.bytes<=0||a.bytes>32*1024*1024||!Number.isSafeInteger(a.gzipBytes)||a.gzipBytes<=0||a.gzipBytes>32*1024*1024)throw Error('INVALID_CATALOG_ASSET');if(a.normalizedBytes!==undefined&&(!Number.isSafeInteger(a.normalizedBytes)||a.normalizedBytes<=0||a.normalizedBytes>128*1024*1024))throw Error('INVALID_NORMALIZED_SIZE');kinds.add(a.kind);}
   for(const b of e.bands)if(!Number.isFinite(b.minZoom)||b.minZoom<0||b.minZoom>24||(b.maxZoom!==null&&(!Number.isFinite(b.maxZoom)||b.maxZoom<=b.minZoom))||!kinds.has(b.kind)||!Array.isArray(b.cells)||b.cells.length>300000||b.cells.some(s=>typeof s!=='string'||!/^[0-3]{0,10}$/.test(s)))throw Error('INVALID_CATALOG_INDEX');
   if(e.status==='UNAVAILABLE'&&(e.assets.length||e.bands.length))throw Error('UNAVAILABLE_CATALOG_HAS_DATA');
+ }
+ if (c.excludedRussiaCells !== undefined &&
+     (!Array.isArray(c.excludedRussiaCells) || !c.excludedRussiaCells.length ||
+      c.excludedRussiaCells.length > 300000 ||
+      c.excludedRussiaCells.some(cell => typeof cell !== 'string' || !/^[0-3]{0,10}$/.test(cell)) ||
+      !c.countries.some(country => country.country === 'RU' && country.status === 'UNAVAILABLE'))) {
+  throw Error('INVALID_EUROPE_RUSSIA_EXCLUSION');
  }
  return c;
 }

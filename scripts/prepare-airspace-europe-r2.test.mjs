@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { main } from './publish-airspaces-r2.mjs';
-import { prepareAirspaceEuropeDryRun } from './prepare-airspace-europe-r2.mjs';
+import { EUROPE_COUNTRY_CODES, prepareAirspaceEuropeDryRun } from './prepare-airspace-europe-r2.mjs';
 
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -21,7 +21,7 @@ test('European publication accepts only explicit dry-run and stages immutable ch
   await assert.rejects(main(['--europe-catalog', root]), /EUROPE_REQUIRES_DRY_RUN/);
 
   const countries = [];
-  const codes = ['MA', 'GL', ...Array.from({ length: 45 }, (_, i) => String.fromCharCode(65 + Math.floor(i / 26), 65 + i % 26))];
+  const codes = EUROPE_COUNTRY_CODES;
   for (const country of codes) {
     const raw = Buffer.from(JSON.stringify({
       type: 'FeatureCollection',

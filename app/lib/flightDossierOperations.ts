@@ -102,15 +102,18 @@ export function prepareFlightDossierOperations(
   loadInput: LoadCalculationInput,
   airspaces: AirspaceFeatureCollection,
   demoMode = false,
+  airspaceCoverageNotice?: string,
 ) {
   const load = prepareDossierLoad(dossier.balloon, loadInput, demoMode);
   const traceMaximumAltitudeAmslM = Math.max(...dossier.points.map((point) => point.altitudeAmslM));
   const exceedsLoadAltitude = load.plannedMaximumAltitudeMslM !== null && traceMaximumAltitudeAmslM > load.plannedMaximumAltitudeMslM;
+  const dossierAirspaces = prepareDossierAirspaces(dossier.points, airspaces);
+  if (airspaceCoverageNotice) dossierAirspaces.notices.unshift(airspaceCoverageNotice);
   return {
     traceId: dossier.traceId,
     load: exceedsLoadAltitude ? { ...load, status: "UNAVAILABLE" as const, result: null, applicableLimitKg: null, marginKg: null, signedMarginKg: null, unavailableReason: "TRACE_EXCEEDS_LOAD_ALTITUDE", message: "La trace dépasse l’altitude maximale utilisée pour le calcul de charge ; limite et marge non applicables à cette stratégie." } : load,
     traceMaximumAltitudeAmslM,
-    airspaces: prepareDossierAirspaces(dossier.points, airspaces),
+    airspaces: dossierAirspaces,
   };
 }
 export type FlightDossierOperations = ReturnType<typeof prepareFlightDossierOperations>;
