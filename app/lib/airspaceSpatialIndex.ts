@@ -56,3 +56,20 @@ export class AirspaceSpatialIndex{
  intersects(bounds:GeographicBounds){return splitGeographicBounds(bounds).some(region=>{function visit(n:Node,b:GeographicBounds):boolean{if(!intersects(b,region))return false;if(n.leaf)return true;const children=spatialChildren(b);return [...(n.children??[])].some(([i,next])=>visit(next,children[i]));}return visit(this.root,WORLD_BOUNDS);});}
 }
 export function geometryIntersectsRegions(g:AirspaceGeometry,regions:readonly GeographicBounds[]){const prepared=prepareSpatialGeometry(g);return regions.some(b=>splitGeographicBounds(b).some(r=>relation(prepared,r)>0));}
+
+/** Conservative segment envelopes also detect a crossing when both fixes lie outside. */
+export function trackIntersectsAirspaceIndex(
+ index: AirspaceSpatialIndex,
+ points: readonly { latitude: number; longitude: number }[],
+): boolean {
+ return points.some((point, i) => {
+  const previous = points[i - 1] ?? point;
+  let longitude = point.longitude;
+  if (longitude - previous.longitude > 180) longitude -= 360;
+  if (longitude - previous.longitude < -180) longitude += 360;
+  return index.intersects({
+   west: Math.min(longitude, previous.longitude), east: Math.max(longitude, previous.longitude),
+   south: Math.min(point.latitude, previous.latitude), north: Math.max(point.latitude, previous.latitude),
+  });
+ });
+}

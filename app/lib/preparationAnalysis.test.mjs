@@ -262,7 +262,7 @@ test("l'Analyse charge les espaces indépendamment de leur visibilité et réuti
   const map = readFileSync(new URL("../components/PreparationMap.tsx", import.meta.url), "utf8");
   assert.match(page, /explorationEnabled: viewport !== null/);
   assert.match(page, /selectTrajectoryAirspaces/);
-  assert.match(page, /coverageStatus: airspaceCoverage\.visibleCoverage\.status/);
+  assert.match(page, /coverageStatus: trajectoryTouchesRussia \? "PARTIAL" : airspaceCoverage\.visibleCoverage\.status/);
   assert.match(page, /airspaceSummary\.coverageNotice/);
   const summary = readFileSync(new URL("./preparationAirspaceSummary.ts", import.meta.url), "utf8");
   assert.match(summary, /coverageStatus !== "COMPLETE"/);

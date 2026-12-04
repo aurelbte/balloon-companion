@@ -138,7 +138,7 @@ async function restoreRelease(version,root,readPublic) {
   const items=await releaseFiles(plan,directory);
   for(const item of items)verifyObject(item,received.get(item.key.split('/').at(-1)));
   await writeFile(join(source,'audit.json'),JSON.stringify({rows}));
-  return {directory,source,items,largestRelayBytes:largestRelayBytes(catalog,catalogObject.body.length)};
+  return {directory,source,items,catalog,rows,largestRelayBytes:largestRelayBytes(catalog,catalogObject.body.length)};
 }
 
 function largestRelayBytes(catalog,catalogBytes){
@@ -161,7 +161,7 @@ async function commitPointer(store,previous,next) {
   catch{throw Error('EUROPE_POINTER_COMMIT_UNCERTAIN');}
 }
 
-export async function runEuropeJob({mode='dry-run',pin,readPublic,store,verifyPublic,fetcher,now=Date.now,relayMaxBytes=VALIDATED_RELAY_MAX_BYTES,log=()=>{}}) {
+export async function runEuropeJob({mode='dry-run',pin,readPublic,store,verifyPublic,fetcher,now=Date.now,excludeRussia=false,relayMaxBytes=VALIDATED_RELAY_MAX_BYTES,log=()=>{}}) {
   check(['dry-run','publish','rollback'].includes(mode)&&isAirspaceEuropeVersion(pin),'EUROPE_INVALID_MODE_OR_PIN');
   const writes=mode!=='dry-run';
   validateRelayLimit(relayMaxBytes);
@@ -180,6 +180,7 @@ export async function runEuropeJob({mode='dry-run',pin,readPublic,store,verifyPu
         log({event:'OPENAIP_EUROPE_RELAY_SIZE_REFUSED',largestRelayBytes:target.largestRelayBytes,relayMaxBytes});
         throw Error('EUROPE_VERCEL_RELAY_SIZE_LIMIT');
       }
+      warnRelaySize(target.largestRelayBytes, relayMaxBytes, log);
       await verifyPublic(target.items);
       const next={schema:1,current:current.previous,previous:current.current};
       await commitPointer(store,previous,next);
@@ -187,12 +188,22 @@ export async function runEuropeJob({mode='dry-run',pin,readPublic,store,verifyPu
     }
     const base=await restoreRelease(current.current,root,readPublic);
     const output=join(root,'objects');await mkdir(output);
-    const result=await refreshEuropeDryRun({source:base.source,baseline:base.directory,output,fetcher,now,log});
+    let reintegration;
+    if (base.catalog.excludedRussiaCells && !excludeRussia) {
+      check(pin !== current.current, 'EUROPE_RU_REFERENCE_REQUIRED');
+      const reference = await restoreRelease(pin, root, readPublic);
+      const country = reference.catalog.countries.find(country => country.country === 'RU' && country.status === 'AVAILABLE');
+      const row = reference.rows.find(row => row.country === 'RU');
+      check(country && row, 'EUROPE_RU_REFERENCE_REQUIRED');
+      reintegration = { source: reference.source, country, row };
+    }
+    const result=await refreshEuropeDryRun({source:base.source,baseline:base.directory,output,fetcher,now,log,excludeRussia,reintegration});
     const candidateDirectory=join(output,airspaceEuropeVersionKey(result.version));
     const candidateCatalog=result.status==='READY'?await readFile(join(candidateDirectory,'catalog.json')):null;
     const largest=candidateCatalog?largestRelayBytes(JSON.parse(candidateCatalog),candidateCatalog.length):base.largestRelayBytes;
+    const relayWarning = warnRelaySize(largest, relayMaxBytes, log);
     if(!writes)return {status:result.status,publicationPerformed:false,version:result.version,checked:result.checked,
-      largestRelayBytes:largest,relayMaxBytes,relayCompatible:largest<=relayMaxBytes};
+      largestRelayBytes:largest,relayMaxBytes,relayWarning,relayCompatible:largest<=relayMaxBytes};
     if(largest>relayMaxBytes){
       log({event:'OPENAIP_EUROPE_RELAY_SIZE_REFUSED',largestRelayBytes:largest,relayMaxBytes});
       throw Error('EUROPE_VERCEL_RELAY_SIZE_LIMIT');
@@ -212,6 +223,12 @@ export async function runEuropeJob({mode='dry-run',pin,readPublic,store,verifyPu
     await commitPointer(store,previous,next);
     return {status:result.status==='READY'?'PUBLISHED':'BOOTSTRAPPED',...next};
   }finally{await rm(root,{recursive:true,force:true});}
+}
+
+export function warnRelaySize(largestRelayBytes, relayMaxBytes, log) {
+  const warned = largestRelayBytes >= Math.ceil(relayMaxBytes * 0.8);
+  if (warned) log({event:'OPENAIP_EUROPE_RELAY_SIZE_WARNING',largestRelayBytes,relayMaxBytes});
+  return warned;
 }
 
 async function main(mode='dry-run'){
@@ -237,8 +254,15 @@ async function main(mode='dry-run'){
       }
       verifyPublic=createAirspacePublicVerifier(config);
     }
+    const exclusion = process.env.OPENAIP_EUROPE_EXCLUDE_RU;
+    check(exclusion === undefined || ['', '0', '1'].includes(exclusion), 'EUROPE_INVALID_RU_EXCLUSION');
     const result=await runEuropeJob({mode,pin,readPublic:publicEuropeReader(base),store,verifyPublic,
-      fetcher:fetch,relayMaxBytes:Number(process.env.OPENAIP_EUROPE_RELAY_MAX_BYTES||VALIDATED_RELAY_MAX_BYTES),log:event=>console.log(JSON.stringify(event))});
+      fetcher:fetch,excludeRussia:exclusion==='1',relayMaxBytes:Number(process.env.OPENAIP_EUROPE_RELAY_MAX_BYTES||VALIDATED_RELAY_MAX_BYTES),log:event=>{
+        console.log(JSON.stringify(event));
+        if (process.env.GITHUB_ACTIONS === 'true' && event.event === 'OPENAIP_EUROPE_RELAY_SIZE_WARNING') {
+          console.log(`::warning::OpenAIP Europe : au moins 80 % du plafond du relais (${event.largestRelayBytes}/${event.relayMaxBytes} octets).`);
+        }
+      }});
     console.log(JSON.stringify(result));
     check(result.relayCompatible!==false,'EUROPE_VERCEL_RELAY_SIZE_LIMIT');
   }finally{client?.destroy();}

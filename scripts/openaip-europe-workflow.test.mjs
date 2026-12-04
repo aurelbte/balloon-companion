@@ -72,3 +72,21 @@ test('PR checks use read permissions and no deployment environment or R2 secrets
   assert.equal(ci.jobs.checks.permissions, undefined);
   assert.doesNotMatch(source, /secrets\.|run-openaip-europe\.mjs/);
 });
+
+test('scheduled credential check is opt-in, read-only and incompatible with scheduled publication', () => {
+  const probe = workflow.jobs['verify-scheduled-read'];
+  function enabled({event='schedule', ref='refs/heads/main', schedule=cron, publish='', verify='1', enabled='1'}={}) {
+    return runInNewContext(probe.if, {
+      github: {event_name:event,ref,event:{schedule}},
+      vars: {OPENAIP_EUROPE_SCHEDULE_ENABLED:enabled,OPENAIP_EUROPE_SCHEDULE_PUBLISH:publish,OPENAIP_EUROPE_SCHEDULE_VERIFY_READ:verify},
+    });
+  }
+  assert.equal(enabled(),true);
+  for (const flags of [{verify:''},{enabled:''},{publish:'1'},{event:'workflow_dispatch'},{ref:'refs/heads/feature'},{schedule:'15 4 * * *'}]) {
+    assert.equal(enabled(flags),false);
+  }
+  assert.equal(probe.environment,'openaip-europe-write-scheduled');
+  assert.deepEqual(probe.permissions,{contents:'read'});
+  assert.equal(probe.steps.at(-1).env.OPENAIP_EUROPE_WRITE_APPROVED,undefined);
+  assert.match(probe.steps.at(-1).run,/scripts\/run-openaip-europe\.mjs verify-r2-read$/);
+});

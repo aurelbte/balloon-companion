@@ -4,7 +4,7 @@ import {AIRSPACE_EUROPE_ACTIVE,airspaceEuropeVersionKey,isAirspaceEuropeVersion,
 import {AirspaceCatalogIndex,validateAirspaceCatalog,catalogAssetKey,type AirspaceCatalog,type CatalogAsset} from './airspaceCatalog.ts';
 import {AirspaceRequestPool,airspaceAbort} from './airspaceRequestPool.ts';
 import {IndexedDbCatalogCache,type CatalogCache} from './airspaceCatalogCache.ts';
-import {geometryIntersectsRegions} from './airspaceSpatialIndex.ts';
+import {AirspaceSpatialIndex,geometryIntersectsRegions} from './airspaceSpatialIndex.ts';
 import {getAirspaceVisualCategory,isAirspaceCategoryVisibleAtZoom} from './airspaceMapStyle.ts';
 import {type AirspaceFeatureCollection} from './openaip.ts';
 import type {GeographicBounds} from './airspaceTiles.ts';
@@ -15,6 +15,8 @@ interface MemoryRecord {data:NationalDataset;bytes:number;}
 export class CatalogAirspaceProvider{
  private fetcher:typeof fetch;private cache:CatalogCache;private pool:AirspaceRequestPool;private fallback:NationalAirspaceProvider;
  private catalog:AirspaceCatalog|null=null;private index:AirspaceCatalogIndex|null=null;private legacy=false;private memory=new Map<string,MemoryRecord>();private bytes=0;private budget:number;private catalogUrl:string;private assetBase:string;private europeVersion:string|undefined;private followActive:boolean;
+ private russiaExclusion?: AirspaceSpatialIndex;
+ getRussiaExclusion(){return this.russiaExclusion;}
  private protectedKeys=new Set<string>();private pruning:Promise<void>=Promise.resolve();
  private metrics={requests:0,decodedNetworkBytes:0,aborted:0,memoryHits:0,diskHits:0,decodeMs:0};
  constructor(options:{fetcher?:typeof fetch;cache?:CatalogCache;memoryBytes?:number;concurrency?:number;catalogUrl?:string;europeVersion?:string;followActive?:boolean;legacy?:NationalAirspaceProvider}={}){
@@ -60,7 +62,9 @@ export class CatalogAirspaceProvider{
    }
   }
   if(!catalog)throw Error('EUROPE_CATALOG_UNAVAILABLE');
-  this.catalog=catalog;this.index=new AirspaceCatalogIndex(catalog);this.protectedKeys=new Set(catalog.countries.flatMap(c=>c.assets.map(catalogAssetKey)));
+  this.catalog=catalog;
+  this.russiaExclusion=catalog.excludedRussiaCells ? new AirspaceSpatialIndex(catalog.excludedRussiaCells) : undefined;
+  this.index=new AirspaceCatalogIndex(catalog);this.protectedKeys=new Set(catalog.countries.flatMap(c=>c.assets.map(catalogAssetKey)));
  }
  private remember(key:string,data:NationalDataset,rawBytes:number,normalizedBytes?:number){const bytes=rawBytes+(normalizedBytes??new TextEncoder().encode(JSON.stringify(data.airspaces)).length);if(bytes>this.budget)return;const old=this.memory.get(key);if(old)this.bytes-=old.bytes;this.memory.delete(key);this.memory.set(key,{data,bytes});this.bytes+=bytes;while(this.bytes>this.budget){const [first,r]=this.memory.entries().next().value!;this.memory.delete(first);this.bytes-=r.bytes;}}
  private async asset(asset:CatalogAsset,online:boolean,signal?:AbortSignal):Promise<{data:NationalDataset;fromCache:boolean;error:string|null}>{

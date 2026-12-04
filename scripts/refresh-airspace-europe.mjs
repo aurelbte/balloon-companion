@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { OPENAIP_EXPORT_BASE, request } from './acquire-openaip-airspaces.mjs';
 import { buildAirspaceCatalog } from './build-airspace-catalog.mjs';
-import { prepareAirspaceEuropeDryRun } from './prepare-airspace-europe-r2.mjs';
+import { prepareAirspaceEuropeDryRun, verifyEuropeCohort } from './prepare-airspace-europe-r2.mjs';
 import { adaptNationalExport } from '../app/lib/airspaceNationalDataset.ts';
 import { parseAirspaceEuropePointer } from '../app/lib/airspaceEuropeRelease.ts';
 
@@ -50,10 +50,14 @@ function retainedCoverage(before, after) {
   return total ? retained / total : 1;
 }
 
-export function verifyEuropeCoverage(previous, candidate) {
-  const available = catalog => catalog.countries.filter(country => country.status === 'AVAILABLE');
-  const before = available(previous), after = new Map(available(candidate).map(c => [c.country, c]));
-  if (before.length !== 47 || after.size !== 47) throw Error('EUROPE_COHORT_INCOMPLETE');
+export function verifyEuropeCoverage(previous, candidate, reintegrationCountry) {
+  const before = verifyEuropeCohort(previous, 'EUROPE_COHORT_INCOMPLETE')
+    .filter(country => country.country !== 'RU' || !candidate.excludedRussiaCells);
+  const after = new Map(verifyEuropeCohort(candidate, 'EUROPE_COHORT_INCOMPLETE').map(c => [c.country, c]));
+  if (previous.excludedRussiaCells && !candidate.excludedRussiaCells) {
+    if (reintegrationCountry?.country !== 'RU' || reintegrationCountry.status !== 'AVAILABLE') throw Error('EUROPE_RU_REFERENCE_REQUIRED');
+    before.push(reintegrationCountry);
+  }
   let oldTotal = 0, newTotal = 0;
   for (const country of before) {
     const next = after.get(country.country);
@@ -73,7 +77,7 @@ export function verifyEuropeCoverage(previous, candidate) {
 }
 
 export async function refreshEuropeDryRun({
-  source, baseline, output, fetcher, pause = sleep, now = Date.now, log = () => {}, notify = () => {},
+  source, baseline, output, fetcher, excludeRussia = false, reintegration, pause = sleep, now = Date.now, log = () => {}, notify = () => {},
 }) {
   let phase = 'BASELINE', stage;
   try {
@@ -83,22 +87,36 @@ export async function refreshEuropeDryRun({
     const audit = await readJson(join(source, 'audit.json'));
     const previous = new Map(previousCatalog.countries.map(country => [country.country, country]));
     if (new Set(audit.rows.map(row => row.country)).size !== previous.size || audit.rows.length !== previous.size) throw Error('BASELINE_SCOPE_MISMATCH');
+    const changingScope = Boolean(previousCatalog.excludedRussiaCells) !== excludeRussia;
+    const russia = previous.get('RU');
+    const excludedRussiaCells = excludeRussia
+      ? previousCatalog.excludedRussiaCells ?? [...new Set(russia.bands.flatMap(band => band.cells))].sort()
+      : undefined;
+    if (excludeRussia && !excludedRussiaCells.length) throw Error('EUROPE_RU_REFERENCE_REQUIRED');
+    if (changingScope && !excludeRussia && !reintegration) throw Error('EUROPE_RU_REFERENCE_REQUIRED');
     await prepareAirspaceEuropeDryRun(baseline, output);
     stage = await mkdtemp(join(output, 'acquisition-'));
     const rows = [];
     let changed = 0;
     phase = 'ACQUISITION';
-    for (const row of audit.rows) {
-      const old = previous.get(row.country);
+    for (const baselineRow of audit.rows) {
+      const restoringRussia = baselineRow.country === 'RU' && changingScope && !excludeRussia;
+      const row = restoringRussia ? reintegration.row : baselineRow;
+      const old = restoringRussia ? reintegration.country : previous.get(row.country);
+      const sourceDirectory = restoringRussia ? reintegration.source : source;
       const url = `${OPENAIP_EXPORT_BASE}${row.country.toLowerCase()}_asp.geojson`;
       if (!old || row.url !== url || (old.status === 'AVAILABLE') !== (row.acquisition.status === 200)) throw Error('BASELINE_SCOPE_MISMATCH');
+      if (row.country === 'RU' && excludeRussia) {
+        rows.push({ country: row.country, name: row.name, url, acquisition: { status: 404 } });
+        continue;
+      }
       if (old.status !== 'AVAILABLE') { rows.push(row); continue; }
       const detail = old.assets.find(a => a.kind === 'detail');
-      const original = await readFile(join(source, 'datasets', row.country, detail.version + '.geojson'));
+      const original = await readFile(join(sourceDirectory, 'datasets', row.country, detail.version + '.geojson'));
       if (sha(original) !== detail.version || row.sha256 !== detail.version || original.length !== detail.bytes) throw Error(`BASELINE_HASH_MISMATCH:${row.country}`);
       const headers = { 'Accept-Encoding': 'identity' };
-      if (row.acquisition.etag) headers['If-None-Match'] = row.acquisition.etag;
-      else if (row.acquisition.lastModified) headers['If-Modified-Since'] = row.acquisition.lastModified;
+      if (!restoringRussia && row.acquisition.etag) headers['If-None-Match'] = row.acquisition.etag;
+      else if (!restoringRussia && row.acquisition.lastModified) headers['If-Modified-Since'] = row.acquisition.lastModified;
       const response = await acquire(row.country, url, headers, { fetcher, pause, now, log });
       if (response.status !== 200 && (response.status !== 304 || Object.keys(headers).length === 1)) throw Error(`OPENAIP_${row.country}_HTTP_${response.status}`);
       if (response.status === 200 && !['application/json', 'application/geo+json'].includes(response.contentType?.split(';')[0]?.trim())) throw Error(`OPENAIP_MIME:${row.country}`);
@@ -117,17 +135,17 @@ export async function refreshEuropeDryRun({
       }
       log({ event: 'DATASET_CHECKED', country: row.country, status: response.status, changed: hash !== detail.version });
     }
-    if (!changed) {
+    if (!changed && !changingScope) {
       await rm(stage, { recursive: true, force: true });
       return { status: 'UNCHANGED', version: active.version, checked: active.countries.length };
     }
     await writeFile(join(stage, 'audit.json'), JSON.stringify({ rows }));
     phase = 'COVERAGE';
-    const build = await buildAirspaceCatalog({ source: stage, output: join(stage, 'catalogs') });
-    verifyEuropeCoverage(previousCatalog, await readJson(join(build.directory, 'catalog.json')));
+    const build = await buildAirspaceCatalog({ source: stage, output: join(stage, 'catalogs'), excludedRussiaCells });
+    verifyEuropeCoverage(previousCatalog, await readJson(join(build.directory, 'catalog.json')), reintegration?.country);
     phase = 'STAGING';
     const candidate = await prepareAirspaceEuropeDryRun(build.directory, output);
-    return { status: 'READY', previous: active.version, version: candidate.version, checked: active.countries.length, changed, objects: candidate.objects.length, source: stage };
+    return { status: 'READY', previous: active.version, version: candidate.version, checked: candidate.countries.length, changed, objects: candidate.objects.length, source: stage };
   } catch (error) {
     const failure = { event: 'FAILED', phase, code: safeError(error) };
     log(failure);

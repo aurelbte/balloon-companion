@@ -28,6 +28,7 @@ interface MapOptionsPopoverProps {
   satelliteMessage: string | null;
   airspacesLoading: boolean;
   airspacesError: string | null;
+  airspaceExclusionNotice?: string;
   airspacesStatus: AirspaceUiState;
   onBaseMapChange: (baseMap: BaseMap) => void;
   onSettingsChange: (settings: FlightLayerSettings) => void;
@@ -55,6 +56,7 @@ export default function MapOptionsPopover({
   satelliteMessage,
   airspacesLoading,
   airspacesError,
+  airspaceExclusionNotice,
   airspacesStatus,
   onBaseMapChange,
   onSettingsChange,
@@ -220,6 +222,11 @@ export default function MapOptionsPopover({
           >
             {satelliteMessage ??
               (airspacesLoading ? "Chargement…" : airspacesError)}
+          </p>
+        )}
+        {settings.airspaces && airspaceExclusionNotice && airspaceExclusionNotice !== airspacesError && (
+          <p role="status" style={{ margin: "8px 4px 0", color: "var(--bc-text-muted)", fontSize: "10px" }}>
+            {airspaceExclusionNotice}
           </p>
         )}
         {settings.airspaces && !airspacesError && (

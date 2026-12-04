@@ -11,7 +11,7 @@ import {buildAirspaceSpatialIndex} from '../app/lib/airspaceSpatialIndex.ts';
 import {validateAirspaceCatalog} from '../app/lib/airspaceCatalog.ts';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 async function immutable(path,bytes){try{await writeFile(path,bytes,{flag:'wx'});}catch(e){if(e.code!=='EEXIST'||sha(await readFile(path))!==sha(bytes))throw e;}}
-export async function buildAirspaceCatalog({source,output,onCountry=()=>{}}){
+export async function buildAirspaceCatalog({source,output,excludedRussiaCells,onCountry=()=>{}}){
  await mkdir(output,{recursive:true});const root=await realpath(output),repo=await realpath(fileURLToPath(new URL('..',import.meta.url))),rel=relative(repo,root);if(!rel||(!rel.startsWith('..'+(process.platform==='win32'?'\\':'/'))&&!isAbsolute(rel)))throw Error('OUTPUT_MUST_BE_OUTSIDE_REPOSITORY');
  const audit=JSON.parse(await readFile(join(source,'audit.json'),'utf8')),countries=[],assets=[],ids=new Set();
  for(const row of audit.rows){
@@ -30,7 +30,7 @@ export async function buildAirspaceCatalog({source,output,onCountry=()=>{}}){
   }
   countries.push(entry);onCountry({country,assets:entry.assets.length,cells:entry.bands.reduce((n,b)=>n+b.cells.length,0)});
  }
- countries.sort((a,b)=>a.country.localeCompare(b.country));const content={schema:2,adapter:NATIONAL_ADAPTER_VERSION,indexDepth:10,countries,airac:{status:'UNATTESTED',cycle:null}},version=sha(JSON.stringify(content)),catalog={...content,version};validateAirspaceCatalog(catalog);
+ countries.sort((a,b)=>a.country.localeCompare(b.country));const content={schema:2,adapter:NATIONAL_ADAPTER_VERSION,indexDepth:10,...(excludedRussiaCells ? {excludedRussiaCells} : {}),countries,airac:{status:'UNATTESTED',cycle:null}},version=sha(JSON.stringify(content)),catalog={...content,version};validateAirspaceCatalog(catalog);
  const dir=join(root,version);await mkdir(dir,{recursive:true});for(const a of assets)await immutable(join(dir,a.file),a.body);await immutable(join(dir,'catalog.json'),Buffer.from(JSON.stringify(catalog)));
  return{directory:dir,version,countries:countries.filter(c=>c.status==='AVAILABLE').length,assets:assets.length,catalogBytes:Buffer.byteLength(JSON.stringify(catalog)),gzipBytes:assets.reduce((n,a)=>n+a.body.length,0)};
 }

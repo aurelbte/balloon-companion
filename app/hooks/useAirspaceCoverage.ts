@@ -60,6 +60,8 @@ export interface UseAirspaceCoverageInput {
 }
 
 export interface UseAirspaceCoverageResult {
+  russiaExclusion?: import("../lib/airspaceSpatialIndex").AirspaceSpatialIndex;
+  russiaCoverageNotice?: string;
   airspaces: AirspaceFeatureCollection;
   loadedCoverage: LoadedAirspaceCoverage[];
   gpsCoverage: AirspaceCoverageStatus;
