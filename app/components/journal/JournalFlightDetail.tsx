@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BarChart3, ChevronRight, FileDown, Gauge, NotebookPen } from "lucide-react";
+import GpsDiagnosticExportButton from "../flight/GpsDiagnosticExportButton";
+import { GPS_LOCAL_PREVIEW } from "../../lib/gpsLocalPreview";
 import NavigationBar from "../NavigationBar";
 import { useFlightCompletionState } from "../../hooks/useFlightCompletionState";
 import type { JournalFlight } from "../../lib/journalMockData";
@@ -43,15 +45,14 @@ export default function JournalFlightDetail({ flightId, initialFlight }: { fligh
   const linkedAscension = state.officialAscensions.find(({ sourceFlightId }) => sourceFlightId === flight.id);
   const routeName = `${flight.departure} → ${flight.arrival}`;
   const factualName = buildFactualFlightLabel(flight);
+  const sourceFlightId = (flight as JournalFlight & { sourceFlightId?: string }).sourceFlightId ?? flight.id;
   const loadExportFlight = async () => {
-    const sourceFlightId = (flight as JournalFlight & { sourceFlightId?: string }).sourceFlightId ?? flight.id;
     const recordedFlight = await new IndexedDbRecordedFlightStorage().getFlight(sourceFlightId);
     if (!recordedFlight) throw new Error("RecordedFlight introuvable");
     return recordedFlight;
   };
   const saveNote = async (notes: string | null) => {
     if (flight.origin === "REAL_GPS") {
-      const sourceFlightId = (flight as JournalFlight & { sourceFlightId?: string }).sourceFlightId ?? flight.id;
       const updated = await new IndexedDbRecordedFlightStorage().updateFlightNotes(sourceFlightId, notes);
       if (!updated) throw new Error("RecordedFlight introuvable");
     }
@@ -63,6 +64,7 @@ export default function JournalFlightDetail({ flightId, initialFlight }: { fligh
     <Link href="/journal" className={styles.backLink}>← Journal</Link>
     <header className={styles.detailHeader}><JournalFlightTitle flightId={flight.id} automaticName={routeName} secondaryName={factualName} availableFlightIds={ids} className={styles.routeTitle} secondaryClassName={styles.automaticRouteTitle} /><p className={styles.dateLine}>{flight.date} · Décollage {flight.takeoffTime}</p><div className={styles.primaryMetrics}><p><span>Durée</span><strong>{flight.durationMinutes} min</strong></p><p><span>Distance</span><strong>{formatFlightDistance(flight.distanceKm, units.flightInstruments.distanceUnit)}</strong></p></div></header>
     <JournalFlightMap key={flight.id} flight={flight} />
+    {GPS_LOCAL_PREVIEW && flight.origin !== "MANUAL" && flight.origin !== "DEMO" && <GpsDiagnosticExportButton key={sourceFlightId} flightId={sourceFlightId} />}
     {completionFlight && <section className={styles.logbookLinkCard}><div><span>Carnet d’ascensions</span><strong>{completionFlight.logbookStatus === "CARNET_VALIDATED" ? "Carnet validé" : completionFlight.logbookStatus === "JOURNAL_ONLY" ? "Journal uniquement" : "À valider"}</strong></div>{completionFlight.logbookStatus === "CARNET_VALIDATED" && linkedAscension ? <div><Link href={`/journal/ascension/${encodeURIComponent(linkedAscension.id)}`}>Voir l’ascension</Link><Link href={`/flight/complete/ascension?flightId=${encodeURIComponent(flight.id)}`}>Modifier l’ascension</Link></div> : <Link href={`/flight/complete/ascension?flightId=${encodeURIComponent(flight.id)}`}>Ajouter au carnet</Link>}</section>}
     <section className={styles.moduleGrid} aria-label="Informations du vol">
       <Link href={`/journal/${flight.id}/graphs`} className={`${styles.moduleCard} ${styles.moduleLink}`}><h2 className={styles.moduleTitle}><BarChart3 size={16} /> Graphiques</h2><p className={styles.moduleValue}>Altitude · Vitesse</p><p className={styles.moduleAction}><span>Voir les graphiques</span><ChevronRight size={15} /></p></Link>

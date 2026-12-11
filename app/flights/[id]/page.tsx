@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import GpsDiagnosticExportButton from "../../components/flight/GpsDiagnosticExportButton";
+import { GPS_LOCAL_PREVIEW } from "../../lib/gpsLocalPreview";
 import FlightReplayMap from "../../components/flight/FlightReplayMap";
 import RecordedFlightSummaryCard from "../../components/flight/RecordedFlightSummaryCard";
 import type { RecordedFlight } from "../../lib/recordedFlight";
@@ -137,6 +139,11 @@ export default function RecordedFlightPage() {
               )}
             </header>
             <FlightReplayMap flight={flight} />
+            {GPS_LOCAL_PREVIEW && flight.status === "COMPLETED" && (
+              <section style={{ marginTop: "18px" }}>
+                <GpsDiagnosticExportButton key={flight.id} flightId={flight.id} />
+              </section>
+            )}
             <section style={{ marginTop: "18px" }}>
               <RecordedFlightSummaryCard flight={flight} />
             </section>

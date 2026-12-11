@@ -40,7 +40,7 @@ export default function GpsDiagnosticExportButton({ flightId }: { flightId?: str
 
   return (
     <div>
-      <button type="button" onClick={() => void exportReport()}>
+      <button type="button" onClick={() => void exportReport()} className="min-h-11 rounded-xl border border-[var(--bc-border)] px-3 text-sm font-semibold">
         Exporter les diagnostics GPS
       </button>
       {message && <p role="status">{message}</p>}

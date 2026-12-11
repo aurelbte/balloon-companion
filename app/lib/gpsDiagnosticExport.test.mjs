@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { GpsDiagnosticSession, readGpsDiagnosticReport, saveGpsDiagnosticReport } from "./gpsDiagnosticExport.ts";
 
 test("rapport GPS local : délais distincts, précision et écritures en attente, sans coordonnées", () => {
@@ -38,4 +39,12 @@ test("l'historique final reste accessible par vol après rechargement et pose un
   assert.deepEqual(readGpsDiagnosticReport(storage), second);
   assert.deepEqual(readGpsDiagnosticReport(storage, "first"), completed);
   assert.equal(readGpsDiagnosticReport(storage, "not-found"), null);
+});
+
+test("les pages de trace exposent l’export Preview avec l’identifiant du vol affiché", () => {
+  const journal = readFileSync(new URL("../components/journal/JournalFlightDetail.tsx", import.meta.url), "utf8");
+  const replay = readFileSync(new URL("../flights/[id]/page.tsx", import.meta.url), "utf8");
+  assert.match(journal, /const sourceFlightId = [^;]*\.sourceFlightId \?\? flight\.id/);
+  assert.match(journal, /GPS_LOCAL_PREVIEW && flight.origin !== "MANUAL" && flight.origin !== "DEMO" && <GpsDiagnosticExportButton key=\{sourceFlightId\} flightId=\{sourceFlightId\}/);
+  assert.match(replay, /GPS_LOCAL_PREVIEW && flight.status === "COMPLETED"[\s\S]*?<GpsDiagnosticExportButton key=\{flight\.id\} flightId=\{flight\.id\}/);
 });
