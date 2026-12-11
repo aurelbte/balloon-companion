@@ -8,7 +8,8 @@ import {load} from 'js-yaml';
 
 const workflow = load(readFileSync(new URL('../.github/workflows/openaip-europe.yml', import.meta.url), 'utf8'));
 const job = workflow.jobs.refresh;
-const cron = '0 4 * * *';
+const cron = '17 4 * * *';
+const retiredCron = '0 4 * * *';
 const dry = ['openaip-europe-dry-run', 'dry-run', false];
 
 function route({event = 'schedule', ref = 'refs/heads/main', schedule = cron, enabled = '1', publish = '1', mode = ''} = {}) {
@@ -30,7 +31,10 @@ test('only the configured cron on main can select the scheduled write environmen
   assert.deepEqual(route(), ['openaip-europe-write-scheduled', 'publish', true]);
   assert.deepEqual(route({publish: ''}), dry);
   assert.equal(route({enabled: ''}), null);
+  assert.equal(route({schedule: retiredCron}), null);
   assert.equal(route({schedule: '15 4 * * *'}), null);
+  assert.equal(route({enabled: '0'}), null);
+  assert.deepEqual(route({publish: 'true'}), dry);
   assert.equal(route({ref: 'refs/heads/feature'}), null);
   assert.equal(route({ref: 'refs/tags/main'}), null);
   assert.equal(route({event: 'push'}), null);
@@ -82,7 +86,7 @@ test('scheduled credential check is opt-in, read-only and incompatible with sche
     });
   }
   assert.equal(enabled(),true);
-  for (const flags of [{verify:''},{enabled:''},{publish:'1'},{event:'workflow_dispatch'},{ref:'refs/heads/feature'},{schedule:'15 4 * * *'}]) {
+  for (const flags of [{verify:''},{enabled:''},{publish:'1'},{event:'workflow_dispatch'},{ref:'refs/heads/feature'},{schedule:retiredCron},{schedule:'15 4 * * *'},{ref:'refs/tags/main'},{event:'pull_request'}]) {
     assert.equal(enabled(flags),false);
   }
   assert.equal(probe.environment,'openaip-europe-write-scheduled');
@@ -105,7 +109,7 @@ test('Healthchecks waits for both scheduled jobs and is isolated from business a
     });
   }
   assert.equal(enabled(),true);
-  for (const flags of [{enabled:''},{event:'workflow_dispatch'},{ref:'refs/heads/feature'},{schedule:'15 4 * * *'}]) {
+  for (const flags of [{enabled:''},{event:'workflow_dispatch'},{ref:'refs/heads/feature'},{schedule:retiredCron},{schedule:'15 4 * * *'},{ref:'refs/tags/main'},{event:'pull_request'}]) {
     assert.equal(enabled(flags),false);
   }
   assert.deepEqual(healthcheck.needs,['refresh','verify-scheduled-read']);
@@ -163,6 +167,7 @@ test('Healthchecks signals success only after validated refresh and required rea
     {VALIDATED_STATUS:''},{VALIDATED_STATUS:'BOOTSTRAPPED'},
     {READ_CHECK_REQUIRED:'true'},{READ_CHECK_REQUIRED:'true',READ_CHECK_RESULT:'failure'},
     {READ_CHECK_REQUIRED:'true',READ_CHECK_RESULT:'cancelled'},{READ_CHECK_REQUIRED:''},
+    {READ_CHECK_REQUIRED:'false',READ_CHECK_RESULT:'failure'},
   ]) {
     assert.deepEqual((await reportHealthcheck(overrides)).calls,
       [{url:fakePingUrl+'/fail',method:'POST',redirect:'error'}]);
