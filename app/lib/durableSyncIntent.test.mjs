@@ -143,7 +143,7 @@ test("une autre écriture du même agrégat ne supprime pas les intentions exist
   writeScopedBusinessValue(storage,"aggregate",JSON.stringify({a:2}));assert.equal(intents(storage).length,1);
 });
 function transactionalDatabase() {
-  let stores = new Map(["mutations", "metadata", "documents", "files", "flights", "activeFlight"].map((name) => [name, new Map()]));
+  let stores = new Map(["mutations", "metadata", "documents", "files", "flights", "activeFlight", "gpsJournal"].map((name) => [name, new Map()]));
   const transactions = []; let busy = false;
   const database = {
     onGetAll: null, onGet: null, abortNext: false,
@@ -163,7 +163,10 @@ function transactionalDatabase() {
               next();return result;
             },
             add(value) { return this.put(value); },
-            index() { return { getAll: (balloonId) => request((store) => structuredClone([...store.values()].filter(value=>value.balloonId===balloonId))) }; },
+            index(field) { return {
+              getAll: (value) => request(store => structuredClone([...store.values()].filter(row => row[field] === value))),
+              getAllKeys: (value) => request(store => [...store].filter(([, row]) => row[field] === value).map(([key]) => JSON.parse(key))),
+            }; },
             get: (key) => request((store) => { const value = structuredClone(store.get(JSON.stringify(key))); database.onGet?.(name, mode); return value; }),
             getAll: () => request((store) => { const values = structuredClone([...store.values()]); database.onGetAll?.(); return values; }),
             put(value) { const copy = structuredClone(value); return request((store) => store.set(JSON.stringify(name === "mutations" ? copy.mutationId : name === "metadata" ? [copy.entityType, copy.entityId] : name === "files" ? copy.documentId : copy.id), copy)); },

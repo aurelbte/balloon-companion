@@ -123,6 +123,7 @@ export interface RecordedFlight {
   weatherSnapshot?: FlightWeatherSnapshot;
   timeZone?: string;
   groundCalibration?: GroundCalibration;
+  gpsCaptureLoss?: { unconfirmedCallbacks: number };
   startLocationLabel?: string;
   endLocationLabel?: string;
   generatedTitle?: string;

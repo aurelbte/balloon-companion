@@ -12,7 +12,7 @@ const deferred = () => { let resolve; const promise = new Promise((done) => { re
 
 // Execute the real AuthProvider, including effect dependencies and migration gate.
 // Reconcile its keyed boundary on every render, including intermediate renders.
-function harness(t) {
+function harness(t, localPreview = false) {
   const slots = []; let cursor = 0, effects = [];
   const changed = (a, b) => !a || a.length !== b.length || a.some((v, i) => v !== b[i]);
   const memo = (fn, deps) => { const i = cursor++; if (changed(slots[i]?.deps, deps)) slots[i] = { value: fn(), deps }; return slots[i].value; };
@@ -35,7 +35,11 @@ function harness(t) {
     react, "next/navigation": { usePathname: () => pathname },
     "../lib/auth/session.ts": { restoreAuthSnapshot: async () => ({ ...restored, user: restored.user && { ...restored.user } }), saveLocalAuthSession: () => {}, clearLocalAuthSession: () => {} },
     "../lib/auth/supabaseAuthProvider.ts": { SupabaseAuthProvider: class { async signIn() { return signInUser; } async signOut() {} } },
-    "../lib/supabase/client.ts": { createBrowserSupabaseClient: () => null },
+    "../lib/gpsLocalPreview.ts": { GPS_LOCAL_PREVIEW: localPreview },
+    "../lib/supabase/client.ts": { createBrowserSupabaseClient: () => {
+      assert.equal(localPreview, false, "local guest must not initialize Supabase");
+      return null;
+    } },
     "../lib/auth/deviceIdentity.ts": { getOrCreateDeviceIdentity: () => ({ deviceId: "device" }) },
     "../lib/auth/guestToUserMigration.ts": { migrateGuestAndLegacyToUser: (input) => { migrations.push(input.userId); const pending = deferred(); pendingMigrations.push(pending); return pending.promise; } },
     "../lib/auth/dataScopeRuntime.ts": { setRuntimeAuthSnapshot: snapshot => identityTransitions.push(snapshot.user?.id ?? snapshot.state), setRuntimeGuestModeActive: () => {}, DATA_SCOPE_CHANGED_EVENT: "scope" },
@@ -50,7 +54,8 @@ function harness(t) {
   const transitions = [];
   const render = () => {
     cursor = 0;
-    const tree = Provider({ children: "FlightRuntimeProvider" });
+    const wrapper = Provider({ children: "FlightRuntimeProvider" });
+    const tree = wrapper.type(wrapper.props);
     auth = tree.props.value;
     const boundary = tree.props.children;
     if (!boundary || boundary.key !== boundaryKey) {
@@ -197,4 +202,16 @@ for (const state of ["REVIEW_REQUIRED", "DEFERRED"]) test(`${state} : accès com
   h.finishMigration(undefined, { state, collisions: [] }); await flush(); assert.ok(h.render());
   assert.equal(h.auth.localDataMigrationState, "MIGRATION_IMPORT_SKIPPED"); assert.equal(h.auth.localDataImportState, state);
   if (state === "REVIEW_REQUIRED") assert.match(h.auth.localDataImportNotice, /ne sont pas importées ni couvertes/);
+});
+
+
+test("GPS local preview starts as guest without restoring or invoking cloud auth", async (t) => {
+  const h = harness(t, true);
+  h.render();
+  assert.equal(h.auth.state, "SIGNED_OUT");
+  assert.equal(h.auth.authChoiceState, "GUEST_ACTIVE");
+  await assert.rejects(h.auth.signIn({ email: "test", password: "test" }), /Preview GPS/);
+  assert.equal(await h.auth.confirmEmail("unexpected-code"), false);
+  assert.deepEqual(h.migrations, []);
+  assert.ok(h.identityTransitions.every(state => state === "SIGNED_OUT"));
 });

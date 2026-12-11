@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 
 interface ActiveFlightNavigationDialogProps {
   busy: boolean;
+  recoverableStopAvailable?: boolean;
+  storageError?: string | null;
   onStay: () => void;
   onContinue: () => void;
   onFinalize: () => void;
@@ -11,6 +13,8 @@ interface ActiveFlightNavigationDialogProps {
 
 export default function ActiveFlightNavigationDialog({
   busy,
+  recoverableStopAvailable,
+  storageError,
   onStay,
   onContinue,
   onFinalize,
@@ -91,6 +95,7 @@ export default function ActiveFlightNavigationDialog({
           active. Sur iPhone, garder l’application au premier plan et l’écran
           allumé pour assurer le meilleur suivi possible.
         </p>
+        {recoverableStopAvailable && storageError && <p role="alert">{storageError}</p>}
         <div style={{ display: "grid", gap: "10px", marginTop: "20px" }}>
           <button
             ref={stayButtonRef}
@@ -130,7 +135,7 @@ export default function ActiveFlightNavigationDialog({
               color: "var(--bc-danger)",
             }}
           >
-            ARRÊTER ET ENREGISTRER
+            {recoverableStopAvailable ? "SAUVEGARDER LE VOL RÉCUPÉRABLE" : "ARRÊTER ET ENREGISTRER"}
           </button>
         </div>
       </section>

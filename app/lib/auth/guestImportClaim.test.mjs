@@ -1,3 +1,4 @@
+import { openRecordedFlightDatabase, RECORDED_FLIGHT_DB_VERSION, GPS_JOURNAL_STORE } from "../recordedFlightDatabase.ts";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ts from 'typescript';
@@ -320,4 +321,16 @@ test('valid GPS session imports unchanged with finite numbers and unavailable nu
  assert.equal((await run(env)).state, 'COMPLETE');
  assert.deepEqual(JSON.parse(env.storage.getItem(accountKey('A', FLIGHT_SESSION_KEY))), session);
  assert.equal(claims(env).length, 1); assert.equal((await run(env)).imported, 0);
+});
+
+test("migration invité vers une base de vols déjà mise à niveau, sans écrasement", async () => {
+ const env = setup();
+ const name = scopedIndexedDbName('USER:A', RECORDED_FLIGHT_DB_NAME);
+ const db = await openRecordedFlightDatabase(env.factory, name);
+ assert.equal(db.version, RECORDED_FLIGHT_DB_VERSION);
+ assert.ok(db.objectStoreNames.contains(GPS_JOURNAL_STORE));
+ db.seed(RECORDED_FLIGHTS_STORE, { id: 'existing', points: [] });
+ env.factory.db(scopedIndexedDbName('GUEST', RECORDED_FLIGHT_DB_NAME)).seed(RECORDED_FLIGHTS_STORE, { id: 'guest', points: [{ latitude: 48, longitude: 2, timestamp: 1 }] });
+ assert.equal((await run(env)).state, 'COMPLETE');
+ assert.deepEqual(db.rows(RECORDED_FLIGHTS_STORE).map(flight => flight.id), ['existing','guest']);
 });

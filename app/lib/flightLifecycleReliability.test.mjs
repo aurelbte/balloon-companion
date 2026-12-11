@@ -1,10 +1,11 @@
+import { decodeGpsEntry } from "./gpsJournalFormat.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import ts from "typescript";
-import { createRecordedFlight, finalizeRecordedFlight } from "./recordedFlight.ts";
+import { createRecordedFlight, finalizeRecordedFlight, geoPointToRecordedFlightPoint } from "./recordedFlight.ts";
 import { MemoryRecordedFlightStorage } from "./recordedFlightStorage.ts";
 import { CloudBackfillService } from "./cloudBackfillService.ts";
 import { FLIGHT_LOCATIONS_TIMEOUT_MS } from "./reverseGeocoding.ts";
@@ -275,7 +276,7 @@ test("ancien COMPLETED : réparation en échec reste visible et peut être rées
   assert.equal((await h.render().completeInterruptedFlight()).endedAt, 61_000);
 });
 
-function gps(t) {
+function gps(t, options = {}) {
   const hooks = hookDispatcher();
   t.after(() => hooks.unmount());
   const env = browser(t);
@@ -290,7 +291,7 @@ function gps(t) {
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { geolocation } });
   t.after(() => Object.defineProperty(globalThis, "navigator", descriptor));
   const { useGeolocation } = loadModule("../hooks/useGeolocation.ts", { react: hooks.react });
-  const render = () => hooks.render(() => useGeolocation());
+  const render = () => hooks.render(() => useGeolocation(options));
   return { ...env, render, current: render(), watches, active, count: () => nextId,
     error(id, code) { watches.get(id).error({ code, PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 }); },
     fix(id, timestamp = Date.now()) { watches.get(id).success({ timestamp, coords: { ...point(timestamp), altitudeAccuracy: 5 } }); },
@@ -345,7 +346,7 @@ test("GPS retour au premier plan réarme un watcher absent ou périmé, jamais d
 // Minimal transactional IDB double: runs actual storage callbacks and commits
 // their writes together, or discards the transaction on abort.
 function database() {
-  let stores = new Map([["activeFlight", new Map()], ["flights", new Map()]]);
+  let stores = new Map([["activeFlight", new Map()], ["flights", new Map()], ["gpsJournal", new Map()]]);
   let fail = false;
   return {
     abortNext() { fail = true; },
@@ -355,9 +356,25 @@ function database() {
       const transaction = {
         objectStore(name) {
           const map = copy.get(name);
+          const read = (getValue) => {
+            const request = {};
+            pending++;
+            queueMicrotask(() => { request.result = getValue(); if (!aborted) request.onsuccess?.(); pending--; finish(); });
+            return request;
+          };
           return {
-            get(key) { const request = {}; pending++; queueMicrotask(() => { request.result = map.get(key); if (!aborted) request.onsuccess?.(); pending--; finish(); }); return request; },
-            put(value) { map.set(name === "activeFlight" ? value.key : value.id, structuredClone(value)); },
+            get(key) { return read(() => map.get(key)); },
+            index(name) {
+              return {
+                getAll(value) { return read(() => [...map.values()].filter((row) => row[name] === value)); },
+                getAllKeys(value) { return read(() => [...map].filter(([, row]) => row[name] === value).map(([key]) => key)); },
+              };
+            },
+            put(value) { map.set(value.key ?? value.id, structuredClone(value)); },
+            add(value) {
+              assert.equal(map.has(value.key), false);
+              map.set(value.key, structuredClone(value));
+            },
             delete(key) { map.delete(key); },
           };
         },
@@ -478,4 +495,197 @@ test("compatibilité legacy : un vol terminé n'est jamais réécrit dans active
   assert.equal(h.current.completedFlight.endedAt, 61_000);
   assert.equal((await storage.listFlights()).length, 1);
   assert.equal(await storage.getActiveFlight(), null);
+});
+
+test("watchdog GPS : trois relances silencieuses, pause en arrière-plan, reprise via pageshow", (t) => {
+  const events = [];
+  const h = gps(t, { recoverSilentWatch: true, onAcquisition: (event) => events.push(event) });
+  h.current.requestPermission();
+  for (let i = 0; i < 5; i++) t.mock.timers.tick(11_000);
+  assert.equal(h.count(), 4);
+  h.visibility("hidden");
+  h.fix(4);
+  t.mock.timers.tick(60_000);
+  assert.equal(h.count(), 4);
+  h.doc.visibilityState = "visible";
+  window.dispatchEvent(new Event("pageshow"));
+  assert.equal(h.count(), 5);
+  h.fix(4);
+  h.fix(5);
+  assert.deepEqual(events.map((event) => event.callback?.rejection ?? event.kind),
+    ["interruption", "APP_HIDDEN", "OBSOLETE_WATCH", "callback"]);
+  assert.equal(h.active.size, 1);
+});
+
+function indexedGpsStorage(db) {
+  const { IndexedDbRecordedFlightStorage } = loadModule("./recordedFlightStorage.ts", {
+    "./auth/dataScopeRuntime.ts": { getRuntimeDataScope: () => "GUEST" },
+    "./syncOutbox.ts": { enqueueLocalSyncMutation: async () => true },
+  });
+  const storage = new IndexedDbRecordedFlightStorage();
+  storage.scope = "GUEST";
+  storage.database = async () => db;
+  return storage;
+}
+
+function callback(id, timestamp, rejection) {
+  const raw = { ...point(timestamp), verticalAccuracy: 8 };
+  return { kind: "callback", callback: { id, receivedAt: timestamp, raw, source: "web", rejection } };
+}
+
+test("les rafales GPS sont archivées sans rendu React et une rupture survit aux rejets", async (t) => {
+  const db = database();
+  const storage = indexedGpsStorage(db);
+  const h = await tracking(t, storage);
+  assert.equal(await h.current.startTracking(point(100_000)), true);
+  const ingest = h.current.acceptGpsEvent;
+  ingest(callback("first", 101_000));
+  ingest({ kind: "interruption" });
+  ingest(callback("rejected", 102_000, "INACCURATE"));
+  ingest(callback("duplicate", 101_000));
+  ingest(callback("resume", 103_000));
+  ingest(callback("resume", 103_000)); // Replay of the same delivered event.
+  ingest(callback("next", 104_000));
+  const runtime = h.render();
+  assert.deepEqual(runtime.activeFlight.points.map((p) => p.timestamp),
+    [100_000, 101_000, 103_000, 104_000]);
+  assert.equal(runtime.activeFlight.points[2].firstFixAfterResume, true);
+  assert.equal(runtime.activeFlight.points[2].deltaTimeSincePreviousPoint, 2_000);
+  assert.notEqual(runtime.activeFlight.points[1].segmentId, runtime.activeFlight.points[2].segmentId);
+  assert.equal(runtime.activeFlight.points[2].segmentId, runtime.activeFlight.points[3].segmentId);
+  assert.equal(runtime.getGpsDiagnostics().callbacksReceived, 5);
+  assert.equal(runtime.getGpsDiagnostics().confirmedWrites, 0);
+  assert.ok(await runtime.stopTracking());
+  const id = runtime.activeFlight.id;
+  assert.deepEqual(await storage.getGpsJournalDiagnostics(id), {
+    callbacksReceived: 5, confirmedWrites: 5, recordedPoints: 3,
+    rejections: { INACCURATE: 1, STRICT_DUPLICATE: 1 },
+  });
+  assert.equal(decodeGpsEntry("rejected", db.read("gpsJournal", JSON.stringify([id, "rejected"]))).callback.raw.timestamp, 102_000);
+});
+
+test("append IndexedDB atomique, reprise idempotente et protection contre un écrivain obsolète", async () => {
+  const db = database();
+  const first = indexedGpsStorage(db);
+  const second = indexedGpsStorage(db);
+  const initial = geoPointToRecordedFlightPoint(point(100_000));
+  const flight = createRecordedFlight({ id: "gps-test", startedAt: initial.timestamp, firstPoint: initial });
+  await first.beginGpsRecording(flight);
+  const event = callback("durable", 101_000).callback;
+  const entry = { id: event.id, callback: event, result: { point: geoPointToRecordedFlightPoint(event.raw) } };
+  db.abortNext();
+  await assert.rejects(first.appendGpsJournal(flight.id, [entry]));
+  assert.equal((await second.getActiveFlight()).points.length, 1);
+  await first.appendGpsJournal(flight.id, [entry, entry]);
+  await first.appendGpsJournal(flight.id, [entry]);
+  assert.equal((await first.getGpsJournalDiagnostics(flight.id)).confirmedWrites, 1);
+  await assert.rejects(second.beginGpsRecording(flight)); // Revision changed since read.
+  const recovered = await second.getActiveFlight();
+  assert.deepEqual(recovered.points.map(({ timestamp }) => timestamp), [100_000, 101_000]);
+  assert.deepEqual(await second.beginGpsRecording(recovered), ["durable"]);
+  await assert.rejects(first.appendGpsJournal(flight.id, [entry]));
+  await assert.rejects(first.saveActiveFlight(flight));
+  await assert.rejects(first.completeFlight(finalizeRecordedFlight(flight)));
+  await assert.rejects(first.clearActiveFlight(flight.id));
+  await second.appendGpsJournal(flight.id, [entry]);
+  assert.equal((await second.getGpsJournalDiagnostics(flight.id)).confirmedWrites, 1);
+  assert.equal((await second.getActiveFlight()).points.length, 2);
+});
+
+test("vol actif historique sans journal : reprise sans réécriture des coordonnées historiques", async () => {
+  const db = database();
+  const storage = indexedGpsStorage(db);
+  const points = [100_000, 105_000].map((time) => geoPointToRecordedFlightPoint(point(time)));
+  const old = { ...createRecordedFlight({ id: "legacy", startedAt: 100_000 }), points };
+  await storage.saveActiveFlight(old);
+  assert.deepEqual(await storage.getActiveFlight(), old);
+  assert.deepEqual(await storage.beginGpsRecording(old), []);
+  assert.deepEqual(await storage.getActiveFlight(), old);
+});
+
+test("réouverture du runtime : queue récupérée en lecture, reprise explicite et rupture conservée", async (t) => {
+  const db = database();
+  const prior = indexedGpsStorage(db);
+  const reopened = indexedGpsStorage(db);
+  const base = createRecordedFlight({ id: "reopen", startedAt: 100_000 });
+  await prior.beginGpsRecording(base);
+  const event = callback("before-crash", 101_000).callback;
+  await prior.appendGpsJournal(base.id, [{ id: event.id, callback: event, result: { point: geoPointToRecordedFlightPoint(event.raw) } }]);
+  const h = await tracking(t, reopened);
+  assert.equal(h.current.storageError, null);
+  assert.deepEqual(h.current.recoverableFlight.points.map(({ timestamp }) => timestamp), [101_000]);
+  assert.equal((await prior.getActiveFlight()).status, "RECORDING");
+  h.current.resumeInterruptedFlight();
+  await new Promise((resolve) => setImmediate(resolve));
+  const runtime = h.render();
+  assert.equal(runtime.isTracking, true);
+  runtime.acceptGpsEvent(callback("before-crash", 101_000));
+  runtime.acceptGpsEvent(callback("new-duplicate", 101_000));
+  runtime.acceptGpsEvent(callback("after-crash", 102_000));
+  assert.equal(runtime.getGpsDiagnostics().callbacksReceived, 2);
+  const completed = await runtime.stopTracking();
+  assert.deepEqual(completed.points.map(({ timestamp }) => timestamp), [101_000, 102_000]);
+  assert.equal(completed.points.at(-1).firstFixAfterResume, true);
+  assert.equal((await reopened.getGpsJournalDiagnostics(base.id)).confirmedWrites, 3);
+});
+
+test("un arrêt échoué rejoue les callbacks livrés pendant la transaction dans leur ordre", async (t) => {
+  const storage = indexedGpsStorage(database());
+  const h = await tracking(t, storage);
+  assert.ok(await h.current.startTracking(point(100_000)));
+  const runtime = h.render();
+  const gate = deferred();
+  const complete = storage.completeFlight.bind(storage);
+  storage.completeFlight = async () => gate.promise;
+  const stopping = runtime.stopTracking();
+  runtime.acceptGpsEvent(callback("during-1", 101_000));
+  runtime.acceptGpsEvent({ kind: "interruption" });
+  runtime.acceptGpsEvent(callback("during-2", 102_000));
+  gate.reject(new Error("transaction annulée"));
+  assert.equal(await stopping, null);
+  const resumed = h.render();
+  assert.equal(resumed.isTracking, true);
+  assert.deepEqual(resumed.activeFlight.points.map(p => p.timestamp), [100_000,101_000,102_000]);
+  assert.equal(resumed.activeFlight.points.at(-1).firstFixAfterResume, true);
+  storage.completeFlight = complete;
+  assert.equal((await resumed.stopTracking()).points.length, 3);
+});
+
+test("quota : arrêt explicite en mode dégradé, réouverture et suppression du journal", async (t) => {
+  const db = database();
+  const storage = indexedGpsStorage(db);
+  const h = await tracking(t, storage);
+  assert.ok(await h.current.startTracking(point(100_000)));
+  const runtime = h.render();
+  runtime.acceptGpsEvent(callback("durable", 101_000));
+  t.mock.timers.tick(1_100);
+  await new Promise(resolve => setImmediate(resolve));
+  storage.appendGpsJournal = async () => { throw new DOMException("quota", "QuotaExceededError"); };
+  runtime.acceptGpsEvent(callback("quota", 102_000));
+  assert.equal(await runtime.stopTracking(), null);
+  assert.match(h.render().storageError, /vol récupérable/);
+  const completed = await runtime.stopTracking();
+  assert.deepEqual(completed.points.map(p => p.timestamp), [100_000, 101_000]);
+  assert.equal(completed.gpsCaptureLoss.unconfirmedCallbacks, 1);
+  assert.deepEqual((await indexedGpsStorage(db).getFlight(completed.id)).points, completed.points);
+  assert.equal(db.read("flights", completed.id).points.length, 0); // No second copy at quota.
+  await storage.deleteFlight(completed.id);
+  assert.equal(await storage.getFlight(completed.id), null);
+  assert.equal((await storage.getGpsJournalDiagnostics(completed.id)).confirmedWrites, 0);
+});
+
+test("un onglet obsolète sort du mode enregistrement après reprise concurrente", async (t) => {
+  const db = database();
+  const owner = indexedGpsStorage(db);
+  const next = indexedGpsStorage(db);
+  const h = await tracking(t, owner);
+  await h.current.startTracking(point(100_000));
+  const runtime = h.render();
+  await next.beginGpsRecording(await next.getActiveFlight());
+  runtime.acceptGpsEvent(callback("ancienne-session", 101_000));
+  t.mock.timers.tick(1_100);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.render().isTracking, false);
+  assert.match(h.render().storageError, /autre onglet/);
+  assert.equal((await next.getActiveFlight()).points.length, 1);
 });

@@ -6,7 +6,7 @@ import { resolvePreparationBalloon } from './preparationBalloonSelection.ts';
 import { authorizeWeatherLaunch, launchNeedsWeatherConfirmation } from './weather/weatherLaunch.ts';
 import { ANALYSIS_POLICY, classifyWeatherFreshness, freshnessLabel, retrievalLabel } from './weather/weatherFreshness.ts';
 const now=Date.parse('2026-09-18T12:00Z');
-function handler(t,age,{active=false}={}){
+function handler(t,age,{active=false,localPreview=false}={}){
  t.mock.method(Date,'now',()=>now);
  const old=Object.getOwnPropertyDescriptor(globalThis,'navigator');Object.defineProperty(globalThis,'navigator',{configurable:true,value:{onLine:false}});t.after(()=>old?Object.defineProperty(globalThis,'navigator',old):delete globalThis.navigator);
  const oldWindow=globalThis.window;globalThis.window={location:{search:''}};t.after(()=>globalThis.window=oldWindow);
@@ -18,7 +18,7 @@ function handler(t,age,{active=false}={}){
  const raw=source.slice(source.indexOf('  const handleStartTracking ='),source.indexOf('  const handleDemoFlightEnd ='));
  const code=ts.transpileModule(raw,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const values={
-  refreshStorageEstimate:async()=>{},resolvePreparationBalloon,
+  GPS_LOCAL_PREVIEW:localPreview,refreshStorageEstimate:async()=>{},resolvePreparationBalloon,
   useCallback:callback=>callback,storageReady:true,isTracking:active,activeFlight:active?{weatherSnapshot:snapshot}:null,
   weatherLaunchBusyRef:busy,geoState:'active',isStale:false,currentPosition:position,
   shouldStartGpslessTargetedLiveFlight:()=>false,setTargetedLiveTestFlightActive:()=>{},loadPreparationDraft:()=>null,
@@ -55,4 +55,10 @@ test('GPS perdu pendant confirmation: aucun lancement depuis le point capturé a
 test('vol devenu actif pendant confirmation: aucun second lancement',async t=>{
  const h=handler(t,70);const pending=h.run();await flush();h.latest.current.recording=true;h.confirmation.resolve(true);await pending;
  assert.equal(h.calls,0);assert.equal(h.busy.current,false);
+});
+
+test('Preview GPS : lancement local avec un fix frais, sans actualisation ni confirmation météo',async t=>{
+ const h=handler(t,70,{localPreview:true});await h.run();
+ assert.equal(h.calls,1);assert.equal(h.confirmation,undefined);assert.equal(h.notice,undefined);
+ assert.equal(h.captured.context,undefined);
 });

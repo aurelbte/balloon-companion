@@ -16,6 +16,7 @@ export type PilotExperienceBalance = {
 };
 
 export type CompletionJournalFlight = JournalFlight & {
+  gpsCaptureLoss?: { unconfirmedCallbacks: number };
   sourceFlightId?: string;
   logbookStatus: "CARNET_PENDING" | "CARNET_VALIDATED" | "JOURNAL_ONLY";
   origin: "REAL_GPS" | "MANUAL" | "DEMO";

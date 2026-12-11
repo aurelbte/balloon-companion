@@ -1,3 +1,4 @@
+import { GPS_LOCAL_PREVIEW } from "./gpsLocalPreview.ts";
 import { FLIGHT_LOCATIONS_TIMEOUT_MS } from "./reverseGeocoding.ts";
 import type { RecordedFlight } from "./recordedFlight.ts";
 import { UNKNOWN_ARRIVAL, UNKNOWN_DEPARTURE } from "./journalFlightTitle.ts";
@@ -33,7 +34,7 @@ export async function resolveRecordedFlightLocations(
   const fallback = withRecordedFlightLocationFallbacks(flight, preparedStartName);
   const needsStart = isUnknownFlightLocation(fallback.startLocationLabel);
   const needsEnd = isUnknownFlightLocation(fallback.endLocationLabel);
-  if ((!needsStart && !needsEnd) || !start || !end) return fallback;
+  if (GPS_LOCAL_PREVIEW || (!needsStart && !needsEnd) || !start || !end) return fallback;
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let payload: ReverseGeocodingResponse = {};

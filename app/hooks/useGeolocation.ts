@@ -5,6 +5,8 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import type { GeoPoint, GeolocationState } from "../types/flight";
+import type { GpsAcquisitionEvent, GpsRejection } from "../lib/gpsAcquisition";
+import type { GpsLifecycleEvent } from "../lib/gpsDiagnosticExport.ts";
 import { createGpsDebugLogger, GpsQualitySession } from "../lib/gpsQuality";
 
 interface UseGeolocationOptions {
@@ -12,7 +14,9 @@ interface UseGeolocationOptions {
   maximumAge?: number;
   timeout?: number;
   enableDevelopmentTestMode?: boolean;
-  onLocationChange?: (point: GeoPoint) => void;
+  onAcquisition?: (event: GpsAcquisitionEvent) => void;
+  onGpsLifecycle?: (event: GpsLifecycleEvent) => void;
+  recoverSilentWatch?: boolean;
 }
 
 interface UseGeolocationResult {
@@ -27,32 +31,29 @@ interface UseGeolocationResult {
 
 const STALE_POSITION_MS = 10_000;
 const GPS_RETRY_MS = 2_000;
+const MAX_AUTOMATIC_RESTARTS = 3;
 const MAX_ACCEPTED_ACCURACY_METERS = 100;
 const MAX_PLAUSIBLE_SPEED_KMH = 200;
 const JUMP_TOLERANCE_METERS = 500;
 
-function isUsablePoint(point: GeoPoint, previous: GeoPoint | null): boolean {
+function rejectPoint(point: GeoPoint, previous: GeoPoint | null): GpsRejection | undefined {
   if (
     !Number.isFinite(point.latitude) ||
     point.latitude < -90 ||
     point.latitude > 90 ||
     !Number.isFinite(point.longitude) ||
     point.longitude < -180 ||
-    point.longitude > 180 ||
-    point.accuracy === null ||
-    !Number.isFinite(point.accuracy) ||
-    point.accuracy > MAX_ACCEPTED_ACCURACY_METERS ||
-    !Number.isFinite(point.timestamp)
-  ) {
-    return false;
-  }
-
-  if (!previous) return true;
-  if (point.timestamp < previous.timestamp) return false;
+    point.longitude > 180
+  ) return "INVALID_COORDINATES";
+  if (!Number.isFinite(point.timestamp)) return "INVALID_TIMESTAMP";
+  if (point.accuracy === null || !Number.isFinite(point.accuracy) ||
+      point.accuracy < 0 || point.accuracy > MAX_ACCEPTED_ACCURACY_METERS) return "INACCURATE";
+  if (!previous) return;
+  if (point.timestamp < previous.timestamp) return "OLDER_TIMESTAMP";
 
   const latitudeMeters = (point.latitude - previous.latitude) * 111_320;
   const longitudeMeters =
-    (point.longitude - previous.longitude) *
+    (((point.longitude - previous.longitude + 540) % 360) - 180) *
     111_320 *
     Math.cos((previous.latitude * Math.PI) / 180);
   const distanceMeters = Math.hypot(latitudeMeters, longitudeMeters);
@@ -64,7 +65,7 @@ function isUsablePoint(point: GeoPoint, previous: GeoPoint | null): boolean {
 
   // Ce garde-fou élimine uniquement les téléportations GPS manifestes. Il ne
   // constitue ni une validation aéronautique, ni une garantie de précision.
-  return distanceMeters <= plausibleDistance;
+  return distanceMeters > plausibleDistance ? "IMPOSSIBLE_JUMP" : undefined;
 }
 
 interface SimulationState {
@@ -122,7 +123,9 @@ export function useGeolocation(
     maximumAge = 1000,
     timeout = 10000,
     enableDevelopmentTestMode = false,
-    onLocationChange,
+    onAcquisition,
+    onGpsLifecycle,
+    recoverSilentWatch = false,
   } = options;
 
   const [point, setPoint] = useState<GeoPoint | null>(null);
@@ -130,6 +133,9 @@ export function useGeolocation(
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(0);
 
+  const restartBudgetRef = useRef(MAX_AUTOMATIC_RESTARTS);
+  const lastFreshSignalRef = useRef(0);
+  const wasHiddenRef = useRef(false);
   const watchIdRef = useRef<number | null>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const trackingRequestedRef = useRef(false);
@@ -175,7 +181,7 @@ export function useGeolocation(
     setError(null);
   }, [cancelRetry, clearActiveWatch, updateState]);
 
-  const requestPermission = useCallback(function requestPosition(): void {
+  const startWatch = useCallback(function requestPosition(): void {
     if (
       watchIdRef.current !== null ||
       simulationIntervalRef.current !== null ||
@@ -186,20 +192,22 @@ export function useGeolocation(
     }
 
     trackingRequestedRef.current = true;
+    lastFreshSignalRef.current = Date.now();
     updateState("requesting");
     setError(null);
 
     if (enableDevelopmentTestMode && isDevelopmentTestRequest()) {
       const emitSimulatedPoint = () => {
         const receivedAt = Date.now();
+        const raw = generateSimulatedPosition(simulationStateRef.current);
         const simulatedPoint = gpsQualitySessionRef.current!.enrichPoint(
-          generateSimulatedPosition(simulationStateRef.current),
+          raw,
           receivedAt,
         );
         lastValidPointRef.current = simulatedPoint;
         setPoint(simulatedPoint);
         updateState("simulation");
-        onLocationChange?.(simulatedPoint);
+        onAcquisition?.({ kind: "callback", callback: { id: crypto.randomUUID(), source: "simulation", raw, receivedAt, point: simulatedPoint } });
       };
 
       emitSimulatedPoint();
@@ -218,7 +226,6 @@ export function useGeolocation(
     const generation = ++watchGenerationRef.current;
     watchIdRef.current = navigator.geolocation.watchPosition(
       (position) => {
-        if (generation !== watchGenerationRef.current || !trackingRequestedRef.current) return;
         const receivedAt = Date.now();
         const { latitude, longitude, altitude, accuracy, altitudeAccuracy } =
           position.coords;
@@ -230,17 +237,31 @@ export function useGeolocation(
           altitude: altitude !== null ? altitude : null,
           speed: speed !== null ? speed : null,
           heading: heading !== null ? heading : null,
-          accuracy: accuracy || null,
-          verticalAccuracy:
-            altitudeAccuracy !== null && Number.isFinite(altitudeAccuracy)
-              ? altitudeAccuracy
-              : null,
+          accuracy,
+          verticalAccuracy: altitudeAccuracy,
           timestamp: position.timestamp,
         };
 
-        if (!isUsablePoint(callbackPoint, lastValidPointRef.current)) return;
+        const usablePoint = {
+          ...callbackPoint,
+          accuracy: accuracy || null,
+          verticalAccuracy: altitudeAccuracy !== null && Number.isFinite(altitudeAccuracy) ? altitudeAccuracy : null,
+        };
+        let rejection: GpsRejection | undefined;
+        if (generation !== watchGenerationRef.current || !trackingRequestedRef.current) rejection = "OBSOLETE_WATCH";
+        else if (document.visibilityState === "hidden") rejection = "APP_HIDDEN";
+        else if (receivedAt - callbackPoint.timestamp > STALE_POSITION_MS) rejection = "STALE_FIX";
+        else rejection = rejectPoint(usablePoint, lastValidPointRef.current);
+        if (rejection) {
+          onAcquisition?.({ kind: "callback", callback: { id: crypto.randomUUID(), source: "web", raw: callbackPoint, receivedAt, rejection } });
+          return;
+        }
+        if (!lastValidPointRef.current || callbackPoint.timestamp > lastValidPointRef.current.timestamp) {
+          lastFreshSignalRef.current = receivedAt;
+          restartBudgetRef.current = MAX_AUTOMATIC_RESTARTS;
+        }
         const newPoint = gpsQualitySessionRef.current!.enrichPoint(
-          callbackPoint,
+          usablePoint,
           receivedAt,
         );
 
@@ -249,10 +270,13 @@ export function useGeolocation(
         updateState("active");
         setError(null);
 
-        onLocationChange?.(newPoint);
+        onAcquisition?.({ kind: "callback", callback: {
+          id: crypto.randomUUID(), source: "web", raw: callbackPoint, receivedAt, point: newPoint,
+        } });
       },
       (err) => {
         if (generation !== watchGenerationRef.current || !trackingRequestedRef.current) return;
+        onGpsLifecycle?.({ kind: "watch-error", at: Date.now(), errorCode: err.code });
         clearActiveWatch();
         switch (err.code) {
           case err.PERMISSION_DENIED:
@@ -273,11 +297,16 @@ export function useGeolocation(
             updateState("error");
             setError("Erreur de géolocalisation");
         }
-        if (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE) {
+        if (err.code !== err.PERMISSION_DENIED) {
           cancelRetry();
           retryTimerRef.current = setTimeout(() => {
             retryTimerRef.current = null;
-            if (trackingRequestedRef.current && document.visibilityState === "visible") requestPosition();
+            if (trackingRequestedRef.current && document.visibilityState === "visible" && restartBudgetRef.current > 0) {
+              restartBudgetRef.current--;
+              onGpsLifecycle?.({ kind: "watch-restart", at: Date.now() });
+              lastValidPointRef.current = null;
+              requestPosition();
+            }
           }, GPS_RETRY_MS);
         }
       },
@@ -293,36 +322,78 @@ export function useGeolocation(
     enableDevelopmentTestMode,
     enableHighAccuracy,
     maximumAge,
-    onLocationChange,
+    onAcquisition,
+    onGpsLifecycle,
     timeout,
     updateState,
   ]);
 
-  useEffect(() => {
-    const intervalId = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(intervalId);
-  }, []);
+  const requestPermission = useCallback(() => {
+    if (!trackingRequestedRef.current) {
+      restartBudgetRef.current = MAX_AUTOMATIC_RESTARTS;
+      lastValidPointRef.current = null;
+    }
+    startWatch();
+  }, [startWatch]);
+
+  const restartInForeground = useCallback(() => {
+    if (!trackingRequestedRef.current || simulationIntervalRef.current !== null ||
+        document.visibilityState !== "visible" || restartBudgetRef.current === 0) return;
+    restartBudgetRef.current--;
+    onGpsLifecycle?.({ kind: "watch-restart", at: Date.now() });
+    cancelRetry();
+    clearActiveWatch();
+    lastValidPointRef.current = null;
+    updateState("unavailable");
+    startWatch();
+  }, [cancelRetry, clearActiveWatch, onGpsLifecycle, startWatch, updateState]);
 
   useEffect(() => {
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        gpsQualitySessionRef.current?.enteredBackground();
-      } else {
+    const intervalId = window.setInterval(() => {
+      const currentTime = Date.now();
+      setNow(currentTime);
+      if (recoverSilentWatch && retryTimerRef.current === null &&
+          currentTime - lastFreshSignalRef.current > STALE_POSITION_MS) {
+        restartInForeground();
+      }
+    }, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [recoverSilentWatch, restartInForeground]);
+
+  useEffect(() => {
+    const enterBackground = () => {
+      if (wasHiddenRef.current) return;
+      wasHiddenRef.current = true;
+      onGpsLifecycle?.({ kind: "hidden", at: Date.now() });
+      gpsQualitySessionRef.current?.enteredBackground();
+      onAcquisition?.({ kind: "interruption" });
+    };
+    const enterForeground = () => {
+      if (document.visibilityState !== "visible") return;
+      if (wasHiddenRef.current) {
+        wasHiddenRef.current = false;
+        onGpsLifecycle?.({ kind: "visible", at: Date.now() });
+        restartBudgetRef.current = MAX_AUTOMATIC_RESTARTS;
         gpsQualitySessionRef.current?.returnedToForeground();
-        if (trackingRequestedRef.current && simulationIntervalRef.current === null) {
-          const lastPoint = lastValidPointRef.current;
-          if (watchIdRef.current === null || !lastPoint || Date.now() - lastPoint.timestamp > STALE_POSITION_MS) {
-            cancelRetry();
-            clearActiveWatch();
-            updateState("unavailable");
-            requestPermission();
-          }
-        }
+        lastValidPointRef.current = null;
+      }
+      if (watchIdRef.current === null || Date.now() - lastFreshSignalRef.current > STALE_POSITION_MS) {
+        restartInForeground();
       }
     };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") enterBackground();
+      else enterForeground();
+    };
     document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [cancelRetry, clearActiveWatch, requestPermission, updateState]);
+    window.addEventListener("pagehide", enterBackground);
+    window.addEventListener("pageshow", enterForeground);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pagehide", enterBackground);
+      window.removeEventListener("pageshow", enterForeground);
+    };
+  }, [onAcquisition, onGpsLifecycle, restartInForeground]);
 
   // Cleanup au démontage
   useEffect(() => {

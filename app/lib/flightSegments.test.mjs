@@ -106,3 +106,8 @@ test("une liaison trop rapide ou bordée par INVALID reste à zéro", () => {
     { retained: false, reason: "INVALID_POINT" },
   ]);
 });
+
+test("segmentation : un delta de callback faible ne masque pas un trou de 60 s", () => {
+  const points = [point({ timestamp: 0 }), point({ timestamp: 60_000, deltaTimeSincePreviousPoint: 1_000 })];
+  assert.equal(buildFlightSegments(points).length, 2);
+});

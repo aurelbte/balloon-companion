@@ -6,7 +6,6 @@ import type {
 } from "../types/flight";
 import { estimateVerticalSpeed } from "../lib/geo";
 import {
-  appendRecordedFlightPoint,
   calculateRecordedFlightSummary,
   createRecordedFlight,
   finalizeRecordedFlight,
@@ -28,8 +27,11 @@ import { getRuntimeDataScope } from "../lib/auth/dataScopeRuntime";
 import { enrichRecordedFlightLocations } from "../lib/flightLocationEnrichment";
 import { withRecordedFlightLocationFallbacks } from "../lib/flightLocationResolver";
 import { loadPreparationDraft } from "../lib/preparationDraftStorage";
-import { classifyGpsTraceQuality } from "../lib/gpsPointQuality";
-import { assignFlightSegmentIds } from "../lib/flightSegments";
+import { classifyGpsTraceQuality, classifyGpsTailInPlace, GPS_QUALITY_LOOKAHEAD } from "../lib/gpsPointQuality";
+import { assignFlightSegmentIds, assignFlightSegmentTailInPlace } from "../lib/flightSegments";
+import { evaluateGpsCallback, GpsJournalBuffer, GpsOwnershipLost, GPS_PENDING_LIMIT, GPS_WRITE_DELAY_MS, GPS_WRITE_BATCH_SIZE, type GpsAcquisitionEvent } from "../lib/gpsAcquisition";
+import { GPS_LOCAL_PREVIEW } from "../lib/gpsLocalPreview.ts";
+import { GpsDiagnosticSession, readGpsDiagnosticReport, saveGpsDiagnosticReport, type GpsDiagnosticReport, type GpsLifecycleEvent } from "../lib/gpsDiagnosticExport.ts";
 import type { FlightWeatherSnapshot } from "../lib/trajectory/weatherAnalysisStorage";
 
 interface UseFlightTrackingOptions {
@@ -42,6 +44,7 @@ interface UseFlightTrackingResult {
   isTracking: boolean;
   storageReady: boolean;
   storageError: string | null;
+  recoverableStopAvailable: boolean;
   points: GeoPoint[];
   metrics: FlightMetrics;
   activeFlight: RecordedFlight | null;
@@ -57,6 +60,10 @@ interface UseFlightTrackingResult {
   ignoreInterruptedFlight: () => void;
   dismissCompletedFlight: () => void;
   addPoint: (point: GeoPoint) => void;
+  acceptGpsEvent: (event: GpsAcquisitionEvent) => void;
+  acceptGpsLifecycle: (event: GpsLifecycleEvent) => void;
+  getGpsDiagnosticReport: (flightId?: string) => GpsDiagnosticReport | null;
+  getGpsDiagnostics: () => ReturnType<GpsJournalBuffer["diagnostics"]> | null;
 }
 
 const EMPTY_METRICS: FlightMetrics = {
@@ -99,6 +106,7 @@ export function useFlightTracking(
   const [status, setStatus] = useState<FlightSessionStatus>("ready");
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
+  const [recoverableStopAvailable, setRecoverableStopAvailable] = useState(false);
   const [points, setPoints] = useState<GeoPoint[]>([]);
   const [metrics, setMetrics] = useState<FlightMetrics>(EMPTY_METRICS);
   const [activeFlight, setActiveFlight] = useState<RecordedFlight | null>(null);
@@ -107,6 +115,14 @@ export function useFlightTracking(
   const [completedFlight, setCompletedFlight] =
     useState<RecordedFlight | null>(null);
 
+  const diagnosticSessionRef = useRef<GpsDiagnosticSession | null>(null);
+  const completedDiagnosticsRef = useRef<GpsDiagnosticReport | null>(null);
+  const gpsJournalRef = useRef<GpsJournalBuffer | null>(null);
+  const interruptionPendingRef = useRef(false);
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const duringStopRef = useRef<GpsAcquisitionEvent[] | null>(null);
+  const stopOverflowRef = useRef(0);
+  const allowRecoverableStopRef = useRef(false);
   const statusRef = useRef(status);
   const startingRef = useRef(false);
   const recoverableFlightRef = useRef<RecordedFlight | null>(null);
@@ -163,13 +179,102 @@ export function useFlightTracking(
     [],
   );
 
+  const beginGpsRecording = useCallback(async (flight: RecordedFlight) => {
+    const storage = storageRef.current;
+    let previousIds: string[] = [];
+    if (storage.beginGpsRecording && storage.appendGpsJournal) {
+      previousIds = await storage.beginGpsRecording(flight);
+    } else {
+      await storage.saveActiveFlight(flight);
+    }
+    allowRecoverableStopRef.current = false;
+    setRecoverableStopAvailable(false);
+    gpsJournalRef.current = storage.appendGpsJournal
+      ? new GpsJournalBuffer(previousIds, (entries) => storage.appendGpsJournal!(flight.id, entries))
+      : null;
+    if (GPS_LOCAL_PREVIEW) {
+      diagnosticSessionRef.current = new GpsDiagnosticSession(flight.id, Date.now());
+    }
+  }, []);
+
+  const flushGpsJournal = useCallback(() => {
+    const journal = gpsJournalRef.current;
+    if (!journal?.hasPendingWrites()) return Promise.resolve();
+    return journal.flush().then(() => {
+      if (!journal.diagnostics().droppedCallbacks && !allowRecoverableStopRef.current) setStorageError(null);
+    });
+  }, []);
+
+  const handleGpsWriteFailure = useCallback((error: unknown) => {
+    const journal = gpsJournalRef.current;
+    if (error instanceof GpsOwnershipLost) {
+      const remaining = (journal?.pendingCount ?? 0) + (journal?.diagnostics().droppedCallbacks ?? 0);
+      activeFlightRef.current = null;
+      setActiveFlight(null);
+      updateStatus("ready");
+      setStorageError(`Le suivi a été repris dans un autre onglet. ${remaining} relevé(s) locaux en attente n’ont pas été sauvegardés.`);
+      void storageRef.current.getActiveFlight().then((flight) => {
+        if (!flight || statusRef.current === "recording") return;
+        const interrupted = interruptRecordedFlight(flight);
+        recoverableFlightRef.current = interrupted;
+        setRecoverableFlight(interrupted);
+      }).catch(() => undefined);
+    } else {
+      setStorageError(journal && journal.storageFailures >= 3
+        ? "Écritures GPS suspendues. Le vol pourra être terminé avec les relevés récupérables."
+        : "Enregistrement local temporairement indisponible");
+    }
+  }, [updateStatus]);
+
+  const scheduleGpsFlush = useCallback((immediately = false) => {
+    const journal = gpsJournalRef.current;
+    if (!journal?.canFlushAutomatically() || journal.isWriting) return;
+    if (flushTimerRef.current !== null) {
+      if (!immediately) return;
+      clearTimeout(flushTimerRef.current);
+    }
+    const write = () => {
+      flushTimerRef.current = null;
+      if (journal === gpsJournalRef.current && !duringStopRef.current && journal.canFlushAutomatically()) {
+        void flushGpsJournal().catch(handleGpsWriteFailure);
+      }
+    };
+    if (immediately) write();
+    else flushTimerRef.current = setTimeout(write, GPS_WRITE_DELAY_MS);
+  }, [flushGpsJournal, handleGpsWriteFailure]);
+
+  const getGpsDiagnostics = useCallback(() => gpsJournalRef.current?.diagnostics() ?? null, []);
+
+  const acceptGpsLifecycle = useCallback((event: GpsLifecycleEvent) => {
+    if (statusRef.current === "recording") diagnosticSessionRef.current?.event(event);
+  }, []);
+
+  const getGpsDiagnosticReport = useCallback((flightId?: string) => {
+    if (!GPS_LOCAL_PREVIEW) return null;
+    const session = diagnosticSessionRef.current;
+    if (statusRef.current === "recording" && session && (!flightId || session.flightId === flightId)) {
+      return session.report(getGpsDiagnostics(), null);
+    }
+    const completed = completedDiagnosticsRef.current;
+    if (completed && (!flightId || completed.flightId === flightId)) return completed;
+    try {
+      return readGpsDiagnosticReport(window.localStorage, flightId);
+    } catch {
+      return null;
+    }
+  }, [getGpsDiagnostics]);
+
   const persistCurrentFlight = useCallback(() => {
     const flight = activeFlightRef.current;
     if (!flight || statusRef.current !== "recording" || completionPromiseRef.current) {
       return Promise.resolve();
     }
+    if (gpsJournalRef.current) {
+      scheduleGpsFlush(true);
+      return Promise.resolve();
+    }
     return queueActiveFlightPersistence(flight);
-  }, [queueActiveFlightPersistence]);
+  }, [queueActiveFlightPersistence, scheduleGpsFlush]);
 
   useEffect(() => {
     let cancelled = false;
@@ -206,7 +311,8 @@ export function useFlightTracking(
           recoverableFlightRef.current = interrupted;
           setRecoverableFlight(interrupted);
         }
-        await storageRef.current.saveActiveFlight(interrupted);
+        // Recovery is a read. Only an explicit resume can take ownership
+        // and checkpoint the recovered tail of the raw journal.
       })
       .catch((error: unknown) => {
         console.error("Impossible de lire le vol actif", error);
@@ -270,7 +376,8 @@ export function useFlightTracking(
           updateStatus("ready");
           return false;
         }
-        await storageRef.current.saveActiveFlight(flight);
+        await beginGpsRecording(flight);
+        interruptionPendingRef.current = false;
         setStorageError(null);
         setCompletedFlight(null);
         applyActiveFlight(flight);
@@ -286,55 +393,194 @@ export function useFlightTracking(
     },
     [
       applyActiveFlight,
+      beginGpsRecording,
       isEnabled,
       storageReady,
       updateStatus,
     ],
   );
 
+  const acceptGpsEvent = useCallback((event: GpsAcquisitionEvent) => {
+    const flight = activeFlightRef.current;
+    if (!flight || statusRef.current !== "recording") return;
+    if (duringStopRef.current) {
+      if (duringStopRef.current.length < GPS_PENDING_LIMIT) duringStopRef.current.push(event);
+      else if (event.kind === "callback") stopOverflowRef.current++;
+      else interruptionPendingRef.current = true;
+      return;
+    }
+    if (event.kind === "interruption") {
+      interruptionPendingRef.current = true;
+      scheduleGpsFlush();
+      return;
+    }
+    const { callback } = event;
+    const journal = gpsJournalRef.current;
+    if (journal?.has(callback.id)) return;
+
+    const previousRecordedPoint = flight.points.at(-1);
+    const entry = evaluateGpsCallback(callback, previousRecordedPoint ?? null, interruptionPendingRef.current);
+    if (journal) {
+      if (!journal.enqueue(entry)) {
+        interruptionPendingRef.current = true;
+        setStorageError("File GPS pleine. Des relevés ne peuvent plus être conservés.");
+        return;
+      }
+      scheduleGpsFlush(journal.pendingCount >= GPS_WRITE_BATCH_SIZE);
+    }
+    if (!("point" in entry.result)) return;
+    interruptionPendingRef.current = false;
+    const recordedPoint = entry.result.point;
+    diagnosticSessionRef.current?.fix({
+      at: callback.receivedAt,
+      timestamp: recordedPoint.timestamp,
+      horizontal: recordedPoint.horizontalAccuracyMeters,
+      vertical: recordedPoint.verticalAccuracyMeters,
+      resumed: recordedPoint.firstFixAfterResume,
+    });
+    const point = callback.point ?? callback.raw;
+    const stableLength = flight.points.length;
+    const updatedPoints = [...flight.points, recordedPoint];
+    const tailStart = Math.max(0, stableLength - GPS_QUALITY_LOOKAHEAD);
+    classifyGpsTailInPlace(updatedPoints, tailStart);
+    assignFlightSegmentTailInPlace(updatedPoints, tailStart);
+    const nextFlight: RecordedFlight = {
+      ...flight,
+      updatedAt: Math.max(flight.updatedAt, recordedPoint.timestamp),
+      points: updatedPoints,
+    };
+    const nextPoints = [...pointsRef.current, point];
+    const nextMetrics: FlightMetrics = {
+      ...metricsRef.current,
+      altitude: point.altitude,
+      verticalSpeed: estimateVerticalSpeed(nextFlight.points.slice(-5).map(recordedFlightPointToGeoPoint), 5),
+      groundSpeed: point.speed,
+      heading: point.heading,
+      distanceKm:
+        metricsRef.current.distanceKm +
+        (previousRecordedPoint
+          ? recordedFlightSegmentDistance(
+              previousRecordedPoint,
+              recordedPoint,
+            ) / 1000
+          : 0),
+      lastUpdated: point.timestamp,
+    };
+    activeFlightRef.current = nextFlight;
+    pointsRef.current = nextPoints;
+    metricsRef.current = nextMetrics;
+    setActiveFlight(nextFlight);
+    setPoints(nextPoints);
+    setMetrics(nextMetrics);
+  }, [scheduleGpsFlush]);
+
   const completeFlight = useCallback(
     async (flight: RecordedFlight): Promise<RecordedFlight | null> => {
       const scope = getRuntimeDataScope();
       const preparedStartName = loadPreparationDraft()?.launchSite?.name;
-      const finalized = flight.status === "COMPLETED" ? flight : finalizeRecordedFlight(
-        flight,
-        flight.status === "INTERRUPTED"
-          ? flight.points.at(-1)?.timestamp ?? flight.startedAt
-          : Date.now(),
-      );
-      const completed = withRecordedFlightLocationFallbacks(finalized, preparedStartName);
-      try {
-        if (flight.status === "RECORDING") await queueActiveFlightPersistence(flight);
-        await persistenceChainRef.current.catch(() => undefined);
-        await storageRef.current.completeFlight(completed);
-        // Metadata projection is repairable from the durable completed record.
-        // Its failure must not turn a successful local commit into a failed stop.
-        try { persistRecordedFlightInJournal(completed); } catch { /* Best effort. */ }
-        activeFlightRef.current = null;
-        setActiveFlight(null);
-        recoverableFlightRef.current = null;
-        setRecoverableFlight(null);
-        setCompletedFlight(completed);
-        updateStatus("stopped");
-        setStorageError(null);
-        // Detached from the local commit and navigation. Only patch labels in
-        // the original scope, preserving edits made during the request.
-        if (getRuntimeDataScope() === scope) {
-          void enrichRecordedFlightLocations(completed, storageRef.current, preparedStartName).then((updated) => {
-            if (updated && getRuntimeDataScope() === scope) setCompletedFlight((current) => current?.id === updated.id ? updated : current);
-          }).catch(error => console.warn("[Flight locations] Enrichissement différé", error));
+      const journal = flight.status === "RECORDING" ? gpsJournalRef.current : null;
+    const requestedStop = Date.now();
+    const degradedRequested = allowRecoverableStopRef.current;
+    if (journal) {
+      if (flushTimerRef.current !== null) clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
+      duringStopRef.current = [];
+      stopOverflowRef.current = 0;
+    }
+    let completed: RecordedFlight;
+    let savingArchive = false;
+    try {
+      let source = flight;
+      if (journal) {
+        try {
+          await flushGpsJournal();
+        } catch (error) {
+          if (!degradedRequested || error instanceof GpsOwnershipLost) throw error;
+          savingArchive = true;
         }
-        return completed;
-      } catch (error) {
-        console.error("Impossible de finaliser le vol", error);
-        setStorageError(
-          "Le vol reste conservé comme actif. Réessayez avant de fermer.",
-        );
+        // An earlier attempt may have flushed the journal successfully, then
+        // failed to allocate a second copy of the complete trace.
+        savingArchive ||= degradedRequested;
+        if (savingArchive) {
+          const durable = await storageRef.current.getActiveFlight();
+          if (!durable || durable.id !== flight.id) throw new GpsOwnershipLost();
+          source = durable;
+        }
+        const unconfirmedCallbacks = journal.pendingCount + (journal.diagnostics().droppedCallbacks ?? 0);
+        if (unconfirmedCallbacks) {
+          source = { ...source, gpsCaptureLoss: {
+            unconfirmedCallbacks: unconfirmedCallbacks + (source.gpsCaptureLoss?.unconfirmedCallbacks ?? 0),
+          } };
+        }
+      } else if (source.status === "RECORDING") {
+        await queueActiveFlightPersistence(source);
+      }
+      const finalized = source.status === "COMPLETED" ? source : finalizeRecordedFlight(
+        source,
+        source.status === "INTERRUPTED" || savingArchive
+          ? source.points.at(-1)?.timestamp ?? source.startedAt
+          : requestedStop,
+      );
+      completed = withRecordedFlightLocationFallbacks(finalized, preparedStartName);
+      await persistenceChainRef.current.catch(() => undefined);
+      await storageRef.current.completeFlight(completed, savingArchive);
+      const diagnostics = diagnosticSessionRef.current;
+      if (diagnostics?.flightId === completed.id) {
+        const report = diagnostics.report(journal?.diagnostics() ?? null, completed.endedAt);
+        completedDiagnosticsRef.current = report;
+        diagnosticSessionRef.current = null;
+        try {
+          saveGpsDiagnosticReport(window.localStorage, report);
+        } catch {
+          // A full browser store must not turn a committed flight into a failed stop.
+          // The export remains available in this runtime.
+        }
+      }
+      duringStopRef.current = null;
+      setRecoverableStopAvailable(false);
+      // Metadata projection is repairable from the durable completed record.
+      // Its failure must not turn a successful local commit into a failed stop.
+      try { persistRecordedFlightInJournal(completed); } catch { /* Best effort. */ }
+      activeFlightRef.current = null;
+      setActiveFlight(null);
+      recoverableFlightRef.current = null;
+      setRecoverableFlight(null);
+      setCompletedFlight(completed);
+      updateStatus("stopped");
+      setStorageError(completed.gpsCaptureLoss?.unconfirmedCallbacks
+        ? `Trace GPS partielle : ${completed.gpsCaptureLoss.unconfirmedCallbacks} relevé(s) non sauvegardé(s).`
+        : null);
+      // Detached from the local commit and navigation. Only patch labels in
+      // the original scope, preserving edits made during the request.
+      if (getRuntimeDataScope() === scope) {
+        void enrichRecordedFlightLocations(completed, storageRef.current, preparedStartName).then((updated) => {
+          if (updated && getRuntimeDataScope() === scope) setCompletedFlight((current) => current?.id === updated.id ? updated : current);
+        }).catch(error => console.warn("[Flight locations] Enrichissement différé", error));
+      }
+      return completed;
+    } catch (error) {
+      const buffered = duringStopRef.current;
+      duringStopRef.current = null;
+      if (error instanceof GpsOwnershipLost) {
+        if (buffered) journal?.noteDropped(buffered.filter(event => event.kind === "callback").length + stopOverflowRef.current);
+        handleGpsWriteFailure(error);
         return null;
       }
-    },
-    [queueActiveFlightPersistence, updateStatus],
-  );
+      if (buffered) for (const event of buffered) acceptGpsEvent(event);
+      if (stopOverflowRef.current) {
+        journal?.noteDropped(stopOverflowRef.current);
+        interruptionPendingRef.current = true;
+      }
+      if (journal) {
+        allowRecoverableStopRef.current = true;
+        setRecoverableStopAvailable(true);
+      }
+      setStorageError(journal && !savingArchive
+        ? "Échec de l’arrêt. Réessayez pour sauvegarder le vol récupérable. Certains relevés peuvent manquer."
+        : "Le vol reste conservé comme actif. Réessayez avant de fermer.");
+      return null;
+    }
+  }, [acceptGpsEvent, flushGpsJournal, handleGpsWriteFailure, queueActiveFlightPersistence, updateStatus]);
 
   const completeFlightOnce = useCallback(
     (flight: RecordedFlight): Promise<RecordedFlight | null> => {
@@ -357,27 +603,31 @@ export function useFlightTracking(
   }, [completeFlightOnce]);
 
   const resumeInterruptedFlight = useCallback(() => {
-    if (!recoverableFlight || recoverableFlight.status === "COMPLETED" || completionPromiseRef.current) return;
+    if (!recoverableFlight || recoverableFlight.status === "COMPLETED" ||
+        completionPromiseRef.current || startingRef.current) return;
+    startingRef.current = true;
     const resumed = resumeRecordedFlight(recoverableFlight);
-    recoverableFlightRef.current = null;
-    setRecoverableFlight(null);
-    applyActiveFlight(resumed);
-    void queueActiveFlightPersistence(resumed);
-  }, [
-    applyActiveFlight,
-    queueActiveFlightPersistence,
-    recoverableFlight,
-  ]);
+    void beginGpsRecording(resumed).then(() => {
+      interruptionPendingRef.current = true;
+      recoverableFlightRef.current = null;
+      setRecoverableFlight(null);
+      setStorageError(null);
+      applyActiveFlight(resumed);
+    }).catch(() => {
+      setStorageError("Impossible de reprendre le vol actif. Réessayez.");
+    }).finally(() => { startingRef.current = false; });
+  }, [applyActiveFlight, beginGpsRecording, recoverableFlight]);
 
   const completeInterruptedFlight = useCallback(async () => {
-    if (!recoverableFlight) return null;
+    if (!recoverableFlight || startingRef.current) return null;
     return completeFlightOnce(recoverableFlight);
   }, [completeFlightOnce, recoverableFlight]);
 
   const abandonInterruptedFlight = useCallback(async () => {
+    if (startingRef.current || completionPromiseRef.current) return false;
     if (!recoverableFlight) return true;
     try {
-      await storageRef.current.clearActiveFlight();
+      await storageRef.current.clearActiveFlight(recoverableFlight.id);
       recoverableFlightRef.current = null;
       setRecoverableFlight(null);
       setStorageError(null);
@@ -404,42 +654,10 @@ export function useFlightTracking(
   }, [updateStatus]);
 
   const addPoint = useCallback((point: GeoPoint) => {
-    const flight = activeFlightRef.current;
-    if (!flight || statusRef.current !== "recording" || completionPromiseRef.current) return;
-
-    const recordedPoint = geoPointToRecordedFlightPoint(point);
-    const result = appendRecordedFlightPoint(flight, recordedPoint);
-    if (!result.acceptance.accepted) return;
-
-    const previousRecordedPoint = flight.points.at(-1);
-    const nextFlight = {
-      ...result.flight,
-      points: assignFlightSegmentIds(classifyGpsTraceQuality(result.flight.points)),
-    };
-    const nextPoints = [...pointsRef.current, point];
-    const nextMetrics: FlightMetrics = {
-      ...metricsRef.current,
-      altitude: point.altitude,
-      verticalSpeed: estimateVerticalSpeed(nextFlight.points.slice(-5).map(recordedFlightPointToGeoPoint), 5),
-      groundSpeed: point.speed,
-      heading: point.heading,
-      distanceKm:
-        metricsRef.current.distanceKm +
-        (previousRecordedPoint
-          ? recordedFlightSegmentDistance(
-              previousRecordedPoint,
-              recordedPoint,
-            ) / 1000
-          : 0),
-      lastUpdated: point.timestamp,
-    };
-    activeFlightRef.current = nextFlight;
-    pointsRef.current = nextPoints;
-    metricsRef.current = nextMetrics;
-    setActiveFlight(nextFlight);
-    setPoints(nextPoints);
-    setMetrics(nextMetrics);
-  }, []);
+    acceptGpsEvent({ kind: "callback", callback: {
+      id: crypto.randomUUID(), source: "web", raw: point, point, receivedAt: Date.now(),
+    } });
+  }, [acceptGpsEvent]);
 
   useEffect(() => {
     if (status !== "recording" || !activeFlightRef.current) return;
@@ -461,6 +679,16 @@ export function useFlightTracking(
   useEffect(() => {
     const intervalId = window.setInterval(() => {
       void persistCurrentFlight();
+      const flight = activeFlightRef.current;
+      const storage = storageRef.current;
+      if (flight && !duringStopRef.current && gpsJournalRef.current &&
+          !gpsJournalRef.current.canFlushAutomatically() && document.visibilityState === "visible") {
+        void storage.ownsGpsRecording?.(flight.id).then((owns) => {
+          if (!owns && activeFlightRef.current?.id === flight.id && !duringStopRef.current) {
+            handleGpsWriteFailure(new GpsOwnershipLost());
+          }
+        }).catch(() => undefined);
+      }
     }, PERSIST_INTERVAL_MS);
     const forcePersistence = () => {
       void persistCurrentFlight();
@@ -474,15 +702,18 @@ export function useFlightTracking(
       window.clearInterval(intervalId);
       window.removeEventListener("pagehide", forcePersistence);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (flushTimerRef.current !== null) clearTimeout(flushTimerRef.current);
+      flushTimerRef.current = null;
       forcePersistence();
     };
-  }, [persistCurrentFlight]);
+  }, [handleGpsWriteFailure, persistCurrentFlight]);
 
   return {
     status,
     isTracking: status === "recording",
     storageReady,
     storageError,
+    recoverableStopAvailable,
     points,
     metrics,
     activeFlight,
@@ -498,5 +729,9 @@ export function useFlightTracking(
     ignoreInterruptedFlight,
     dismissCompletedFlight,
     addPoint,
+    acceptGpsEvent,
+    acceptGpsLifecycle,
+    getGpsDiagnosticReport,
+    getGpsDiagnostics,
   };
 }

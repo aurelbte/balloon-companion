@@ -6,6 +6,7 @@ import {
   useEffect,
   type ReactNode,
 } from "react";
+import { GPS_LOCAL_PREVIEW } from "../lib/gpsLocalPreview";
 import { useFlightTracking } from "../hooks/useFlightTracking";
 import { useGeolocation } from "../hooks/useGeolocation";
 import { useWakeLock } from "../hooks/useWakeLock";
@@ -18,29 +19,27 @@ type FlightRuntimeValue = {
 const FlightRuntimeContext = createContext<FlightRuntimeValue | null>(null);
 
 export function FlightRuntimeProvider({ children }: { children: ReactNode }) {
+  const tracking = useFlightTracking();
   const geolocation = useGeolocation({
     enableHighAccuracy: true,
     maximumAge: 1000,
     timeout: 10000,
     enableDevelopmentTestMode: true,
+    onAcquisition: tracking.acceptGpsEvent,
+    onGpsLifecycle: GPS_LOCAL_PREVIEW ? tracking.acceptGpsLifecycle : undefined,
+    recoverSilentWatch: true,
   });
-  const tracking = useFlightTracking();
   useWakeLock(tracking.isTracking);
 
+  const { getGpsDiagnostics } = tracking;
   useEffect(() => {
-    if (
-      tracking.isTracking &&
-      geolocation.point &&
-      !geolocation.isStale
-    ) {
-      tracking.addPoint(geolocation.point);
-    }
-  }, [
-    geolocation.isStale,
-    geolocation.point,
-    tracking.addPoint,
-    tracking.isTracking,
-  ]);
+    const report = (event: Event) => {
+      const receive = (event as CustomEvent<unknown>).detail;
+      if (typeof receive === "function") receive(getGpsDiagnostics());
+    };
+    window.addEventListener("bc:gps-diagnostics", report);
+    return () => window.removeEventListener("bc:gps-diagnostics", report);
+  }, [getGpsDiagnostics]);
 
   return (
     <FlightRuntimeContext.Provider value={{ geolocation, tracking }}>

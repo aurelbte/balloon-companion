@@ -1,6 +1,8 @@
+import { materializeArchivedFlight } from "../recordedFlightStorage.ts";
+import type { RecordedFlight } from "../recordedFlight.ts";
 import { BALLOON_DOCUMENT_DB_NAME, BALLOON_DOCUMENT_FILES_STORE, BALLOON_DOCUMENTS_STORE } from "../balloonDocumentStorage.ts";
 import { FLIGHT_COMPLETION_STORAGE_KEY } from "../flightCompletionStorage.ts";
-import { RECORDED_FLIGHT_DB_NAME, RECORDED_FLIGHTS_STORE } from "../recordedFlightStorage.ts";
+import { RECORDED_FLIGHT_DB_NAME, RECORDED_FLIGHTS_STORE } from "../recordedFlightDatabase.ts";
 import { guestBusinessStorageKey, scopedIndexedDbName } from "./dataScopeRuntime.ts";
 
 export const SINGLETONS = [
@@ -101,10 +103,14 @@ export async function openExistingGuestSource(factory: IDBFactory, name: string)
   });
 }
 export async function readSourceRows(db: IDBDatabase, store: string): Promise<Record<string, unknown>[]> {
-  return new Promise((resolve, reject) => {
+  const rows = await new Promise<Record<string, unknown>[]>((resolve, reject) => {
     const tx = db.transaction(store, "readonly"), request = tx.objectStore(store).getAll();
     tx.oncomplete = () => resolve(request.result); tx.onabort = tx.onerror = () => reject(tx.error ?? new Error("SOURCE_READ_FAILED"));
   });
+  if (store !== RECORDED_FLIGHTS_STORE) return rows;
+  return Promise.all(rows.map(async row => typeof row.gpsArchiveOwner === "string"
+    ? { ...await materializeArchivedFlight(db, row as unknown as RecordedFlight) }
+    : row));
 }
 
 async function readDocumentSource(db: IDBDatabase): Promise<{ values: Record<string, unknown>[]; files: Record<string, unknown>[] }> {

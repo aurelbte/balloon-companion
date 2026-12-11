@@ -58,7 +58,7 @@ export async function readBrowserCloudSyncEvidence(scope: `USER:${string}`, runt
   if (!factory.databases) throw new Error("DATABASE_ENUMERATION_UNAVAILABLE");
   const names = await withLocalSyncInspectionTimeout(factory.databases());
   const read = (name: string, store: string) => readExistingSyncStore(factory, names, scopedIndexedDbName(scope, name), store, value => name === "balloon-companion-flights" ? {
-    id: value.id, status: value.status, pointsValid: Array.isArray(value.points), pointCount: Array.isArray(value.points) ? value.points.length : null,
+    id: value.id, status: value.status, pointsValid: Array.isArray(value.points), pointCount: typeof value.gpsArchivePointCount === "number" ? value.gpsArchivePointCount : Array.isArray(value.points) ? value.points.length : null,
     __balloonDeleted: value.__balloonDeleted, __balloonPendingSync: value.__balloonPendingSync,
   } : value);
   const [mutations, metadata, documents, flights, tracks] = await Promise.all([

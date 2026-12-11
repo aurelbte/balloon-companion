@@ -1,10 +1,13 @@
+import { materializeArchivedFlight } from "../recordedFlightStorage.ts";
+import type { RecordedFlight } from "../recordedFlight.ts";
+import { readSourceRows } from "./guestImportManifest.ts";
 import {
   BALLOON_DOCUMENT_DB_NAME,
   BALLOON_DOCUMENT_FILES_STORE,
   BALLOON_DOCUMENTS_STORE,
 } from "../balloonDocumentStorage.ts";
 import { FLIGHT_COMPLETION_STORAGE_KEY } from "../flightCompletionStorage.ts";
-import { RECORDED_FLIGHT_DB_NAME, RECORDED_FLIGHTS_STORE } from "../recordedFlightStorage.ts";
+import { RECORDED_FLIGHT_DB_NAME, RECORDED_FLIGHTS_STORE, openRecordedFlightDatabase } from "../recordedFlightDatabase.ts";
 import type { KeyValueStorage } from "./deviceIdentity.ts";
 import { scopedBusinessStorageKey, scopedIndexedDbName } from "./dataScopeRuntime.ts";
 
@@ -92,16 +95,12 @@ export class BrowserLocalDataMigrationRepository implements LocalDataMigrationRe
 
   private runtimeDatabase(scope: `USER:${string}`, collection: "flights" | "documents"): Promise<IDBDatabase> {
     const name = scopedIndexedDbName(scope, collection === "flights" ? RECORDED_FLIGHT_DB_NAME : BALLOON_DOCUMENT_DB_NAME);
+    if (collection === "flights") return openRecordedFlightDatabase(this.factory, name);
     return new Promise((resolve, reject) => {
       const request = this.factory.open(name, 1);
       request.onupgradeneeded = () => {
-        if (collection === "flights") {
-          if (!request.result.objectStoreNames.contains(RECORDED_FLIGHTS_STORE)) request.result.createObjectStore(RECORDED_FLIGHTS_STORE, { keyPath: "id" });
-          if (!request.result.objectStoreNames.contains("activeFlight")) request.result.createObjectStore("activeFlight", { keyPath: "key" });
-        } else {
-          if (!request.result.objectStoreNames.contains(BALLOON_DOCUMENTS_STORE)) request.result.createObjectStore(BALLOON_DOCUMENTS_STORE, { keyPath: "id" }).createIndex("balloonId", "balloonId", { unique: false });
-          if (!request.result.objectStoreNames.contains(BALLOON_DOCUMENT_FILES_STORE)) request.result.createObjectStore(BALLOON_DOCUMENT_FILES_STORE, { keyPath: "documentId" });
-        }
+        if (!request.result.objectStoreNames.contains(BALLOON_DOCUMENTS_STORE)) request.result.createObjectStore(BALLOON_DOCUMENTS_STORE, { keyPath: "id" }).createIndex("balloonId", "balloonId", { unique: false });
+        if (!request.result.objectStoreNames.contains(BALLOON_DOCUMENT_FILES_STORE)) request.result.createObjectStore(BALLOON_DOCUMENT_FILES_STORE, { keyPath: "documentId" });
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -117,7 +116,7 @@ export class BrowserLocalDataMigrationRepository implements LocalDataMigrationRe
     });
     const flightsDatabase = await openExisting(this.factory, RECORDED_FLIGHT_DB_NAME);
     const flights = flightsDatabase && flightsDatabase.objectStoreNames.contains(RECORDED_FLIGHTS_STORE)
-      ? (await readAll(flightsDatabase, RECORDED_FLIGHTS_STORE)).filter((value): value is { id: string } => Boolean(value && typeof value === "object" && typeof (value as { id?: unknown }).id === "string")).map((value) => ({ collection: "flights", id: value.id, value } satisfies MigrationRecord))
+      ? (await readSourceRows(flightsDatabase, RECORDED_FLIGHTS_STORE)).filter((value): value is Record<string, unknown> & { id: string } => typeof value?.id === "string").map((value) => ({ collection: "flights", id: value.id, value } satisfies MigrationRecord))
       : [];
     flightsDatabase?.close();
     const documentsDatabase = await openExisting(this.factory, BALLOON_DOCUMENT_DB_NAME);
@@ -141,9 +140,11 @@ export class BrowserLocalDataMigrationRepository implements LocalDataMigrationRe
     }
     if (collection === "flights") {
       const database = await this.runtimeDatabase(scope, collection);
-      const value = await requestValue(database.transaction(RECORDED_FLIGHTS_STORE, "readonly").objectStore(RECORDED_FLIGHTS_STORE).get(id));
-      database.close();
-      return value ? { collection, id, value } : null;
+      try {
+        const value = await requestValue(database.transaction(RECORDED_FLIGHTS_STORE, "readonly").objectStore(RECORDED_FLIGHTS_STORE).get(id));
+        if (!value) return null;
+        return { collection, id, value: await materializeArchivedFlight(database, value as RecordedFlight) };
+      } finally { database.close(); }
     }
     if (collection === "documents") {
       const database = await this.runtimeDatabase(scope, collection);
@@ -190,9 +191,9 @@ export class BrowserLocalDataMigrationRepository implements LocalDataMigrationRe
     if (collection === "preferences") return PREFERENCE_KEYS.flatMap((id) => { const value = this.storage.getItem(scopedBusinessStorageKey(scope, id)); return value === null ? [] : [{ collection, id, value }]; });
     if (collection === "flights") {
       const database = await this.runtimeDatabase(scope, collection);
-      const values = await readAll(database, RECORDED_FLIGHTS_STORE);
+      const values = await readSourceRows(database, RECORDED_FLIGHTS_STORE);
       database.close();
-      return values.filter((value): value is { id: string } => Boolean(value && typeof value === "object" && typeof (value as { id?: unknown }).id === "string")).map((value) => ({ collection, id: value.id, value }));
+      return values.filter((value): value is Record<string, unknown> & { id: string } => typeof value?.id === "string").map((value) => ({ collection, id: value.id, value }));
     }
     if (collection === "documents") {
       const database = await this.runtimeDatabase(scope, collection);

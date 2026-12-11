@@ -43,8 +43,8 @@ function breakReason(
     current.firstFixAfterResume === true ||
     current.qualityReason === "BACKGROUND_RESUME"
   ) return "BACKGROUND";
-  const delta = current.deltaTimeSincePreviousPoint ?? current.timestamp - previous.timestamp;
-  if (delta >= gapMilliseconds || current.qualityReason === "TIME_GAP") return "TIME_GAP";
+  const delta = current.timestamp - previous.timestamp;
+  if (delta >= gapMilliseconds) return "TIME_GAP";
   return null;
 }
 
@@ -55,11 +55,11 @@ function summarizeSegment(
 ): FlightSegment {
   const statisticPoints = points.filter(({ quality }) => quality === undefined || quality === "VALID");
   let distanceMeters = 0;
-  for (let index = 1; index < statisticPoints.length; index += 1) {
-    const previous = statisticPoints[index - 1];
-    const current = statisticPoints[index];
-    const previousIndex = points.indexOf(previous);
-    if (points[previousIndex + 1] === current) {
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1];
+    const current = points[index];
+    if ((previous.quality === undefined || previous.quality === "VALID") &&
+        (current.quality === undefined || current.quality === "VALID")) {
       distanceMeters += recordedFlightSegmentDistance(previous, current);
     }
   }
@@ -110,6 +110,22 @@ export function buildFlightSegments(
   return segments;
 }
 
-export function assignFlightSegmentIds(points: readonly RecordedFlightPoint[]): RecordedFlightPoint[] {
-  return buildFlightSegments(points).flatMap(({ points: segmentPoints }) => segmentPoints);
+export function assignFlightSegmentIds(
+  points: readonly RecordedFlightPoint[],
+  unchangedPrefix = 0,
+): RecordedFlightPoint[] {
+  const assigned = [...points];
+  assignFlightSegmentTailInPlace(assigned, unchangedPrefix);
+  return assigned;
+}
+
+export function assignFlightSegmentTailInPlace(points: RecordedFlightPoint[], unchangedPrefix: number): void {
+  const prefixSegment = points[unchangedPrefix - 1]?.segmentId?.match(/^segment-(\d+)$/);
+  const start = prefixSegment ? unchangedPrefix : 0;
+  let segmentNumber = prefixSegment ? Number(prefixSegment[1]) : 1;
+  for (let index = start; index < points.length; index++) {
+    const point = points[index];
+    if (index > 0 && breakReason(points[index - 1], point, DEFAULT_GAP_MILLISECONDS)) segmentNumber++;
+    points[index] = { ...point, segmentId: `segment-${segmentNumber}` };
+  }
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { GPS_LOCAL_PREVIEW } from "../../lib/gpsLocalPreview";
+import GpsDiagnosticExportButton from "../../components/flight/GpsDiagnosticExportButton";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -175,6 +177,10 @@ function FlightCompleteContent() {
           <p className={styles.gpsDuration}><span>Durée GPS</span><strong>{formatDuration(activeFlight.durationMinutes)}</strong></p>
           <div className={styles.officialDuration}><span>Durée au carnet</span><div><button type="button" aria-label="Réduire la durée officielle de 1 minute" onClick={() => setOfficialDuration(adjustOfficialDurationMinutes(displayedOfficialDuration, -1))}><ChevronDown size={30} /></button><strong>{formatDuration(displayedOfficialDuration)}</strong><button type="button" aria-label="Augmenter la durée officielle de 1 minute" onClick={() => setOfficialDuration(adjustOfficialDurationMinutes(displayedOfficialDuration, 1))}><ChevronUp size={30} /></button></div></div>
           <fieldset className={styles.flightRole}><legend>Fonction pendant ce vol</legend>{(["PIC", "DUAL", "FI_B", "FE_B", "NON_PILOT"] as const).map((value) => <label key={value}><input type="radio" name="flight-role" checked={role === value} onChange={() => setRole(value)} /><span>{FLIGHT_ROLE_LABELS[value]}</span></label>)}</fieldset>
+          {!!activeFlight.gpsCaptureLoss?.unconfirmedCallbacks && (
+            <p role="status">Trace GPS partielle. {activeFlight.gpsCaptureLoss.unconfirmedCallbacks} relevé(s) reçus n’ont pas pu être sauvegardés.</p>
+          )}
+          {GPS_LOCAL_PREVIEW && <GpsDiagnosticExportButton flightId={requestedFlightId ?? activeFlight.id} />}
           {saveError && <p role="alert" style={{ color: "var(--bc-danger)" }}>{saveError}</p>}
           <div className={styles.completionActions}><button type="button" disabled={!role} onClick={confirm}>{role === "NON_PILOT" ? "Conserver uniquement dans le Journal" : "Ajouter au carnet"}</button><button type="button" onClick={leaveForLater}>Plus tard</button></div>
         </section>

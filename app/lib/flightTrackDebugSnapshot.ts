@@ -98,7 +98,7 @@ export async function getFlightTrackDebugSnapshot(input: FlightTrackDebugInput) 
     flights: flights.rows.filter(flight => flight.status === "COMPLETED" && typeof flight.id === "string" && Array.isArray(flight.points) && flight.points.length > 0).map(flight => ({
       flightId: abbreviation(flight.id as string),
       status: "COMPLETED",
-      pointCount: (flight.points as unknown[]).length,
+      pointCount: number(flight.gpsArchivePointCount) ?? (flight.points as unknown[]).length,
       jobs: jobs.rows.filter(job => job.flightId === flight.id && job.scope === scope && job.userId === scope.slice(5)).map(job => ({
         operation: code(job.operation), status: code(job.status), attempts: number(job.attempts),
         lastErrorCode: code(job.lastErrorCode), lastErrorCategory: code(job.lastErrorCategory), nextEligibleRetryAt: date(job.nextEligibleRetryAt),

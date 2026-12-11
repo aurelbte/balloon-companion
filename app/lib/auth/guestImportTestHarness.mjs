@@ -30,6 +30,38 @@ export function memoryFactory() {
     function start() { if (!busy && queue.length) { busy = true; queue.shift()(); } }
     return db;
   }
-  return { peek: name => databases.get(name), databases: async () => [...databases.keys()].map(name => ({ name, version: 1 })), db(name) { if (!databases.has(name)) databases.set(name, database(name)); return databases.get(name); },
-    open(name) { const r = {}; queueMicrotask(() => { const fresh = !databases.has(name); r.result = this.db(name); if (fresh) { let abort = false; r.transaction = { abort() { abort = true; } }; r.onupgradeneeded?.(); if (abort) { databases.delete(name); r.error = Error('aborted upgrade'); r.onerror?.(); return; } } r.onsuccess?.(); }); return r; } };
+  return {
+    peek: name => databases.get(name),
+    databases: async () => [...databases.values()].map(({ name, version }) => ({ name, version })),
+    db(name) {
+      if (!databases.has(name)) databases.set(name, { ...database(name), version: 1 });
+      return databases.get(name);
+    },
+    open(name, version) {
+      const r = {};
+      queueMicrotask(() => {
+        const fresh = !databases.has(name);
+        r.result = this.db(name);
+        if (!fresh && version !== undefined && version < r.result.version) {
+          r.error = new DOMException('Version trop ancienne', 'VersionError');
+          r.onerror?.();
+          return;
+        }
+        if (fresh || (version !== undefined && version > r.result.version)) {
+          let abort = false;
+          r.transaction = { abort() { abort = true; } };
+          r.onupgradeneeded?.();
+          if (abort) {
+            if (fresh) databases.delete(name);
+            r.error = Error('aborted upgrade');
+            r.onerror?.();
+            return;
+          }
+          r.result.version = version ?? 1;
+        }
+        r.onsuccess?.();
+      });
+      return r;
+    },
+  };
 }

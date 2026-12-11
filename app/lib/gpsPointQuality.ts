@@ -166,15 +166,28 @@ export function classifyGpsPointQuality(
   return VALID;
 }
 
+// The longest look-ahead used by classifyGpsPointQuality is 12 fixes.
+export const GPS_QUALITY_LOOKAHEAD = 12;
+
 export function classifyGpsTraceQuality(
   points: readonly RecordedFlightPoint[],
+  stableLength = 0,
 ): RecordedFlightPoint[] {
-  return points.map((point, index) => {
+  const classified = [...points];
+  classifyGpsTailInPlace(classified, Math.max(0, stableLength - GPS_QUALITY_LOOKAHEAD));
+  return classified;
+}
+
+// The input array belongs to the current projection. Existing point objects
+// can be shared with a previous React render and are never mutated.
+export function classifyGpsTailInPlace(points: RecordedFlightPoint[], start: number): void {
+  for (let index = start; index < points.length; index++) {
+    const point = points[index];
     const classification = classifyGpsPointQuality(
-      points.slice(0, index),
+      points.slice(Math.max(0, index - GPS_QUALITY_LOOKAHEAD), index),
       point,
-      points.slice(index + 1),
+      points.slice(index + 1, index + 1 + GPS_QUALITY_LOOKAHEAD),
     );
-    return { ...point, quality: classification.quality, qualityReason: classification.reason };
-  });
+    points[index] = { ...point, quality: classification.quality, qualityReason: classification.reason };
+  }
 }

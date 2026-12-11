@@ -1,6 +1,6 @@
 import { BALLOON_DOCUMENT_DB_NAME, BALLOON_DOCUMENTS_STORE } from "../balloonDocumentStorage.ts";
 import { FLIGHT_COMPLETION_STORAGE_KEY } from "../flightCompletionStorage.ts";
-import { RECORDED_FLIGHT_DB_NAME, RECORDED_FLIGHTS_STORE } from "../recordedFlightStorage.ts";
+import { RECORDED_FLIGHT_DB_NAME, RECORDED_FLIGHTS_STORE } from "../recordedFlightDatabase.ts";
 import type { KeyValueStorage } from "./deviceIdentity.ts";
 import type { AuthSnapshot } from "./types.ts";
 

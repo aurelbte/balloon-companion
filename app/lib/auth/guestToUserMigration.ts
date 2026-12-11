@@ -1,7 +1,7 @@
 import { balloonRegistrationKey } from "../balloons.ts";
 import { BALLOON_DOCUMENT_DB_NAME, BALLOON_DOCUMENT_FILES_STORE, BALLOON_DOCUMENTS_STORE } from "../balloonDocumentStorage.ts";
 import { FLIGHT_COMPLETION_STORAGE_KEY } from "../flightCompletionStorage.ts";
-import { RECORDED_FLIGHT_DB_NAME, RECORDED_FLIGHTS_STORE } from "../recordedFlightStorage.ts";
+import { RECORDED_FLIGHT_DB_NAME, RECORDED_FLIGHTS_STORE, openRecordedFlightDatabase } from "../recordedFlightDatabase.ts";
 import { IndexedDbSyncOutboxStorage } from "../syncOutbox.ts";
 import { PILOT_QUALIFICATIONS_STORAGE_KEY } from "../pilotQualificationsStorage.ts";
 import { normalizeQualificationProfile, type QualificationProfile } from "../pilotQualifications.ts";
@@ -199,7 +199,9 @@ async function copyIndexedDbCollection(input: Readonly<{ factory: IDBFactory; ma
   const entries = input.manifest.entries.filter(e => e.kind === input.domain);
   if (!entries.length) return 0;
   input.assertCurrent();
-  const destination = await open(input.factory, input.destination, [input.store, ...(input.relatedFileStore ? [input.relatedFileStore] : []), ...(input.domain === "flight" ? ["activeFlight"] : [])]);
+  const destination = await (input.domain === "flight"
+    ? openRecordedFlightDatabase(input.factory, input.destination)
+    : open(input.factory, input.destination, [input.store, ...(input.relatedFileStore ? [input.relatedFileStore] : [])]));
   try {
     input.assertCurrent();
     const known = await request(destination.transaction(input.store, "readonly").objectStore(input.store).getAll()) as Record<string, unknown>[];

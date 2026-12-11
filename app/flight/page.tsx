@@ -1,5 +1,7 @@
 "use client";
 
+import GpsDiagnosticExportButton from "../components/flight/GpsDiagnosticExportButton";
+import { GPS_LOCAL_PREVIEW } from "../lib/gpsLocalPreview";
 import type { PreparationPowerLineState } from "../lib/preparationPowerLines";
 import { authorizeWeatherLaunch, launchNeedsWeatherConfirmation } from "../lib/weather/weatherLaunch";
 import { getTrajectoryAnalysisRequest } from "../lib/trajectory/projectionStorage";
@@ -243,6 +245,7 @@ export default function FlightPage() {
   }, [demoFlightEnding, router]);
 
   useEffect(() => {
+    if (GPS_LOCAL_PREVIEW) return;
     const airport = loadAviationPreferences()?.airportIcao ?? null;
     if (!airport) return;
     return startCockpitAviationRefresh(airport, {
@@ -294,6 +297,7 @@ export default function FlightPage() {
     stopTracking,
     storageReady,
     storageError,
+    recoverableStopAvailable,
     activeFlight,
     recoverableFlight,
     completedFlight,
@@ -376,6 +380,14 @@ export default function FlightPage() {
     // Best effort only: the actual IndexedDB commit remains the start authority.
     void refreshStorageEstimate();
     const hasFreshLocalPosition = (geoState === "active" || geoState === "simulation") && !isStale && currentPosition !== null;
+    if (GPS_LOCAL_PREVIEW) {
+      if (hasFreshLocalPosition) await startTracking(currentPosition);
+      else {
+        markAcquiring();
+        requestPermission();
+      }
+      return;
+    }
     if (shouldStartGpslessTargetedLiveFlight(window.location.search, hasFreshLocalPosition)) {
       setTargetedLiveTestFlightActive(true);
       return;
@@ -880,6 +892,12 @@ export default function FlightPage() {
         timeZone={historicalWeatherSnapshot?.launchTimeZone}
       />
 
+      {GPS_LOCAL_PREVIEW && (
+        <div data-airspace-popup-obstacle style={{ position: "fixed", right: "16px", top: "max(58px, calc(env(safe-area-inset-top) + 42px))", zIndex: 21, padding: "8px 12px", borderRadius: "10px", background: "var(--bc-background-elevated)" }}>
+          <GpsDiagnosticExportButton />
+        </div>
+      )}
+
       {geoState === "simulation" && (
         <div
           data-airspace-popup-obstacle
@@ -984,7 +1002,7 @@ export default function FlightPage() {
         </div>
       )}
 
-      {stopConfirmationOpen && (
+      {stopConfirmationOpen && isTracking && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1008,6 +1026,7 @@ export default function FlightPage() {
             <h2 style={{ fontSize: "23px", fontWeight: 950 }}>
               Arrêter et enregistrer ce vol
             </h2>
+            {recoverableStopAvailable && storageError && <p role="alert">{storageError}</p>}
             <div style={{ display: "grid", gap: "10px", marginTop: "20px" }}>
               <Button
                 variant="secondary"
@@ -1023,7 +1042,7 @@ export default function FlightPage() {
                 onClick={() => void handleConfirmStopTracking()}
                 fullWidth
               >
-                ARRÊTER ET ENREGISTRER
+                {recoverableStopAvailable ? "SAUVEGARDER LE VOL RÉCUPÉRABLE" : "ARRÊTER ET ENREGISTRER"}
               </Button>
             </div>
           </FloatingPanel>
@@ -1063,6 +1082,8 @@ export default function FlightPage() {
       {pendingNavigationTarget && isTracking && (
         <ActiveFlightNavigationDialog
           busy={flightActionBusy}
+          recoverableStopAvailable={recoverableStopAvailable}
+          storageError={storageError}
           onStay={handleStayOnFlight}
           onContinue={handleContinueNavigation}
           onFinalize={() => void handleFinalizeBeforeNavigation()}

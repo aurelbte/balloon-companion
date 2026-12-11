@@ -1,3 +1,4 @@
+import { GPS_LOCAL_PREVIEW } from "../../../lib/gpsLocalPreview.ts";
 import { createServerSupabaseClient } from "../../../lib/supabase/server.ts";
 import { authorizeFlightTrack } from "../../../lib/flightTrackR2Authorization.ts";
 import { createR2DownloadUrl, createR2UploadUrl, deleteR2Track, migrateLegacyFlightTrackToR2, replayLegacyFlightTrackToR2 } from "../../../lib/flightTrackR2Server.ts";
@@ -10,6 +11,7 @@ function status(error: unknown): number {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  if (GPS_LOCAL_PREVIEW) return Response.json({ error: "GPS_LOCAL_PREVIEW" }, { status: 404 });
   try {
     const body = await request.json() as Record<string, unknown>;
     const supabase = await createServerSupabaseClient();

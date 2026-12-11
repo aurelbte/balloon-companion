@@ -1,3 +1,4 @@
+import { GPS_LOCAL_PREVIEW } from "../../../lib/gpsLocalPreview.ts";
 import { selectFlightPlaceName, type FlightPlaceIdentity } from "../../../lib/journalFlightTitle.ts";
 import { REVERSE_GEOCODING_GAP_MS, REVERSE_GEOCODING_TIMEOUT_MS, nominatimItemToFlightPlace, type Coordinate, type NominatimReverseItem } from "../../../lib/reverseGeocoding.ts";
 
@@ -45,6 +46,7 @@ async function reverse(point: Coordinate, requestOrigin: string): Promise<Flight
 }
 
 export async function POST(request: Request) {
+  if (GPS_LOCAL_PREVIEW) return Response.json({ error: "GPS_LOCAL_PREVIEW" }, { status: 404 });
   let body: unknown;
   try {
     body = await request.json();

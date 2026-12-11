@@ -137,6 +137,7 @@ export function recordedFlightToJournalFlight(
     landingTime: timeLabel(endedAt, source.timeZone),
     maxAltitudeM: roundJournalAltitudeMeters(summary.maxAltitudeMeters),
     maxSpeedKmh: summary.maxGroundSpeedMetersPerSecond === null ? null : summary.maxGroundSpeedMetersPerSecond * 3.6,
+    ...(source.gpsCaptureLoss && { gpsCaptureLoss: source.gpsCaptureLoss }),
     notes: source.notes?.trim() || (options.recovered ? "Vol récupéré depuis une session GPS locale." : null),
     statistics: {
       takeoffAltitudeAmslM: roundJournalAltitudeMeters(first?.altitudeMeters ?? null),

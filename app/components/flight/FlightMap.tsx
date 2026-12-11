@@ -1,4 +1,5 @@
 "use client";
+import { GPS_LOCAL_PREVIEW } from "../../lib/gpsLocalPreview";
 import {OPENAIP_MAP_ATTRIBUTION} from "../../lib/airspaceLegalNotice.ts";
 
 import { PowerLineWarning } from "../PowerLineInformation";
@@ -397,7 +398,7 @@ export default function FlightMap({
   const satelliteErrorsRef = useRef<number[]>([]);
   const satelliteFailedRef = useRef(false);
   const satelliteLoadTimeoutRef = useRef<number | null>(null);
-  const mapTilerKey = process.env.NEXT_PUBLIC_MAPTILER_KEY;
+  const mapTilerKey = GPS_LOCAL_PREVIEW ? undefined : process.env.NEXT_PUBLIC_MAPTILER_KEY;
 
   useEffect(() => {
     onViewportChangeRef.current = onViewportChange;
@@ -528,7 +529,7 @@ export default function FlightMap({
     const projectionTimeMarkers = projectionTimeMarkersRef.current;
     const sharedPilotMarkers = sharedPilotMarkersRef.current;
 
-    const baseSources: Record<string, SourceSpecification> = {
+    const baseSources: Record<string, SourceSpecification> = GPS_LOCAL_PREVIEW ? {} : {
       "osm-tiles": {
         type: "raster",
         tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
@@ -537,7 +538,7 @@ export default function FlightMap({
           '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors</a>',
       },
     };
-    const baseLayers: LayerSpecification[] = [
+    const baseLayers: LayerSpecification[] = GPS_LOCAL_PREVIEW ? [] : [
       {
         id: PLAN_LAYER_ID,
         type: "raster",
@@ -1208,11 +1209,9 @@ export default function FlightMap({
       !satelliteFailedRef.current &&
       Boolean(map.current.getLayer(SATELLITE_LAYER_ID));
 
-    map.current.setLayoutProperty(
-      PLAN_LAYER_ID,
-      "visibility",
-      canShowSatellite ? "none" : "visible"
-    );
+    if (map.current.getLayer(PLAN_LAYER_ID)) {
+      map.current.setLayoutProperty(PLAN_LAYER_ID, "visibility", canShowSatellite ? "none" : "visible");
+    }
 
     if (map.current.getLayer(SATELLITE_LAYER_ID)) {
       map.current.setLayoutProperty(
