@@ -4,11 +4,11 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { createContext, runInContext } from "node:vm";
-import { webcrypto } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import appManifest from "../app/manifest.ts";
 import { buildFlightOffline, staticReferences } from "./build-flight-offline.mjs";
 
-async function fixture(t, { vercel = false, immutable = false } = {}) {
+async function fixture(t, { vercel = false, immutable = false, vercelEnv = "production" } = {}) {
   const root = await mkdtemp(resolve(tmpdir(), "flight-offline-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const files = {
@@ -57,7 +57,7 @@ async function fixture(t, { vercel = false, immutable = false } = {}) {
     await mkdir(resolve(root, name, ".."), { recursive: true });
     await writeFile(resolve(root, name), content);
   }
-  const manifest = await buildFlightOffline(root);
+  const manifest = await buildFlightOffline(root, { vercelEnv });
   const resources = new Map();
   for (const item of [...manifest.assets, manifest.shell, manifest.completionShell]) {
     const path = vercel ? deployed + item.url : item.url.startsWith("/_next/") ? ".next/" + item.url.slice(7) : "public/" + item.url.slice(1);
@@ -66,7 +66,7 @@ async function fixture(t, { vercel = false, immutable = false } = {}) {
   return { root, manifest, resources, worker: await readFile(resolve(root, vercel ? deployed : "public", "flight-sw.js"), "utf8") };
 }
 
-function workerHarness(worker, resources, cachesData = new Map(), scope = "/") {
+function workerHarness(worker, resources, cachesData = new Map(), scope = "/", respond) {
   const events = new Map(), fetched = [];
   const caches = {
     async open(name) {
@@ -82,6 +82,10 @@ function workerHarness(worker, resources, cachesData = new Map(), scope = "/") {
   runInContext(worker, createContext({ self, caches, crypto: webcrypto, Response, URL, Uint8Array, Set, fetch: async (url, options) => {
     fetched.push({ url, options });
     if (offline) throw new Error("offline");
+    if (respond) {
+      const response = await respond(url, options);
+      if (response) return response;
+    }
     const bytes = resources.get(typeof url === "string" ? url : new URL(url.url).pathname);
     return new Response(bytes ?? "missing", { status: bytes ? 200 : 404 });
   } }));
@@ -148,6 +152,57 @@ test("Vercel avec assets immuables : précache les scripts, chunks différés, C
   assert.match(await (await h.request("/flight")).text(), /Static shell/);
   assert.match(await (await h.request("/flight/complete")).text(), /Completion shell/);
   for (const path of paths) assert.equal((await h.request(prefix + path, { mode: "cors" })).status, 200);
+});
+
+test("Preview protégée : authentifie uniquement les objets statiques locaux et redémarre hors ligne", async t => {
+  const { root, manifest, worker, resources } = await fixture(t, { vercel: true, immutable: true, vercelEnv: "preview" });
+  assert.equal(manifest.preview, true);
+  const production = await buildFlightOffline(root, { vercelEnv: "production" });
+  assert.equal(production.preview, false);
+  assert.notEqual(manifest.version, production.version);
+
+  const externalUrl = "https://external.test/static.js";
+  const externalBody = Buffer.from("external static resource");
+  const externalAsset = { url: externalUrl, sha256: createHash("sha256").update(externalBody).digest("hex") };
+  const manifestLine = `const FLIGHT_OFFLINE = ${JSON.stringify(manifest)};`;
+  assert.ok(worker.includes(manifestLine));
+  const workerWithExternal = worker.replace(manifestLine, `const FLIGHT_OFFLINE = ${JSON.stringify({
+    ...manifest, assets: [...manifest.assets, externalAsset],
+  })};`);
+  resources.set(externalUrl, externalBody);
+  const h = workerHarness(workerWithExternal, resources, new Map(), "/", (url, options) => {
+    const expected = new URL(url, "https://balloon.test").origin === "https://balloon.test" ? "same-origin" : "omit";
+    assert.equal(options.credentials, expected);
+    assert.equal(options.redirect, "error");
+    assert.equal(options.cache, "no-store");
+  });
+  await h.lifecycle("install");
+  await h.lifecycle("activate");
+  h.offline();
+  assert.match(await (await h.request("/flight")).text(), /Static shell/);
+  assert.match(await (await h.request("/flight/complete")).text(), /Completion shell/);
+  assert.equal(h.request("/auth/callback"), undefined);
+  assert.equal(h.request(externalUrl, { mode: "cors" }), undefined);
+});
+
+test("Preview et Production : refus des redirections SSO et HTML d'authentification", async t => {
+  for (const vercelEnv of ["preview", "production"]) {
+    const { worker, resources, manifest } = await fixture(t, { vercel: true, vercelEnv });
+    const expectedCredentials = vercelEnv === "preview" ? "same-origin" : "omit";
+    for (const makeResponse of [
+      () => new Response(null, { status: 302, headers: { Location: "https://vercel.com/sso-api" } }),
+      () => new Response("<html>Vercel Authentication</html>", { status: 200 }),
+    ]) {
+      const existing = new Map([["balloon-flight-entry-root-old", new Map()]]);
+      const h = workerHarness(worker, resources, existing, "/", (url, options) => {
+        assert.equal(options.credentials, expectedCredentials);
+        assert.equal(options.redirect, "error");
+        if (url === manifest.shell.url) return makeResponse();
+      });
+      await assert.rejects(h.lifecycle("install"), /Offline artifact/);
+      assert.deepEqual([...existing.keys()], ["balloon-flight-entry-root-old"]);
+    }
+  }
 });
 
 test("aucune interception ni cache des données auth/API/RSC, météo, tuiles ou autres pages", async t => {
