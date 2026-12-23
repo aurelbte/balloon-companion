@@ -1,4 +1,9 @@
 import type { NextConfig } from "next";
+import { isRelayFixtureConfiguration } from "./app/lib/relayFixtureConfig";
+
+if (!isRelayFixtureConfiguration(process.env)) {
+  throw new Error("Temporary OpenAIP fixtures require the isolated, protected Vercel Preview configuration");
+}
 
 const preview = process.env.VERCEL_ENV === "preview";
 const production = process.env.VERCEL_ENV === "production";
