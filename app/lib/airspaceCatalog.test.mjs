@@ -220,6 +220,70 @@ test('interrupted or truncated relay assets are never stored and a complete retr
  assert.equal(result.countries.find(c=>c.country==='FR')?.fromCache,true);
 });
 
+
+test('integrity retry is bounded per European object, bypasses cached transport, and preserves direct priority',async()=>{
+ const direct='https://airspaces.balloon-companion.com',f=fixture('FR'),complete=catalog(EUROPE_COUNTRY_CODES.map(country=>country==='FR'?f:fixture(country)));
+ for(const c of complete.countries.filter(c=>c.country!=='FR'))for(const b of c.bands)b.cells=buildAirspaceSpatialIndex([poly(30,31,20,21)]);
+ const {version:_,...content}=complete;complete.version=sha(JSON.stringify(content));
+ const scope=[{bounds:box(2.5,3,50,51),zoom:12}],assetKey=`FR:detail:${f.asset.version}`;
+ for(const scenario of ['direct-retry','relay-retry','persistent-corruption','relay-only','cancel-before-retry','cancel-retry','network-error']){
+  const cache=new MemoryCatalogCache(),calls=[],client=new AbortController();
+  const prior=fixture('FR','detail',33),priorKey=`FR:detail:${prior.asset.version}`;
+  await cache.put({key:priorKey,asset:'FR:detail',version:prior.asset.version,raw:prior.raw,bytes:prior.raw.length,accessedAt:1});
+  const provider=new CatalogAirspaceProvider({cache,europeVersion:complete.version,directBase:scenario==='relay-only'||scenario==='cancel-before-retry'||scenario==='cancel-retry'||scenario==='network-error'?undefined:direct,fetcher:async(url,init)=>{
+   if(url.endsWith('/catalog.json'))return Response.json(complete);
+   assert.ok(url.includes(complete.version));assert.ok(url.endsWith(f.asset.file));
+   calls.push({direct:url.startsWith(direct),cache:init.cache});
+   if(scenario==='network-error')throw Error('network unavailable');
+   if(scenario==='cancel-before-retry'){client.abort();return new Response(f.raw.slice(0,-1));}
+   if(scenario==='cancel-retry'&&calls.length===2){client.abort();throw Error('cancelled');}
+   if(scenario==='direct-retry'&&calls.length===2)return new Response(f.raw);
+   if(scenario==='relay-retry'&&url.startsWith(direct))throw Error('direct unavailable');
+   if(scenario==='relay-retry'&&calls.length===3)return new Response(f.raw);
+   if(scenario==='relay-only'&&calls.length===2)return new Response(f.raw);
+   // A valid-length altered payload exercises SHA, a shortened one exercises size.
+   return new Response(calls.length===1?f.raw.slice(0,-1):f.raw.replace('Zone FR','Zone XX'));
+  }});
+  const result=scenario.startsWith('cancel-')?await assert.rejects(provider.load(scope,true,client.signal),{name:'AbortError'}):await provider.load(scope,true);
+  const recovered=['direct-retry','relay-retry','relay-only'].includes(scenario);
+  if(result)assert.equal(result.countries.find(c=>c.country==='FR')?.state,recovered?'AVAILABLE':'UNAVAILABLE',scenario);
+  assert.equal(cache.records.has(assetKey),recovered,scenario);
+  assert.equal(cache.records.get(priorKey)?.raw,prior.raw,scenario);
+  const expectedCalls={
+   'direct-retry':[{direct:true,cache:'default'},{direct:true,cache:'no-store'}],
+   'relay-retry':[{direct:true,cache:'default'},{direct:false,cache:'no-store'},{direct:false,cache:'no-store'}],
+   'persistent-corruption':[{direct:true,cache:'default'},{direct:true,cache:'no-store'},{direct:false,cache:'no-store'}],
+   'relay-only':[{direct:false,cache:'no-store'},{direct:false,cache:'no-store'}],
+   'cancel-before-retry':[{direct:false,cache:'no-store'}],
+   'cancel-retry':[{direct:false,cache:'no-store'},{direct:false,cache:'no-store'}],
+   'network-error':[{direct:false,cache:'no-store'}],
+  };
+  assert.deepEqual(calls,expectedCalls[scenario],scenario);
+ }
+});
+
+test('truncated European catalog is retried once on the same version before replacing verified offline catalog',async()=>{
+ const f=fixture('FR'),complete=catalog([f]),old=catalog([fixture('FR','detail',33)]),cache=new MemoryCatalogCache();
+ const saved={key:EUROPE_LAST_CATALOG_KEY,asset:EUROPE_LAST_CATALOG_KEY,version:old.version,raw:JSON.stringify(old),bytes:Buffer.byteLength(JSON.stringify(old)),accessedAt:1};
+ await cache.put(saved);
+ for(const recover of [false,true]){
+  let attempts=0;
+  const p=new CatalogAirspaceProvider({europeVersion:complete.version,cache,fetcher:async(url,init)=>{
+   assert.ok(url.includes(complete.version));assert.equal(init.cache,'no-store');
+   if(url.endsWith('/catalog.json')){
+    attempts++;
+    if(attempts===2&&recover)return Response.json(complete);
+    return new Response(JSON.stringify(complete).slice(0,-1));
+   }
+   return new Response(f.raw);
+  }});
+  const result=await p.load([{bounds:box(2.5,3,50,51),zoom:12}],true);
+  assert.equal(attempts,2);
+  assert.equal(cache.records.get(EUROPE_LAST_CATALOG_KEY)?.version,recover?complete.version:old.version);
+  assert.equal(result.state,recover?'AVAILABLE':'UNAVAILABLE');
+ }
+});
+
 for(const directBase of [undefined,'https://airspaces.balloon-companion.com']){
 test(`strict Europe rejects a hashed 46-country release before using the complete previous version (${directBase?'direct':'relay only'})`, async()=>{
  const fixtures=EUROPE_COUNTRY_CODES.map(country=>fixture(country));

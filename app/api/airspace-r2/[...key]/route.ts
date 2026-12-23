@@ -108,7 +108,10 @@ export async function GET(request:Request,context:{params:Promise<{key:string[]}
  const active=follow&&key===AIRSPACE_EUROPE_ACTIVE;
  const allowed=europeVersion!==undefined?(active||isAirspaceEuropeObject(key,keyVersion)):/^airspaces\/(?:active\.json|versions\/[a-f0-9]{64}\/(?:manifest\.json|NOTICE\.txt|FR\.geojson\.gz|BE\.geojson\.gz|GB\.geojson\.gz|MA\.geojson\.gz))$/.test(key);
  if(new URL(request.url).search||!allowed)return new Response(null,{status:404});
- try{airspacePublicBase(process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL??'');}catch{return Response.json({error:'R2_PUBLIC_CONFIGURATION_UNAVAILABLE'},{status:503,headers:{'Cache-Control':'no-store'}});}
+ const streamObject=europeVersion!==undefined&&!active;
+ // A failed stream can arrive as a successful truncated HTTP response at the CDN.
+ const noStoreHeaders:Record<string,string>=streamObject?{'Cache-Control':'no-store','CDN-Cache-Control':'no-store','Vercel-CDN-Cache-Control':'no-store'}:{'Cache-Control':'no-store'};
+ try{airspacePublicBase(process.env.NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL??'');}catch{return Response.json({error:'R2_PUBLIC_CONFIGURATION_UNAVAILABLE'},{status:503,headers:noStoreHeaders});}
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(Error('R2_TIMEOUT')),12000);
  const abortRequest=()=>controller.abort(request.signal.reason);
  request.signal.addEventListener('abort',abortRequest,{once:true});
@@ -116,19 +119,21 @@ export async function GET(request:Request,context:{params:Promise<{key:string[]}
  const cleanup=()=>{clearTimeout(timer);request.signal.removeEventListener('abort',abortRequest);};
  let streaming=false;
  let upstream:Response|undefined;
- const validator=request.headers.get('if-none-match');
+ // A 304 could validate a previously cached truncated representation.
+ const validator=streamObject?null:request.headers.get('if-none-match');
  try{
   upstream=fixtureResponse(key,controller.signal,validator);
-  const output=new Headers({'Cache-Control':(active||key==='airspaces/active.json')?'no-store':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'});
+  const output=new Headers(streamObject?noStoreHeaders:{'Cache-Control':(active||key==='airspaces/active.json')?'no-store':'public, max-age=31536000, immutable'});
+  output.set('X-Content-Type-Options','nosniff');
   const etag=upstream.headers.get('etag');if(etag)output.set('ETag',etag);
-  if(upstream.status===304)return new Response(null,{status:304,headers:output});
-  if(upstream.status!==200)return Response.json({error:`R2_HTTP_${upstream.status}`},{status:upstream.status===404||upstream.status===410?upstream.status:502,headers:{'Cache-Control':'no-store'}});
+  if(upstream.status===304&&!streamObject)return new Response(null,{status:304,headers:output});
+  if(upstream.status!==200)return Response.json({error:`R2_HTTP_${upstream.status}`},{status:upstream.status===404||upstream.status===410?upstream.status:502,headers:noStoreHeaders});
   const type=key.endsWith('.geojson.gz')?'application/geo+json':key.endsWith('.txt')?'text/plain; charset=utf-8':'application/json';
   if(upstream.headers.get('content-type')?.split(';')[0]!==type.split(';')[0])throw new Error('R2_INVALID_CONTENT_TYPE');
   const reader=upstream.body?.getReader();if(!reader)throw new Error('R2_EMPTY_BODY');
   const limit=key.endsWith('.geojson.gz')?32*1024*1024:europeVersion&&key.endsWith('/catalog.json')?8*1024*1024:active?4096:1024*1024;
   output.set('Content-Type',type);
-  if(europeVersion!==undefined&&!active){
+  if(streamObject){
    const body=streamEuropeObject(reader,limit,controller,cleanup);
    const response=new Response(body,{headers:output});
    streaming=true;
@@ -139,6 +144,6 @@ export async function GET(request:Request,context:{params:Promise<{key:string[]}
   try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>limit)throw new Error('R2_RESPONSE_TOO_LARGE');chunks.push(part.value);}}catch(e){await reader.cancel();throw e;}
   const body=new Uint8Array(size);let offset=0;for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.length;}
   return new Response(body,{headers:output});
- }catch(e){return Response.json({error:e instanceof Error&&e.message.startsWith('R2_')?e.message:controller.signal.aborted?'R2_TIMEOUT':'R2_NETWORK_ERROR'},{status:502,headers:{'Cache-Control':'no-store'}});}
+ }catch(e){return Response.json({error:e instanceof Error&&e.message.startsWith('R2_')?e.message:controller.signal.aborted?'R2_TIMEOUT':'R2_NETWORK_ERROR'},{status:502,headers:noStoreHeaders});}
  finally{if(!streaming){cleanup();if(upstream?.body&&!upstream.body.locked)void upstream.body.cancel().catch(()=>{});}}
 }

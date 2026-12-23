@@ -14,6 +14,7 @@ const config={
  NEXT_PUBLIC_AIRSPACE_EUROPE_FOLLOW_ACTIVE:'0',NEXT_PUBLIC_AIRSPACE_R2_PUBLIC_BASE_URL:'https://fixtures.invalid',
  NEXT_PUBLIC_SUPABASE_URL:'https://fixtures.invalid',NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'fixture-only-not-a-real-key',
 };
+function assertNoStore(response){for(const name of ['Cache-Control','CDN-Cache-Control','Vercel-CDN-Cache-Control'])assert.equal(response.headers.get(name),'no-store',name);}
 const forbidden=['NEXT_PUBLIC_AIRSPACE_EUROPE_DIRECT_BASE_URL','R2_ACCESS_KEY_ID','R2_SECRET_ACCESS_KEY','R2_BUCKET_FLIGHT_TRACKS','SUPABASE_SERVICE_ROLE_KEY'];
 function configure(t){
  for(const name of [...Object.keys(config),...forbidden]){
@@ -62,7 +63,7 @@ test('actual fixture route generates exact 10 and 20 MiB without any upstream ne
  configure(t);t.mock.method(globalThis,'fetch',()=>assert.fail('network forbidden'));
  const handler=route();
  for(const [mib,expected] of [[10,fixture.FIXTURE_10],[20,fixture.FIXTURE_20]]){
-  const response=await get(handler,key('RU',expected));assert.equal(response.status,200);
+  const response=await get(handler,key('RU',expected));assert.equal(response.status,200);assertNoStore(response);
   assert.equal(response.headers.get('content-encoding'),null);assert.equal(response.headers.get('content-length'),null);
   const hash=createHash('sha256');let bytes=0;
   for await(const part of response.body){hash.update(part);bytes+=part.byteLength;}
@@ -71,12 +72,13 @@ test('actual fixture route generates exact 10 and 20 MiB without any upstream ne
   for(const validator of [etag,'W/'+etag]){
    const path=key('RU',expected);
    const conditional=await handler.GET(new Request(url('/api/airspace-r2/'+path),{headers:{'If-None-Match':validator}}),{params:Promise.resolve({key:path.split('/')})});
-   assert.equal(conditional.status,304);assert.equal(conditional.headers.get('etag'),etag);
+   assert.equal(conditional.status,200);assert.equal(conditional.headers.get('etag'),etag);assertNoStore(conditional);
+   const reader=conditional.body.getReader();assert.equal((await reader.read()).done,false);await reader.cancel();
   }
  }
- const missing=await get(handler,key('DE',fixture.FIXTURE_10));assert.equal(missing.status,404);
- const upstreamFailure=await get(handler,key('BE',fixture.FIXTURE_10));assert.equal(upstreamFailure.status,502);assert.equal(upstreamFailure.headers.get('cache-control'),'no-store');
- const interrupted=await get(handler,key('FR',fixture.FIXTURE_10));await assert.rejects(interrupted.arrayBuffer(),/FIXTURE_UPSTREAM_INTERRUPTED/);
+ const missing=await get(handler,key('DE',fixture.FIXTURE_10));assert.equal(missing.status,404);assertNoStore(missing);
+ const upstreamFailure=await get(handler,key('BE',fixture.FIXTURE_10));assert.equal(upstreamFailure.status,502);assertNoStore(upstreamFailure);
+ const interrupted=await get(handler,key('FR',fixture.FIXTURE_10));assertNoStore(interrupted);await assert.rejects(interrupted.arrayBuffer(),/FIXTURE_UPSTREAM_INTERRUPTED/);
  const client=new AbortController(),cancelled=await get(handler,key('RU',fixture.FIXTURE_20),client.signal);const reader=cancelled.body.getReader();await reader.read();client.abort();await assert.rejects(reader.read());
 });
 
@@ -84,6 +86,6 @@ test('actual fixture route generates exact 10 and 20 MiB without any upstream ne
 test('stalled fixture is terminated by the actual relay deadline',async t=>{
  configure(t);t.mock.method(globalThis,'fetch',()=>assert.fail('network forbidden'));
  const response=await get(route(),key('MA',fixture.FIXTURE_10));
- const reader=response.body.getReader();assert.equal((await reader.read()).done,false);
+ assertNoStore(response);const reader=response.body.getReader();assert.equal((await reader.read()).done,false);
  await assert.rejects(reader.read(),/R2_TIMEOUT/);
 });
