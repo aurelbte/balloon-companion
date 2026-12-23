@@ -3,25 +3,14 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { RUSSIA_COVERAGE_NOTICE, validateAirspaceCatalog } from '../app/lib/airspaceCatalog.ts';
-import { AIRSPACE_EUROPE_PREFIX } from '../app/lib/airspaceEuropeRelease.ts';
+import { AIRSPACE_EUROPE_PREFIX, verifyEuropeCohort } from '../app/lib/airspaceEuropeRelease.ts';
 import { OPENAIP_DATA_LICENSE } from '../app/lib/airspaceLegalNotice.ts';
 import { adaptNationalExport } from '../app/lib/airspaceNationalDataset.ts';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const cacheControl = 'public, max-age=31536000, immutable';
 
-// Canonical cohort from the published European reference. A count alone accepts substitutions.
-export const EUROPE_COUNTRY_CODES = 'AL AM AT AZ BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GE GL GR HR HU IE IM IS IT KZ LT LU LV MA MD MK MT NL NO PL PT RO RS RU SE SI SK TR'.split(' ');
-
-export function verifyEuropeCohort(catalog, error = 'EUROPE_CATALOG_SCOPE_MISMATCH') {
-  const available = catalog.countries.filter(country => country.status === 'AVAILABLE');
-  const expected = catalog.excludedRussiaCells
-    ? EUROPE_COUNTRY_CODES.filter(country => country !== 'RU')
-    : EUROPE_COUNTRY_CODES;
-  const actual = new Set(available.map(country => country.country));
-  if (available.length !== expected.length || expected.some(country => !actual.has(country))) throw Error(error);
-  return available;
-}
+export { EUROPE_COUNTRY_CODES, verifyEuropeCohort } from '../app/lib/airspaceEuropeRelease.ts';
 
 export async function prepareAirspaceEuropeDryRun(source, output) {
   const root = await realpath(source);
