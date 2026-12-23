@@ -6,8 +6,52 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {buildAirspaceCatalog} from './build-airspace-catalog.mjs';
 import {runEuropeJob,createEuropeStore,scopedEuropeCredentials,validateRelayLimit,verifyEuropeR2Read,warnRelaySize} from './run-openaip-europe.mjs';
-import {EUROPE_COUNTRY_CODES,prepareAirspaceEuropeDryRun} from './prepare-airspace-europe-r2.mjs';
+import {EUROPE_COUNTRY_CODES,prepareAirspaceEuropeDryRun,verifyEuropeCohort} from './prepare-airspace-europe-r2.mjs';
 import {refreshEuropeDryRun,switchEuropePointer,verifyEuropeCoverage} from './refresh-airspace-europe.mjs';
+
+import {verifyEuropeCohort as productionCohort} from '../app/lib/airspaceEuropeRelease.ts';
+
+test('publication shares the exact production cohort',()=>{
+ assert.equal(verifyEuropeCohort,productionCohort);
+ const countries=EUROPE_COUNTRY_CODES.map(country=>({country,status:'AVAILABLE'}));
+ assert.equal(verifyEuropeCohort({countries},'FULL',true).length,47);
+ const withoutRussia=countries.filter(c=>c.country!=='RU');
+ for(const invalid of [countries.slice(1),withoutRussia,[...withoutRussia,countries[0]],[...withoutRussia,{country:'ZZ',status:'AVAILABLE'}],[...countries,{country:'ZZ',status:'UNAVAILABLE'}]]){
+  assert.throws(()=>verifyEuropeCohort({countries:invalid},'FULL',true),/FULL/);
+ }
+ const reduced={countries:withoutRussia,excludedRussiaCells:['cell']};
+ assert.equal(verifyEuropeCohort(reduced).length,46);
+ assert.throws(()=>verifyEuropeCohort(reduced,'FULL',true),/FULL/);
+});
+
+const historicalUnavailableCodes='AD AX GG GI JE LI MC ME SJ SM UA VA XK'.split(' ');
+const historicalCountries=()=>[
+ ...EUROPE_COUNTRY_CODES.map(country=>({country,status:'AVAILABLE'})),
+ ...historicalUnavailableCodes.map(country=>({country,status:'UNAVAILABLE'})),
+];
+
+test('strict coverage accepts 47 available and 13 historical unavailable countries',()=>{
+ const countries=historicalCountries();
+ assert.equal(countries.length,60);
+ assert.equal(verifyEuropeCohort({countries},'FULL',true).length,47);
+});
+
+test('strict coverage refuses an unavailable mandatory country including Russia',()=>{
+ const countries=historicalCountries();
+ countries.find(c=>c.country==='RU').status='UNAVAILABLE';
+ assert.equal(countries.filter(c=>c.status==='AVAILABLE').length,46);
+ assert.throws(()=>verifyEuropeCohort({countries},'FULL',true),/FULL/);
+});
+
+test('coverage refuses duplicate and contradictory statuses',()=>{
+ const countries=historicalCountries();
+ for(const row of [{country:'AD',status:'UNAVAILABLE'},{country:'RU',status:'UNAVAILABLE'},{country:'FR',status:'AVAILABLE'}]){
+  assert.throws(()=>verifyEuropeCohort({countries:[...countries,row]},'FULL',true),/FULL/);
+  assert.throws(()=>verifyEuropeCohort({countries:[...countries,row]},'FULL'),/FULL/);
+ }
+ countries.find(c=>c.country==='AD').status='UNKNOWN';
+ assert.throws(()=>verifyEuropeCohort({countries},'FULL',true),/FULL/);
+});
 
 const sha=b=>createHash('sha256').update(b).digest('hex');
 test('daily replay checks the entire cohort, handles 429, and switches and rolls back only complete local versions',async t=>{
@@ -23,6 +67,9 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
   const url=`https://storage.openaip.net/openaip-system-exports/${country.toLowerCase()}_asp.geojson`;
   raws.set(url,raw);
   rows.push({country,name:country,url,sha256:hash,bytes:raw.length,count:1,acquisition:{status:200,etag:'"known"',completedAt:'2026-11-29T00:00:00.000Z'}});
+ }
+ for(const country of historicalUnavailableCodes){
+  rows.push({country,name:country,url:`https://storage.openaip.net/openaip-system-exports/${country.toLowerCase()}_asp.geojson`,acquisition:{status:404}});
  }
  await writeFile(join(source,'audit.json'),JSON.stringify({rows}));
  const baseline=await buildAirspaceCatalog({source,output:join(root,'catalogs')});
@@ -55,9 +102,9 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
  await assert.rejects(switchEuropePointer(output,{current:changed.version,previous:first.current,expected:first.current}),/STAGED_OBJECT_MISMATCH/);
  assert.deepEqual(JSON.parse(await readFile(pointer)),rolledBack);
  const original=JSON.parse(await readFile(join(baseline.directory,'catalog.json')));
- const bad=structuredClone(original);bad.countries[0].bands[0].cells=[];
+ const bad=structuredClone(original);bad.countries.find(c=>c.status==='AVAILABLE').bands[0].cells=[];
  assert.throws(()=>verifyEuropeCoverage(original,bad),/SPATIAL_REGRESSION/);
- bad.countries.pop();assert.throws(()=>verifyEuropeCoverage(original,bad),/COHORT_INCOMPLETE/);
+ bad.countries=bad.countries.filter(c=>c.country!=='RU');assert.throws(()=>verifyEuropeCoverage(original,bad),/COHORT_INCOMPLETE/);
 
  // Exercise the scheduled job and the actual S3 command adapter without network.
  const objects=new Map();
@@ -136,6 +183,10 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
  assert.equal(puts.at(-2).key,`airspaces-europe/versions/${published.current}/catalog.json`);
  assert.equal(puts.at(-1).key,pointerKey);
  assert.ok(puts.at(-1).IfMatch);
+ const beforeRollback=objects.get(pointerKey),writesBeforeRollback=puts.length;
+ await assert.rejects(runEuropeJob({...job,mode:'rollback',relayMaxBytes}),/VERCEL_RELAY_SIZE_LIMIT/);
+ assert.equal(puts.length,writesBeforeRollback);
+ assert.equal(objects.get(pointerKey),beforeRollback);
  const rollback=await runEuropeJob({...job,mode:'rollback',fetcher:()=>assert.fail('rollback reads only the stored release')});
  assert.equal(rollback.current,baseline.version);
  assert.equal(rollback.previous,published.current);
@@ -146,10 +197,24 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
   assert.ok(!url.endsWith('/ru_asp.geojson'));
   return identical(url);
  };
- const filtered=await runEuropeJob({...job,mode:'publish',excludeRussia:true,fetcher:noRussia});
- assert.equal(filtered.status,'PUBLISHED');
- assert.equal(filtered.previous,baseline.version);
- const filteredPrefix=`airspaces-europe/versions/${filtered.current}`;
+ const completePointer=objects.get(pointerKey),writesBeforeExclusion=puts.length;
+ const rehearsal=await runEuropeJob({...job,excludeRussia:true,fetcher:noRussia});
+ assert.equal(rehearsal.status,'READY');
+ assert.equal(rehearsal.checked,46);
+ assert.equal(rehearsal.publicationPerformed,false);
+ await assert.rejects(runEuropeJob({...job,mode:'publish',excludeRussia:true,fetcher:noRussia}),/EUROPE_FULL_COVERAGE_REQUIRED/);
+ assert.equal(puts.length,writesBeforeExclusion);
+ assert.equal(objects.get(pointerKey),completePointer);
+ // Simulate a historical reduced release already present in storage.
+ const filtered=await refreshEuropeDryRun({...options,excludeRussia:true,fetcher:noRussia});
+ const filteredPrefix=`airspaces-europe/versions/${filtered.version}`;
+ const filteredPlan=await prepareAirspaceEuropeDryRun(join(output,filteredPrefix));
+ for(const item of filteredPlan.objects){
+  const body=await readFile(join(output,item.key));
+  objects.set(item.key,{...item,body,etag:sha(body)});
+ }
+ const body=Buffer.from(JSON.stringify({schema:1,current:filtered.version,previous:baseline.version}));
+ objects.set(pointerKey,{...completePointer,body,etag:sha(body)});
  const filteredCatalog=JSON.parse(objects.get(filteredPrefix+'/catalog.json').body);
  assert.deepEqual(filteredCatalog.countries.filter(c=>c.status==='AVAILABLE').map(c=>c.country), EUROPE_COUNTRY_CODES.filter(c=>c!=='RU'));
  assert.ok(filteredCatalog.excludedRussiaCells.length);
@@ -173,9 +238,11 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
   return identical(url);
  }});
  assert.equal(restored.current,baseline.version);
- assert.equal(restored.previous,filtered.current);
- const backToFiltered=await runEuropeJob({...job,mode:'rollback',fetcher:()=>assert.fail('rollback must not fetch OpenAIP')});
- assert.equal(backToFiltered.current,filtered.current);
+ assert.equal(restored.previous,filtered.version);
+ const fullPointer=objects.get(pointerKey),writesBeforeReducedRollback=puts.length;
+ await assert.rejects(runEuropeJob({...job,mode:'rollback',fetcher:()=>assert.fail('rollback must not fetch OpenAIP')}),/EUROPE_FULL_COVERAGE_REQUIRED/);
+ assert.equal(puts.length,writesBeforeReducedRollback);
+ assert.equal(objects.get(pointerKey),fullPointer);
 
 });
 

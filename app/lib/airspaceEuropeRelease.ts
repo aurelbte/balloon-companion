@@ -22,12 +22,21 @@ export function parseAirspaceEuropePointer(value: unknown) {
 // Published European reference. A count alone would accept a substituted country.
 export const EUROPE_COUNTRY_CODES = 'AL AM AT AZ BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GE GL GR HR HU IE IM IS IT KZ LT LU LV MA MD MK MT NL NO PL PT RO RS RU SE SI SK TR'.split(' ');
 
+// Historical exports without available data in the published European reference.
+const EUROPE_UNAVAILABLE_COUNTRY_CODES = new Set('AD AX GG GI JE LI MC ME SJ SM UA VA XK'.split(' '));
+
 export function verifyEuropeCohort<T extends { country: string; status: string }>(
   catalog: { countries: T[]; excludedRussiaCells?: readonly string[] },
   error = 'EUROPE_CATALOG_SCOPE_MISMATCH',
   requireRussia = false,
 ) {
   if (requireRussia && catalog.excludedRussiaCells) throw Error(error);
+  const seen = new Set<string>();
+  for (const country of catalog.countries) {
+    if (seen.has(country.country) || (country.status !== 'AVAILABLE' && country.status !== 'UNAVAILABLE')) throw Error(error);
+    if (requireRussia && country.status === 'UNAVAILABLE' && !EUROPE_UNAVAILABLE_COUNTRY_CODES.has(country.country)) throw Error(error);
+    seen.add(country.country);
+  }
   const available = catalog.countries.filter(country => country.status === 'AVAILABLE');
   const expected = catalog.excludedRussiaCells
     ? EUROPE_COUNTRY_CODES.filter(country => country !== 'RU')

@@ -7,7 +7,7 @@ import {AirspaceCatalogIndex,validateAirspaceCatalog} from './airspaceCatalog.ts
 import {buildAirspaceSpatialIndex,AirspaceSpatialIndex,geometryIntersectsRegions,trackIntersectsAirspaceIndex} from './airspaceSpatialIndex.ts';
 import {CatalogAirspaceProvider} from './airspaceCatalogProvider.ts';
 import {EUROPE_LAST_CATALOG_KEY,MemoryCatalogCache,catalogPruneKeys} from './airspaceCatalogCache.ts';
-import {EUROPE_COUNTRY_CODES} from './airspaceEuropeRelease.ts';
+import {EUROPE_COUNTRY_CODES,verifyEuropeCohort} from './airspaceEuropeRelease.ts';
 import {AirspaceRequestPool} from './airspaceRequestPool.ts';
 import {adaptNationalExport} from './airspaceNationalDataset.ts';
 import {getAirspaceCategoryStyle,getAirspaceVisualCategory,prepareAirspacesForMap} from './airspaceMapStyle.ts';
@@ -54,9 +54,13 @@ test('safe retention preserves active versions and one rollback without touching
 const realDir=process.env.BC_AIRSPACE_CATALOG_DIR??'/tmp/bc-airspace-europe-local/2e71dfbd782d0aa10e9bca3f2a3ff8991bfe9e7de616aff008a1245d69b6a44c';
 test('47 real exports: full identities, FR/BE/GB/MA rendering inputs, global low zoom, Russia and borders',{skip:!existsSync(realDir+'/catalog.json')},async()=>{
  const c=validateAirspaceCatalog(JSON.parse(readFileSync(realDir+'/catalog.json'))),index=new AirspaceCatalogIndex(c);assert.equal(c.countries.filter(c=>c.status==='AVAILABLE').length,47);
+ assert.equal(verifyEuropeCohort(c,'EUROPE_FULL_COVERAGE_REQUIRED',true).length,47);
  const low=index.select([box(-180,180,-90,90)],0);assert.ok(low.every(a=>a.kind==='low'));assert.equal(low.reduce((n,a)=>n+a.count,0),260);
  const lille=index.select([box(3.04,3.09,50.66,50.71)],12);assert.ok(lille.some(a=>a.country==='FR'));assert.ok(!lille.some(a=>a.country==='RU'&&a.kind==='detail'));
- const network=async url=>url.endsWith('/catalog')?Response.json(c):new Response(gunzipSync(readFileSync(realDir+'/'+url.split('/').at(-1))));
+ const network=async url=>url.endsWith('/catalog')||url.endsWith('/catalog.json')?Response.json(c):new Response(gunzipSync(readFileSync(realDir+'/'+url.split('/').at(-1))));
+ const strict=new CatalogAirspaceProvider({europeVersion:c.version,requireFullCoverage:true,cache:new MemoryCatalogCache(),fetcher:network});
+ await strict.load([{bounds:box(3.04,3.09,50.66,50.71),zoom:12}],true);
+ assert.equal(strict.getMetrics().catalogVersion,c.version);
  const p=new CatalogAirspaceProvider({cache:new MemoryCatalogCache(),fetcher:network});
  const global=await p.load([{bounds:box(-180,180,-90,90),zoom:0}],true);assert.equal(global.countries.reduce((n,c)=>n+c.data.airspaces.features.length,0),260);assert.ok(p.getMetrics().decodedNetworkBytes<3*1024*1024);assert.ok(p.getMetrics().peakActive<=2);
  for(const entry of c.countries.filter(c=>c.status==='AVAILABLE')){
