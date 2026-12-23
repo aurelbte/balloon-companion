@@ -7,6 +7,7 @@ function load(t,environment='preview'){
  const exports={},js=ts.transpileModule(readFileSync(new URL('./[...key]/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','exports',js)(()=>({airspacePublicBase,AIRSPACE_EUROPE_ACTIVE,isAirspaceEuropeObject}),exports);return exports;
 }
 const context=key=>({params:Promise.resolve({key:key.split('/')})}),version='a'.repeat(64);
+function assertNoStore(response){for(const name of ['Cache-Control','CDN-Cache-Control','Vercel-CDN-Cache-Control'])assert.equal(response.headers.get(name),'no-store',name);}
 test('unpinned production relay stays closed and Preview cannot access another prefix or arbitrary URL',async t=>{
  const route=load(t,'production');let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return new Response('{}');});assert.equal((await route.GET(new Request('https://preview.invalid/api/airspace-r2/airspaces/active.json'),context('airspaces/active.json'))).status,404);assert.equal(calls,0);
  process.env.VERCEL_ENV='preview';for(const key of ['osm-power-lines/active.json','airspaces/../active.json','https://other.invalid/a','airspaces/versions/'+version+'/US.geojson.gz'])assert.equal((await route.GET(new Request('https://preview.invalid/x'),context(key))).status,404);
@@ -41,7 +42,7 @@ test('European Preview reads only its pinned public catalog and assets', async t
   const key=`${prefix}/${file}`;
   const reply=await get(key);
   assert.equal(reply.status,200);
-  assert.match(reply.headers.get('Cache-Control'),/immutable/);
+  assertNoStore(reply);
   assert.equal(urls.at(-1),`https://public.invalid/${key}`);
   assert.equal(await reply.text(),'{}');
  }
@@ -125,12 +126,29 @@ for(const megabytes of [10,20])test(`European relay streams ${megabytes} MiB inc
  });
  const response=await route.GET(request(),context(assetKey));
  assert.equal(response.status,200);assert.equal(produced,0,'GET returns before reading the upstream body');
- assert.equal(response.headers.get('etag'),'"native-gzip"');assert.match(response.headers.get('cache-control'),/immutable/);
+ assert.equal(response.headers.get('etag'),'"native-gzip"');assertNoStore(response);
  assert.equal(response.headers.get('content-type'),'application/geo+json');assert.equal(response.headers.has('content-encoding'),false);assert.equal(response.headers.has('content-length'),false);
  const reader=response.body.getReader(),actual=createHash('sha256');let bytes=0;
  for(;;){const part=await reader.read();if(part.done)break;consumed++;actual.update(part.value);bytes+=part.value.byteLength;}
  assert.equal(bytes,megabytes*1024*1024);assert.equal(actual.digest('hex'),expected.digest('hex'));
  assert.equal(peakAhead,1,'no read-ahead beyond current demand');assert.equal(signal.aborted,false);
+});
+
+test('streamed objects keep ETag but ignore conditional validators and refuse unsolicited upstream 304',async t=>{
+ const route=europeRoute(t),requests=[];
+ t.mock.method(globalThis,'fetch',async(_url,init)=>{
+  requests.push(init.headers.get('if-none-match'));
+  return new Response('complete',{headers:assetHeaders});
+ });
+ for(const validator of ['"native-gzip"','W/"native-gzip"']){
+  const response=await route.GET(new Request('https://preview.invalid/x',{headers:{'If-None-Match':validator}}),context(assetKey));
+  assert.equal(response.status,200);assert.equal(response.headers.get('etag'),'"native-gzip"');assertNoStore(response);
+  assert.equal(await response.text(),'complete');
+ }
+ assert.deepEqual(requests,[null,null]);
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:304,headers:{ETag:'"native-gzip"'}}));
+ const failed=await route.GET(request(),context(assetKey));assert.equal(failed.status,502);assertNoStore(failed);
+ assert.equal((await failed.json()).error,'R2_HTTP_304');
 });
 
 test('European upstream interruption errors the body and never closes a partial response successfully',async t=>{
@@ -143,6 +161,7 @@ test('European upstream interruption errors the body and never closes a partial 
   }},{highWaterMark:0}),{headers:assetHeaders});
  });
  const response=await route.GET(request(),context(assetKey)),reader=response.body.getReader();
+ assertNoStore(response);
  assert.equal(Buffer.from((await reader.read()).value).toString(),'partial');
  await assert.rejects(reader.read(),/connection reset/);assert.equal(signal.aborted,true);
 });
@@ -168,7 +187,7 @@ test('European relay cancels the upstream on client cancel, request abort and de
 test('European relay refuses network errors before headers and terminates an oversized streamed body',async t=>{
  const route=europeRoute(t);
  t.mock.method(globalThis,'fetch',async()=>{throw Error('network unavailable');});
- const failed=await route.GET(request(),context(assetKey));assert.equal(failed.status,502);assert.equal(failed.headers.get('cache-control'),'no-store');assert.equal((await failed.json()).error,'R2_NETWORK_ERROR');
+ const failed=await route.GET(request(),context(assetKey));assert.equal(failed.status,502);assertNoStore(failed);assert.equal((await failed.json()).error,'R2_NETWORK_ERROR');
  let count=0,cancelled=false;
  t.mock.method(globalThis,'fetch',async()=>new Response(new ReadableStream({pull(control){count++;control.enqueue(new Uint8Array(1024*1024));},cancel(){cancelled=true;}},{highWaterMark:0}),{headers:assetHeaders}));
  const oversized=await route.GET(request(),context(assetKey)),reader=oversized.body.getReader();
@@ -194,7 +213,7 @@ test('real European versioned catalog, notice and five gzip exports preserve dec
  });
  for(const file of files){
   const response=await route.GET(request(),context(`airspaces-europe/versions/${catalog.version}/${file}`));
-  assert.equal(response.status,200);assert.equal(response.headers.has('content-encoding'),false);
+  assert.equal(response.status,200);assertNoStore(response);assert.equal(response.headers.has('content-encoding'),false);
   const result=await digest(response.body);
   if(file.endsWith('.gz')){
    const asset=catalog.countries.flatMap(c=>c.assets).find(a=>a.file===file);
