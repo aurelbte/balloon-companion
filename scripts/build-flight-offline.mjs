@@ -22,7 +22,7 @@ export function staticReferences(text, from = "/flight") {
   return [...references];
 }
 
-export async function buildFlightOffline(root = process.cwd()) {
+export async function buildFlightOffline(root = process.cwd(), { vercelEnv = process.env.VERCEL_ENV } = {}) {
   const buildRoot = resolve(root, ".next");
   const outputRoot = resolve(buildRoot, "output");
   const outputConfig = await readFile(resolve(outputRoot, "config.json"), "utf8").catch(error => {
@@ -71,10 +71,11 @@ export async function buildFlightOffline(root = process.cwd()) {
     assets.set(url, { url, sha256: hash(bytes) });
   }
   const entries = [...assets.values()].sort((a, b) => a.url.localeCompare(b.url));
-  const version = hash(buildId + hash(html) + hash(completionHtml) + JSON.stringify(entries) + template).slice(0, 24);
+  const preview = vercelEnv === "preview";
+  const version = hash(buildId + hash(html) + hash(completionHtml) + JSON.stringify(entries) + template + JSON.stringify(preview)).slice(0, 24);
   const shell = { url: `/flight-offline/${version}/shell.html`, sha256: hash(html) };
   const completionShell = { url: `/flight-offline/${version}/complete.html`, sha256: hash(completionHtml) };
-  const manifest = { version, shell, completionShell, assets: entries };
+  const manifest = { version, preview, shell, completionShell, assets: entries };
   // The adapter has already copied public/. Write the current worker and shells into its output too.
   const publicRoot = resolve(root, "public");
   for (const destinationRoot of vercelStatic ? [publicRoot, vercelStatic] : [publicRoot]) {

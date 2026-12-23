@@ -8,8 +8,11 @@ const CACHE_NAME = CACHE_PREFIX + FLIGHT_OFFLINE.version;
 const allowedAssets = new Set(FLIGHT_OFFLINE.assets.map(({ url }) => url));
 
 async function checkedResponse(asset) {
-  const response = await fetch(asset.url, { credentials: "omit", cache: "no-store", redirect: "error" });
-  if (!response.ok || response.type === "opaque") throw new Error("Offline artifact unavailable");
+  // Preview protection requires the existing Vercel session for local static artifacts.
+  const sameOrigin = new URL(asset.url, self.location.origin).origin === self.location.origin;
+  const credentials = FLIGHT_OFFLINE.preview === true && sameOrigin ? "same-origin" : "omit";
+  const response = await fetch(asset.url, { credentials, cache: "no-store", redirect: "error" });
+  if (!response.ok || response.redirected || response.type === "opaque") throw new Error("Offline artifact unavailable");
   const digest = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
   const hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   if (hash !== asset.sha256) throw new Error("Offline artifact belongs to a different build");

@@ -1,8 +1,9 @@
 /** Isolated from flight records and the legacy national cache. No cross-database deletion. */
 export interface CatalogStored {key:string;asset:string;version:string;raw:string;bytes:number;accessedAt:number;}
+export const EUROPE_LAST_CATALOG_KEY = 'europe:last-verified-catalog';
 export interface CatalogCache {get(key:string):Promise<CatalogStored|null>;put(record:CatalogStored):Promise<void>;prune(protectedKeys:ReadonlySet<string>,budget:number):Promise<void>;}
 export function catalogPruneKeys(records:readonly CatalogStored[],protectedKeys:ReadonlySet<string>,budget:number){
- const newest=new Set<string>();const sorted=[...records].sort((a,b)=>b.accessedAt-a.accessedAt||a.key.localeCompare(b.key));let bytes=0;const retained=new Map<string,number>(),remove:string[]=[];
+ const newest=new Set<string>();const sorted=records.filter(record=>record.key!==EUROPE_LAST_CATALOG_KEY).sort((a,b)=>b.accessedAt-a.accessedAt||a.key.localeCompare(b.key));let bytes=0;const retained=new Map<string,number>(),remove:string[]=[];
  // Preserve every asset's newest version too: an older tab must not erase a newer tab's data.
  const keep=new Set(protectedKeys);for(const r of sorted)if(!newest.has(r.asset)){newest.add(r.asset);keep.add(r.key);}
  // Current/newest entries survive even when the configured budget is exceeded.

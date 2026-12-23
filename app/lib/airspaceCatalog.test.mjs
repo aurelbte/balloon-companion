@@ -6,7 +6,8 @@ import {gunzipSync} from 'node:zlib';
 import {AirspaceCatalogIndex,validateAirspaceCatalog} from './airspaceCatalog.ts';
 import {buildAirspaceSpatialIndex,AirspaceSpatialIndex,geometryIntersectsRegions,trackIntersectsAirspaceIndex} from './airspaceSpatialIndex.ts';
 import {CatalogAirspaceProvider} from './airspaceCatalogProvider.ts';
-import {MemoryCatalogCache,catalogPruneKeys} from './airspaceCatalogCache.ts';
+import {EUROPE_LAST_CATALOG_KEY,MemoryCatalogCache,catalogPruneKeys} from './airspaceCatalogCache.ts';
+import {EUROPE_COUNTRY_CODES} from './airspaceEuropeRelease.ts';
 import {AirspaceRequestPool} from './airspaceRequestPool.ts';
 import {adaptNationalExport} from './airspaceNationalDataset.ts';
 import {getAirspaceCategoryStyle,getAirspaceVisualCategory,prepareAirspacesForMap} from './airspaceMapStyle.ts';
@@ -150,3 +151,57 @@ test('Russia exclusion flags border crossings without loading Russia and preserv
  assert.deepEqual((await filtered.load([scope],false)).countries.map(country=>country.country),['FI']);
  assert.ok(cache.records.has(`RU:detail:${russia.asset.version}`),'Rollback cache remains intact');
 });
+
+test('direct Europe falls back to Vercel for the identical version and verifies cached startup offline', async()=>{
+ const direct='https://airspaces.balloon-companion.com';
+ const fixtures=EUROPE_COUNTRY_CODES.map(country=>fixture(country));
+ const complete=catalog(fixtures), older=catalog(EUROPE_COUNTRY_CODES.map(country=>fixture(country,'detail',33)));
+ const filtered=catalog(fixtures.filter(f=>f.asset.country!=='RU'));
+ const cache=new MemoryCatalogCache(), requests=[];
+ const scope=[{bounds:box(2.5,3,50,51),zoom:12}];
+ const options={europeVersion:older.version,followActive:true,directBase:direct,cache};
+ const live=new CatalogAirspaceProvider({...options,fetcher:async(url,init)=>{
+  requests.push(url);
+  if(url.startsWith(direct))assert.equal(init.credentials,'omit');
+  if(url.endsWith('/active.json')){
+   assert.equal(init.cache,'no-store');
+   return url.startsWith(direct)?new Response('bad pointer'):Response.json({schema:1,current:complete.version,previous:older.version});
+  }
+  assert.ok(url.includes(complete.version));
+  if(url.endsWith('/catalog.json'))return Response.json(url.startsWith(direct)?filtered:complete);
+  const f=fixtures.find(f=>url.endsWith(f.asset.file));
+  assert.ok(f);
+  return new Response(url.startsWith(direct)?f.raw+' ':f.raw);
+ }});
+ const result=await live.load(scope,true);
+ assert.equal(result.countries.filter(c=>c.state==='AVAILABLE').length,47);
+ assert.ok(result.countries.some(c=>c.country==='RU'&&c.data));
+ assert.ok(requests.some(url=>url.startsWith(direct)&&url.includes('RU.detail.')));
+ assert.ok(requests.some(url=>url.startsWith('/api/airspace-r2/')&&url.includes('RU.detail.')));
+ await cache.prune(new Set(),0);
+ const offline=()=>new CatalogAirspaceProvider({...options,fetcher:()=>assert.fail('Offline startup must not fetch')});
+ const restored=await offline().load(scope,false);
+ assert.equal(restored.manifestFromCache,true);
+ assert.equal(restored.countries.filter(c=>c.fromCache).length,47);
+ const saved=cache.records.get(EUROPE_LAST_CATALOG_KEY);
+ cache.records.set(saved.key,{...saved,raw:saved.raw.replace('"RU"','"ZZ"')});
+ assert.equal((await offline().load(scope,false)).state,'UNAVAILABLE');
+});
+
+for(const directBase of [undefined,'https://airspaces.balloon-companion.com']){
+test(`strict Europe rejects a hashed 46-country release before using the complete previous version (${directBase?'direct':'relay only'})`, async()=>{
+ const fixtures=EUROPE_COUNTRY_CODES.map(country=>fixture(country));
+ const complete=catalog(fixtures), filtered=catalog(fixtures.filter(f=>f.asset.country!=='RU'));
+ const dataRequests=[];
+ const p=new CatalogAirspaceProvider({directBase,requireFullCoverage:true,europeVersion:complete.version,followActive:true,cache:new MemoryCatalogCache(),
+  fetcher:async url=>{
+   if(url.endsWith('/active.json'))return Response.json({schema:1,current:filtered.version,previous:complete.version});
+   if(url.endsWith('/catalog.json'))return Response.json(url.includes(filtered.version)?filtered:complete);
+   dataRequests.push(url);
+   return new Response(fixtures.find(f=>url.endsWith(f.asset.file)).raw);
+  }});
+ assert.equal((await p.load([{bounds:box(2.5,3,50,51),zoom:12}],true)).state,'AVAILABLE');
+ assert.ok(dataRequests.length);
+ assert.ok(dataRequests.every(url=>url.includes(complete.version)&&!url.includes(filtered.version)));
+});
+}

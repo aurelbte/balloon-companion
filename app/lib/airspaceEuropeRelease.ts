@@ -18,3 +18,31 @@ export function parseAirspaceEuropePointer(value: unknown) {
   }
   return pointer;
 }
+
+// Published European reference. A count alone would accept a substituted country.
+export const EUROPE_COUNTRY_CODES = 'AL AM AT AZ BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GE GL GR HR HU IE IM IS IT KZ LT LU LV MA MD MK MT NL NO PL PT RO RS RU SE SI SK TR'.split(' ');
+
+export function verifyEuropeCohort<T extends { country: string; status: string }>(
+  catalog: { countries: T[]; excludedRussiaCells?: readonly string[] },
+  error = 'EUROPE_CATALOG_SCOPE_MISMATCH',
+  requireRussia = false,
+) {
+  if (requireRussia && catalog.excludedRussiaCells) throw Error(error);
+  const available = catalog.countries.filter(country => country.status === 'AVAILABLE');
+  const expected = catalog.excludedRussiaCells
+    ? EUROPE_COUNTRY_CODES.filter(country => country !== 'RU')
+    : EUROPE_COUNTRY_CODES;
+  const actual = new Set(available.map(country => country.country));
+  if (available.length !== expected.length || expected.some(country => !actual.has(country))) throw Error(error);
+  return available;
+}
+
+export function europeDirectOrigin(value: string | undefined) {
+  if (!value) return undefined;
+  const url = new URL(value);
+  if (url.origin !== 'https://airspaces.balloon-companion.com' ||
+      url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw Error('INVALID_EUROPE_DIRECT_ORIGIN');
+  }
+  return url.origin;
+}
