@@ -68,18 +68,34 @@ test('actual fixture route generates exact 10 and 20 MiB without any upstream ne
   const hash=createHash('sha256');let bytes=0;
   for await(const part of response.body){hash.update(part);bytes+=part.byteLength;}
   assert.equal(bytes,mib*1024*1024);assert.equal(hash.digest('hex'),expected);
-  const etag=response.headers.get('etag');
-  for(const validator of [etag,'W/'+etag]){
-   const path=key('RU',expected);
-   const conditional=await handler.GET(new Request(url('/api/airspace-r2/'+path),{headers:{'If-None-Match':validator}}),{params:Promise.resolve({key:path.split('/')})});
-   assert.equal(conditional.status,200);assert.equal(conditional.headers.get('etag'),etag);assertNoStore(conditional);
-   const reader=conditional.body.getReader();assert.equal((await reader.read()).done,false);await reader.cancel();
-  }
+  assert.equal(response.headers.get('etag'),null);
  }
- const missing=await get(handler,key('DE',fixture.FIXTURE_10));assert.equal(missing.status,404);assertNoStore(missing);
- const upstreamFailure=await get(handler,key('BE',fixture.FIXTURE_10));assert.equal(upstreamFailure.status,502);assertNoStore(upstreamFailure);
  const interrupted=await get(handler,key('FR',fixture.FIXTURE_10));assertNoStore(interrupted);await assert.rejects(interrupted.arrayBuffer(),/FIXTURE_UPSTREAM_INTERRUPTED/);
  const client=new AbortController(),cancelled=await get(handler,key('RU',fixture.FIXTURE_20),client.signal);const reader=cancelled.body.getReader();await reader.read();client.abort();await assert.rejects(reader.read());
+});
+
+
+test('fixture HTTP 404 and 502 errors remain uncached and omit ETags',async t=>{
+ configure(t);t.mock.method(globalThis,'fetch',()=>assert.fail('network forbidden'));
+ const handler=route();
+ for(const [country,status] of [['DE',404],['BE',502]]){
+  const response=await get(handler,key(country,fixture.FIXTURE_10));
+  assert.equal(response.status,status);assertNoStore(response);assert.equal(response.headers.get('etag'),null);
+ }
+});
+
+
+test('previous strong and weak fixture ETags cannot revalidate a streamed response',async t=>{
+ configure(t);t.mock.method(globalThis,'fetch',()=>assert.fail('network forbidden'));
+ const handler=route(),path=key('RU',fixture.FIXTURE_10);
+ const oldETag=`"fixture-RU.detail.${fixture.FIXTURE_10}.geojson.gz"`;
+ for(const validator of [oldETag,'W/'+oldETag]){
+  const response=await handler.GET(new Request(url('/api/airspace-r2/'+path),{headers:{'If-None-Match':validator}}),{params:Promise.resolve({key:path.split('/')})});
+  assert.equal(response.status,200);assert.equal(response.headers.get('etag'),null);assertNoStore(response);
+  const hash=createHash('sha256');let bytes=0;
+  for await(const part of response.body){hash.update(part);bytes+=part.byteLength;}
+  assert.equal(bytes,10*1024*1024);assert.equal(hash.digest('hex'),fixture.FIXTURE_10);
+ }
 });
 
 
