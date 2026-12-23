@@ -13,6 +13,7 @@ export function catalogFeatureVisible(f:AirspaceFeatureCollection['features'][nu
 interface MemoryRecord {data:NationalDataset;bytes:number;}
 const EUROPE_RELAY = "/api/airspace-r2/";
 const CATALOG_MAX_BYTES = 8 * 1024 * 1024;
+class AirspaceIntegrityError extends Error {}
 
 /** Loads one validated European release per provider session. */
 export class CatalogAirspaceProvider{
@@ -36,18 +37,31 @@ export class CatalogAirspaceProvider{
  getMetrics(){return {...this.metrics,...this.pool.getMetrics(),memoryBytes:this.bytes,memoryBudget:this.budget,memoryEntries:this.memory.size,catalogVersion:this.catalog?.version??null};}
  private async text(url:string,signal:AbortSignal,max:number,cache:RequestCache='no-store'){
   const c=new AbortController(),abort=()=>c.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)c.abort();const timer=setTimeout(()=>c.abort(),12000);this.metrics.requests++;
-  try{const r=await this.fetcher(url,{signal:c.signal,cache,...(this.directOrigin&&url.startsWith(this.directOrigin+'/')?{credentials:'omit',redirect:'error'} as const:{})});if(!r.ok)throw Error(`HTTP_${r.status}`);const reader=r.body?.getReader();if(!reader)throw Error('EMPTY_BODY');const chunks:Uint8Array[]=[];let size=0;
-   try{for(;;){const p=await reader.read();if(p.done)break;size+=p.value.length;if(size>max)throw Error('RESPONSE_TOO_LARGE');chunks.push(p.value);}}catch(e){await reader.cancel();throw e;}
-   if(c.signal.aborted)throw airspaceAbort();const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}this.metrics.decodedNetworkBytes+=size;return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+  try{const r=await this.fetcher(url,{signal:c.signal,cache,...(this.directOrigin&&url.startsWith(this.directOrigin+'/')?{credentials:'omit',redirect:'error'} as const:{})});if(!r.ok)throw Error(`HTTP_${r.status}`);const reader=r.body?.getReader();if(!reader)throw new AirspaceIntegrityError('EMPTY_BODY');const chunks:Uint8Array[]=[];let size=0;
+   try{for(;;){const p=await reader.read();if(p.done)break;size+=p.value.length;if(size>max)throw Error('RESPONSE_TOO_LARGE');chunks.push(p.value);}}catch(e){await reader.cancel().catch(()=>{});throw e;}
+   if(c.signal.aborted)throw airspaceAbort();const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}this.metrics.decodedNetworkBytes+=size;try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw new AirspaceIntegrityError('INVALID_RESPONSE_UTF8');}
   }catch(e){if(signal.aborted){this.metrics.aborted++;throw airspaceAbort();}if(c.signal.aborted)throw Error('TIMEOUT');throw e;}finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
  }
  private async europeRead<T>(key:string,max:number,verify:(raw:string)=>T|Promise<T>,signal?:AbortSignal,immutable=false):Promise<T>{
   const relay=EUROPE_RELAY+key;
   const urls=this.directOrigin?[this.directOrigin+'/'+key,relay]:[relay];
   return this.pool.read(key,async work=>{
+   // One extra integrity retry per versioned object, shared by both transports.
+   let retryAvailable=immutable;
+   const read=async(url:string,cache:RequestCache)=>{
+    if(work.aborted)throw airspaceAbort();
+    const result=await verify(await this.text(url,work,max,cache));
+    if(work.aborted)throw airspaceAbort();
+    return result;
+   };
    for(const url of urls){
     try{
-     return await verify(await this.text(url,work,max,immutable?'default':'no-store'));
+     try{return await read(url,immutable&&url!==relay?'default':'no-store');}
+     catch(error){
+      if(work.aborted||!retryAvailable||!(error instanceof AirspaceIntegrityError))throw error;
+      retryAvailable=false;
+      return await read(url,'no-store');
+     }
     }catch(error){
      if(work.aborted||url===relay)throw error;
     }
@@ -57,8 +71,11 @@ export class CatalogAirspaceProvider{
  }
 
  private async validateCatalog(raw:string,expected?:string){
-  const catalog=validateAirspaceCatalog(JSON.parse(raw)),{version,...content}=catalog;
-  if((expected&&version!==expected)||await nationalSha256(JSON.stringify(content))!==version)throw Error('CATALOG_HASH_MISMATCH');
+  let catalog:AirspaceCatalog;
+  try{catalog=validateAirspaceCatalog(JSON.parse(raw));}
+  catch(error){throw new AirspaceIntegrityError(error instanceof Error?error.message:'INVALID_AIRSPACE_CATALOG');}
+  const {version,...content}=catalog;
+  if((expected&&version!==expected)||await nationalSha256(JSON.stringify(content))!==version)throw new AirspaceIntegrityError('CATALOG_HASH_MISMATCH');
   if(this.requireFullCoverage){
    const countries=verifyEuropeCohort(catalog,'EUROPE_FULL_COVERAGE_REQUIRED',true);
    if(countries.some(country=>!country.assets.some(asset=>asset.kind==='detail')||
@@ -145,7 +162,7 @@ export class CatalogAirspaceProvider{
   try{const v=await this.cache.get(key);if(v?.key===key&&v.version===asset.version&&v.asset===`${asset.country}:${asset.kind}`&&typeof v.raw==='string'&&await nationalSha256(v.raw)===asset.version){raw=v.raw;fromCache=true;this.metrics.diskHits++;}}catch{}
   if(signal?.aborted)throw airspaceAbort();
   const decode=async (text:string)=>{
-   if(new TextEncoder().encode(text).length!==asset.bytes||await nationalSha256(text)!==asset.version)throw Error('ASSET_INTEGRITY_MISMATCH');
+   if(new TextEncoder().encode(text).length!==asset.bytes||await nationalSha256(text)!==asset.version)throw new AirspaceIntegrityError('ASSET_INTEGRITY_MISMATCH');
    const start=performance.now(),data=adaptNationalExport(JSON.parse(text),asset.country,asset.version);
    this.metrics.decodeMs+=performance.now()-start;
    if(data.airspaces.features.length!==asset.count)throw Error('ASSET_COUNT_MISMATCH');
