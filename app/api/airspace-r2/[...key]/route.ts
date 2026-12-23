@@ -81,7 +81,8 @@ export async function GET(request:Request,context:{params:Promise<{key:string[]}
   upstream=await fetch(`${base}/${key}`,{headers,signal:controller.signal,cache:'no-store',redirect:'error'});
   const output=new Headers(streamObject?noStoreHeaders:{'Cache-Control':(active||key==='airspaces/active.json')?'no-store':'public, max-age=31536000, immutable'});
   output.set('X-Content-Type-Options','nosniff');
-  const etag=upstream.headers.get('etag');if(etag)output.set('ETag',etag);
+  // Vercel can answer If-None-Match itself whenever the response exposes an ETag.
+  const etag=upstream.headers.get('etag');if(etag&&!streamObject)output.set('ETag',etag);
   if(upstream.status===304&&!streamObject)return new Response(null,{status:304,headers:output});
   if(upstream.status!==200)return Response.json({error:`R2_HTTP_${upstream.status}`},{status:upstream.status===404||upstream.status===410?upstream.status:502,headers:noStoreHeaders});
   const type=key.endsWith('.geojson.gz')?'application/geo+json':key.endsWith('.txt')?'text/plain; charset=utf-8':'application/json';

@@ -16,7 +16,7 @@ test('unpinned production relay stays closed and Preview cannot access another p
 test('decoded gzip bytes, license and validators pass without forwarding cookies, secrets or encoding/length headers',async t=>{
  const route=load(t);const requests=[];t.mock.method(globalThis,'fetch',async(url,init)=>{requests.push({url,init});return new Response('données exactes',{headers:{'Content-Type':'application/geo+json','Content-Encoding':'gzip','Content-Length':'4',ETag:'"v1"','Set-Cookie':'never-forward=1'}});});
  const r=await route.GET(new Request('https://preview.invalid/x',{headers:{Cookie:'private=1','If-None-Match':'"old"'}}),context(`airspaces/versions/${version}/FR.geojson.gz`));assert.equal(r.status,200);assert.equal(await r.text(),'données exactes');assert.equal(r.headers.has('content-encoding'),false);assert.equal(r.headers.has('content-length'),false);assert.equal(r.headers.has('set-cookie'),false);assert.equal(r.headers.get('etag'),'"v1"');assert.equal(requests[0].init.headers.get('cookie'),null);assert.equal(requests[0].init.headers.get('authorization'),null);assert.equal(requests[0].init.headers.get('if-none-match'),'"old"');assert.equal(requests[0].init.redirect,'error');assert.equal(requests[0].url,`https://public.invalid/airspaces/versions/${version}/FR.geojson.gz`);
- t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:304,headers:{ETag:'"v1"'}}));assert.equal((await route.GET(new Request('https://preview.invalid/x'),context('airspaces/active.json'))).status,304);
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:304,headers:{ETag:'"v1"'}}));const pointer=await route.GET(new Request('https://preview.invalid/x'),context('airspaces/active.json'));assert.equal(pointer.status,304);assert.equal(pointer.headers.get('etag'),'"v1"');
 });
 test('upstream errors are never converted into empty airspaces; bad MIME and oversized responses fail closed',async t=>{
  const route=load(t);for(const status of [404,410,403,503]){t.mock.method(globalThis,'fetch',async()=>new Response(null,{status}));const r=await route.GET(new Request('https://preview.invalid/x'),context('airspaces/active.json'));assert.equal(r.status,status===404||status===410?status:502);assert.equal(r.headers.get('cache-control'),'no-store');}
@@ -87,6 +87,9 @@ test('Europe follow-active is opt-in and its pointer is never cached',async t=>{
  t.mock.method(globalThis,'fetch',async()=>Response.json({schema:1,current:version,previous:null}));
  const get=key=>route.GET(new Request('https://production.invalid/x'),context(key));
  assert.equal((await get('airspaces-europe/active.json')).headers.get('Cache-Control'),'no-store');
+ t.mock.method(globalThis,'fetch',async(_url,init)=>{assert.equal(init.headers.get('if-none-match'),'"pointer"');return new Response(null,{status:304,headers:{ETag:'"pointer"'}});});
+ const conditional=await route.GET(new Request('https://production.invalid/x',{headers:{'If-None-Match':'"pointer"'}}),context('airspaces-europe/active.json'));assert.equal(conditional.status,304);assert.equal(conditional.headers.get('etag'),'"pointer"');
+ t.mock.method(globalThis,'fetch',async()=>Response.json({schema:1,current:version,previous:null}));
  assert.equal((await get('airspaces/active.json')).status,404);
  const reply=await get('airspaces-europe/versions/'+'b'.repeat(64)+'/catalog.json');assert.equal(reply.status,200);await reply.text();
  delete process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_FOLLOW_ACTIVE;
@@ -126,7 +129,7 @@ for(const megabytes of [10,20])test(`European relay streams ${megabytes} MiB inc
  });
  const response=await route.GET(request(),context(assetKey));
  assert.equal(response.status,200);assert.equal(produced,0,'GET returns before reading the upstream body');
- assert.equal(response.headers.get('etag'),'"native-gzip"');assertNoStore(response);
+ assert.equal(response.headers.get('etag'),null);assertNoStore(response);
  assert.equal(response.headers.get('content-type'),'application/geo+json');assert.equal(response.headers.has('content-encoding'),false);assert.equal(response.headers.has('content-length'),false);
  const reader=response.body.getReader(),actual=createHash('sha256');let bytes=0;
  for(;;){const part=await reader.read();if(part.done)break;consumed++;actual.update(part.value);bytes+=part.value.byteLength;}
@@ -134,7 +137,7 @@ for(const megabytes of [10,20])test(`European relay streams ${megabytes} MiB inc
  assert.equal(peakAhead,1,'no read-ahead beyond current demand');assert.equal(signal.aborted,false);
 });
 
-test('streamed objects keep ETag but ignore conditional validators and refuse unsolicited upstream 304',async t=>{
+test('streamed objects omit ETag, ignore old conditional validators and refuse unsolicited upstream 304',async t=>{
  const route=europeRoute(t),requests=[];
  t.mock.method(globalThis,'fetch',async(_url,init)=>{
   requests.push(init.headers.get('if-none-match'));
@@ -142,7 +145,7 @@ test('streamed objects keep ETag but ignore conditional validators and refuse un
  });
  for(const validator of ['"native-gzip"','W/"native-gzip"']){
   const response=await route.GET(new Request('https://preview.invalid/x',{headers:{'If-None-Match':validator}}),context(assetKey));
-  assert.equal(response.status,200);assert.equal(response.headers.get('etag'),'"native-gzip"');assertNoStore(response);
+  assert.equal(response.status,200);assert.equal(response.headers.get('etag'),null);assertNoStore(response);
   assert.equal(await response.text(),'complete');
  }
  assert.deepEqual(requests,[null,null]);
