@@ -192,6 +192,34 @@ test('direct Europe falls back to Vercel for the identical version and verifies 
  assert.equal((await offline().load(scope,false)).state,'UNAVAILABLE');
 });
 
+
+test('interrupted or truncated relay assets are never stored and a complete retry is cached',async()=>{
+ const direct='https://airspaces.balloon-companion.com',f=fixture('FR'),complete=catalog(EUROPE_COUNTRY_CODES.map(country=>country==='FR'?f:fixture(country)));
+ // Give the other countries disjoint index cells so only FR is requested.
+ for(const c of complete.countries.filter(c=>c.country!=='FR'))for(const b of c.bands)b.cells=buildAirspaceSpatialIndex([poly(30,31,20,21)]);
+ const {version:_,...content}=complete;complete.version=sha(JSON.stringify(content));
+ const cache=new MemoryCatalogCache(),scope=[{bounds:box(2.5,3,50,51),zoom:12}],assetKey=`FR:detail:${f.asset.version}`;
+ for(const failure of ['interrupted','truncated','complete']){
+  const requests=[];
+  const provider=new CatalogAirspaceProvider({cache,europeVersion:complete.version,directBase:direct,fetcher:async url=>{
+   requests.push(url);
+   if(url.endsWith('/catalog.json'))return Response.json(complete);
+   assert.ok(url.includes(complete.version));assert.ok(url.endsWith(f.asset.file));
+   if(url.startsWith(direct))throw Error('direct unavailable');
+   if(failure==='complete')return new Response(f.raw);
+   if(failure==='truncated')return new Response(f.raw.slice(0,-1));
+   return new Response(new ReadableStream({start(control){control.enqueue(new TextEncoder().encode(f.raw.slice(0,20)));control.error(Error('connection interrupted'));}}));
+  }});
+  const result=await provider.load(scope,true);
+  assert.ok(requests.some(url=>url.startsWith('/api/airspace-r2/')&&url.endsWith(f.asset.file)));
+  assert.equal(cache.records.has(assetKey),failure==='complete');
+  assert.equal(result.countries.find(c=>c.country==='FR')?.state,failure==='complete'?'AVAILABLE':'UNAVAILABLE');
+ }
+ const offline=new CatalogAirspaceProvider({cache,europeVersion:complete.version,directBase:direct,fetcher:()=>assert.fail('offline must not fetch')});
+ const result=await offline.load(scope,false);
+ assert.equal(result.countries.find(c=>c.country==='FR')?.fromCache,true);
+});
+
 for(const directBase of [undefined,'https://airspaces.balloon-companion.com']){
 test(`strict Europe rejects a hashed 46-country release before using the complete previous version (${directBase?'direct':'relay only'})`, async()=>{
  const fixtures=EUROPE_COUNTRY_CODES.map(country=>fixture(country));

@@ -1,4 +1,5 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import ts from 'typescript';
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync,createReadStream,existsSync} from 'node:fs';import {createHash} from 'node:crypto';import {createGunzip} from 'node:zlib';import {Readable} from 'node:stream';import {join} from 'node:path';import {mkdtemp,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';
+import {prepareAirspaceEuropeDryRun} from '../../../scripts/prepare-airspace-europe-r2.mjs';import ts from 'typescript';
 import {AIRSPACE_EUROPE_ACTIVE,isAirspaceEuropeObject} from '../../lib/airspaceEuropeRelease.ts';
 import {airspacePublicBase} from '../../lib/airspaceNationalRemote.ts';
 function load(t,environment='preview'){
@@ -42,6 +43,7 @@ test('European Preview reads only its pinned public catalog and assets', async t
   assert.equal(reply.status,200);
   assert.match(reply.headers.get('Cache-Control'),/immutable/);
   assert.equal(urls.at(-1),`https://public.invalid/${key}`);
+  assert.equal(await reply.text(),'{}');
  }
  process.env.VERCEL_ENV='production';
  assert.equal((await get(prefix+'/catalog.json')).status,404);
@@ -64,7 +66,7 @@ test('pinned production permits only its European version and rollback closes th
  });
  const get=key=>route.GET(new Request('https://production.invalid/x'),context(key));
  const catalog=`airspaces-europe/versions/${version}/catalog.json`;
- assert.equal((await get(catalog)).status,200);
+ const reply=await get(catalog);assert.equal(reply.status,200);await reply.text();
  for(const key of ['airspaces/active.json',catalog.replace(version,'b'.repeat(64))]){
   assert.equal((await get(key)).status,404);
  }
@@ -85,8 +87,120 @@ test('Europe follow-active is opt-in and its pointer is never cached',async t=>{
  const get=key=>route.GET(new Request('https://production.invalid/x'),context(key));
  assert.equal((await get('airspaces-europe/active.json')).headers.get('Cache-Control'),'no-store');
  assert.equal((await get('airspaces/active.json')).status,404);
- assert.equal((await get('airspaces-europe/versions/'+'b'.repeat(64)+'/catalog.json')).status,200);
+ const reply=await get('airspaces-europe/versions/'+'b'.repeat(64)+'/catalog.json');assert.equal(reply.status,200);await reply.text();
  delete process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_FOLLOW_ACTIVE;
  assert.equal((await get('airspaces-europe/active.json')).status,404);
  assert.equal((await get('airspaces-europe/versions/'+'b'.repeat(64)+'/catalog.json')).status,404);
+});
+
+
+function europeRoute(t){
+ const route=load(t);
+ const previous=process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION;
+ process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION=version;
+ t.after(()=>{if(previous===undefined)delete process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION;else process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION=previous;});
+ return route;
+}
+const assetKey=`airspaces-europe/versions/${version}/RU.detail.${version}.geojson.gz`;
+const assetHeaders={'Content-Type':'application/geo+json','Content-Encoding':'gzip','Content-Length':'123','ETag':'"native-gzip"'};
+const request=signal=>new Request('https://preview.invalid/x',{signal});
+async function digest(body){
+ const hash=createHash('sha256');let bytes=0;
+ for await(const chunk of body){hash.update(chunk);bytes+=chunk.byteLength;}
+ return {bytes,sha256:hash.digest('hex')};
+}
+
+for(const megabytes of [10,20])test(`European relay streams ${megabytes} MiB incrementally with exact SHA-256`,async t=>{
+ const route=europeRoute(t),chunkSize=64*1024,count=megabytes*1024*1024/chunkSize;
+ let produced=0,consumed=0,peakAhead=0,signal;
+ const expected=createHash('sha256');
+ for(let index=0;index<count;index++)expected.update(Buffer.alloc(chunkSize,index%251));
+ t.mock.method(globalThis,'fetch',async(_url,init)=>{
+  signal=init.signal;
+  return new Response(new ReadableStream({pull(control){
+   if(produced===count){control.close();return;}
+   control.enqueue(Buffer.alloc(chunkSize,produced%251));produced++;
+   peakAhead=Math.max(peakAhead,produced-consumed);
+  }},{highWaterMark:0}),{headers:assetHeaders});
+ });
+ const response=await route.GET(request(),context(assetKey));
+ assert.equal(response.status,200);assert.equal(produced,0,'GET returns before reading the upstream body');
+ assert.equal(response.headers.get('etag'),'"native-gzip"');assert.match(response.headers.get('cache-control'),/immutable/);
+ assert.equal(response.headers.get('content-type'),'application/geo+json');assert.equal(response.headers.has('content-encoding'),false);assert.equal(response.headers.has('content-length'),false);
+ const reader=response.body.getReader(),actual=createHash('sha256');let bytes=0;
+ for(;;){const part=await reader.read();if(part.done)break;consumed++;actual.update(part.value);bytes+=part.value.byteLength;}
+ assert.equal(bytes,megabytes*1024*1024);assert.equal(actual.digest('hex'),expected.digest('hex'));
+ assert.equal(peakAhead,1,'no read-ahead beyond current demand');assert.equal(signal.aborted,false);
+});
+
+test('European upstream interruption errors the body and never closes a partial response successfully',async t=>{
+ const route=europeRoute(t);let signal,pulls=0;
+ t.mock.method(globalThis,'fetch',async(_url,init)=>{
+  signal=init.signal;
+  return new Response(new ReadableStream({pull(control){
+   if(pulls++===0)control.enqueue(Buffer.from('partial'));
+   else control.error(Error('connection reset'));
+  }},{highWaterMark:0}),{headers:assetHeaders});
+ });
+ const response=await route.GET(request(),context(assetKey)),reader=response.body.getReader();
+ assert.equal(Buffer.from((await reader.read()).value).toString(),'partial');
+ await assert.rejects(reader.read(),/connection reset/);assert.equal(signal.aborted,true);
+});
+
+test('European relay cancels the upstream on client cancel, request abort and deadline',async t=>{
+ const route=europeRoute(t);
+ for(const mode of ['cancel','abort','timeout']){
+  if(mode==='timeout')t.mock.timers.enable({apis:['setTimeout']});
+  let signal,cancellations=0;
+  t.mock.method(globalThis,'fetch',async(_url,init)=>{
+   signal=init.signal;
+   return new Response(new ReadableStream({pull(control){control.enqueue(Buffer.from('x'));},cancel(){cancellations++;}},{highWaterMark:0}),{headers:assetHeaders});
+  });
+  const client=new AbortController(),response=await route.GET(request(client.signal),context(assetKey));
+  const reader=response.body.getReader();assert.equal((await reader.read()).done,false);
+  if(mode==='cancel')await reader.cancel();
+  else if(mode==='abort'){client.abort(Error('client disconnected'));await assert.rejects(reader.read(),/client disconnected/);}
+  else{t.mock.timers.tick(12000);await assert.rejects(reader.read(),/R2_TIMEOUT/);t.mock.timers.reset();}
+  assert.equal(signal.aborted,true);assert.equal(cancellations,1);
+ }
+});
+
+test('European relay refuses network errors before headers and terminates an oversized streamed body',async t=>{
+ const route=europeRoute(t);
+ t.mock.method(globalThis,'fetch',async()=>{throw Error('network unavailable');});
+ const failed=await route.GET(request(),context(assetKey));assert.equal(failed.status,502);assert.equal(failed.headers.get('cache-control'),'no-store');assert.equal((await failed.json()).error,'R2_NETWORK_ERROR');
+ let count=0,cancelled=false;
+ t.mock.method(globalThis,'fetch',async()=>new Response(new ReadableStream({pull(control){count++;control.enqueue(new Uint8Array(1024*1024));},cancel(){cancelled=true;}},{highWaterMark:0}),{headers:assetHeaders}));
+ const oversized=await route.GET(request(),context(assetKey)),reader=oversized.body.getReader();
+ for(let i=0;i<32;i++)assert.equal((await reader.read()).value.byteLength,1024*1024);
+ await assert.rejects(reader.read(),/R2_RESPONSE_TOO_LARGE/);assert.equal(count,33);assert.equal(cancelled,true);
+});
+
+const realDirectory=process.env.BC_RELAY_CATALOG_DIR??process.env.BC_AIRSPACE_CATALOG_DIR;
+test('real European versioned catalog, notice and five gzip exports preserve decoded bytes and SHA-256', {skip:!realDirectory||!existsSync(join(realDirectory,'catalog.json'))},async t=>{
+ const route=europeRoute(t),catalogBytes=readFileSync(join(realDirectory,'catalog.json')),catalog=JSON.parse(catalogBytes);
+ process.env.NEXT_PUBLIC_AIRSPACE_EUROPE_VERSION=catalog.version;
+ let directory=realDirectory;
+ if(!existsSync(join(directory,'NOTICE.txt'))){
+  const stage=await mkdtemp(join(tmpdir(),'bc-relay-fixture-'));t.after(()=>rm(stage,{recursive:true,force:true}));
+  const plan=await prepareAirspaceEuropeDryRun(realDirectory,stage);
+  directory=join(stage,plan.prefix);
+ }
+ const files=['catalog.json','NOTICE.txt',...['FR','BE','DE','MA','RU'].map(country=>catalog.countries.find(c=>c.country===country).assets.find(a=>a.kind==='detail').file)];
+ t.mock.method(globalThis,'fetch',async url=>{
+  const file=url.split('/').at(-1),source=createReadStream(join(directory,file));
+  const gzip=file.endsWith('.gz'),type=gzip?'application/geo+json':file.endsWith('.txt')?'text/plain':'application/json';
+  return new Response(Readable.toWeb(gzip?source.pipe(createGunzip()):source),{headers:{'Content-Type':type,...(gzip?{'Content-Encoding':'gzip'}:{})}});
+ });
+ for(const file of files){
+  const response=await route.GET(request(),context(`airspaces-europe/versions/${catalog.version}/${file}`));
+  assert.equal(response.status,200);assert.equal(response.headers.has('content-encoding'),false);
+  const result=await digest(response.body);
+  if(file.endsWith('.gz')){
+   const asset=catalog.countries.flatMap(c=>c.assets).find(a=>a.file===file);
+   const encoded=await digest(createReadStream(join(directory,file)));
+   assert.deepEqual(encoded,{bytes:asset.gzipBytes,sha256:asset.gzipSha256});
+   assert.deepEqual(result,{bytes:asset.bytes,sha256:asset.version});
+  }else assert.deepEqual(result,{bytes:readFileSync(join(directory,file)).length,sha256:createHash('sha256').update(readFileSync(join(directory,file))).digest('hex')});
+ }
 });
