@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {gunzipSync} from 'node:zlib';
+import {verifyPublicRelease} from './verify-openaip-europe-public.mjs';
 import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
@@ -165,7 +167,12 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
  assert.equal(puts.length,0);
  assert.equal((await runEuropeJob({...job,mode:'publish'})).status,'BOOTSTRAPPED');
  assert.deepEqual(puts[0],{key:pointerKey,IfNoneMatch:'*',IfMatch:undefined});
- assert.equal((await runEuropeJob({...job,mode:'publish'})).status,'UNCHANGED');
+ const unchangedWrite=await runEuropeJob({...job,mode:'publish'});
+ assert.equal(unchangedWrite.status,'UNCHANGED');
+ assert.equal(unchangedWrite.current,baseline.version);
+ assert.equal(unchangedWrite.previous,null);
+ assert.equal(replay.current,undefined);
+ assert.equal(replay.previous,undefined);
  assert.equal(puts.length,1);
  const activeBeforeRefusal=objects.get(pointerKey);
  const revisedReplay=await runEuropeJob({...job,fetcher:revised});
@@ -184,12 +191,28 @@ test('daily replay checks the entire cohort, handles 429, and switches and rolls
  assert.equal(puts.at(-1).key,pointerKey);
  assert.ok(puts.at(-1).IfMatch);
  const beforeRollback=objects.get(pointerKey),writesBeforeRollback=puts.length;
+ const verifyAfterSwitch=(result,truncate=false)=>verifyPublicRelease({
+  status:result.status,expected:{schema:1,current:result.current,previous:result.previous},
+  base:'https://public.invalid',pause:()=>assert.fail('integrity failure must not retry'),
+  fetcher:async url=>{
+   const key=url.slice(url.indexOf('airspaces-europe/'));
+   const item=objects.get(key);
+   const body=item.contentEncoding==='gzip'?gunzipSync(item.body):item.body;
+   const headers={'content-type':item.contentType,'cache-control':url.startsWith('https://public.invalid')?item.cacheControl:'no-store'};
+   return new Response(truncate&&key.includes('RU.detail.')?body.subarray(0,-1):body,{headers});
+  },
+ });
+ await verifyAfterSwitch(published);
+ await assert.rejects(verifyAfterSwitch(published,true),error=>error.message==='PUBLIC_RU_SIZE'&&error.failure.switched);
+ assert.equal(puts.length,writesBeforeRollback);
+ assert.deepEqual(objects.get(pointerKey),beforeRollback);
  await assert.rejects(runEuropeJob({...job,mode:'rollback',relayMaxBytes}),/VERCEL_RELAY_SIZE_LIMIT/);
  assert.equal(puts.length,writesBeforeRollback);
  assert.equal(objects.get(pointerKey),beforeRollback);
  const rollback=await runEuropeJob({...job,mode:'rollback',fetcher:()=>assert.fail('rollback reads only the stored release')});
  assert.equal(rollback.current,baseline.version);
  assert.equal(rollback.previous,published.current);
+ await verifyAfterSwitch(rollback);
  await assert.rejects(store.put({key:'airspaces/active.json'},{IfNoneMatch:'*'}),/KEY_REFUSED/);
  await assert.rejects(store.put({key:base.objects[0].key},{IfMatch:'forbidden'}),/CONDITIONAL_WRITE_REQUIRED/);
 

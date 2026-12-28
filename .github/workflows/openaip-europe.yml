@@ -33,6 +33,7 @@ jobs:
       contents: read
     outputs:
       failure_code: ${{ steps.dry-run.outputs.failure_code || steps.write.outputs.failure_code }}
+      expected_pointer: ${{ steps.write.outputs.expected_pointer }}
       validated_status: ${{ steps.dry-run.outputs.validated_status || steps.write.outputs.validated_status }}
     environment: >-
       ${{ (github.event_name == 'schedule' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1' && 'openaip-europe-write-scheduled') ||
@@ -68,6 +69,35 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.OPENAIP_EUROPE_R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.OPENAIP_EUROPE_R2_SECRET_ACCESS_KEY }}
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/run-openaip-europe.mjs "$OPENAIP_EUROPE_MODE"
+  verify-public:
+    needs: refresh
+    if: >-
+      needs.refresh.result == 'success' &&
+      ((github.event_name == 'schedule' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1') ||
+       (github.event_name == 'workflow_dispatch' && (inputs.mode == 'publish' || inputs.mode == 'rollback')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      verified: ${{ steps.public.outputs.verified }}
+      failure: ${{ steps.public.outputs.failure }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify the public pointer, catalogs and RU through Vercel
+        id: public
+        env:
+          PUBLICATION_STATUS: ${{ needs.refresh.outputs.validated_status }}
+          EXPECTED_POINTER: ${{ needs.refresh.outputs.expected_pointer }}
+          OPENAIP_EUROPE_PUBLIC_BASE: ${{ vars.OPENAIP_EUROPE_PUBLIC_BASE }}
+          OPENAIP_EUROPE_RELAY_MAX_BYTES: ${{ vars.OPENAIP_EUROPE_RELAY_MAX_BYTES }}
+        run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-openaip-europe-public.mjs
   verify-scheduled-read:
     if: >-
       github.ref == 'refs/heads/main' && github.event_name == 'schedule' &&
@@ -98,22 +128,39 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.OPENAIP_EUROPE_R2_SECRET_ACCESS_KEY }}
         run: node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/run-openaip-europe.mjs verify-r2-read
   notify:
-    needs: refresh
-    if: ${{ failure() && needs.refresh.result == 'failure' }}
+    needs: [refresh, verify-public]
+    if: >-
+      ${{ always() && (needs.refresh.result == 'failure' ||
+      (needs.refresh.result == 'success' &&
+      ((github.event_name == 'schedule' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1') ||
+       (github.event_name == 'workflow_dispatch' && (inputs.mode == 'publish' || inputs.mode == 'rollback'))) &&
+      (needs.verify-public.result != 'success' || needs.verify-public.outputs.verified != '1'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Notify OpenAIP operator
         env:
           OPENAIP_EUROPE_FAILURE_CODE: ${{ needs.refresh.outputs.failure_code }}
+          PUBLIC_FAILURE: ${{ needs.verify-public.outputs.failure }}
+          PUBLIC_STATUS: ${{ needs.refresh.outputs.validated_status }}
+          EXPECTED_POINTER: ${{ needs.refresh.outputs.expected_pointer }}
+          REFRESH_RESULT: ${{ needs.refresh.result }}
           OPENAIP_EUROPE_ALERT_WEBHOOK: ${{ secrets.OPENAIP_EUROPE_ALERT_WEBHOOK }}
         run: |
           node --input-type=module <<'JS'
           const webhook=process.env.OPENAIP_EUROPE_ALERT_WEBHOOK;
           const link=`${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`;
-          const message=process.env.OPENAIP_EUROPE_FAILURE_CODE==='EUROPE_VERCEL_RELAY_SIZE_LIMIT'
+          let message=process.env.OPENAIP_EUROPE_FAILURE_CODE==='EUROPE_VERCEL_RELAY_SIZE_LIMIT'
             ? 'OpenAIP Europe : plafond du relais Vercel dépassé. Publication bloquée, catalogue actif conservé.'
             : 'OpenAIP Europe : échec.';
+          const publicFailed=process.env.REFRESH_RESULT==='success';
+          if(publicFailed){
+            const status=process.env.PUBLIC_STATUS;
+            const switched=status==='UNCHANGED'?'non':['PUBLISHED','ROLLED_BACK','BOOTSTRAPPED'].includes(status)?'oui':'inconnue';
+            const details=process.env.PUBLIC_FAILURE||'PUBLIC_CHECK_INCOMPLETE';
+            message=`OpenAIP Europe : contrôle public en échec. Bascule : ${switched}. Attendu : ${process.env.EXPECTED_POINTER}. Détail : ${details}`;
+            process.exitCode=1;
+          }
           console.log(`::error::${message} ${link}`);
           if(webhook){
             try{
@@ -128,7 +175,7 @@ jobs:
 
   healthcheck:
     continue-on-error: true
-    needs: [refresh, verify-scheduled-read]
+    needs: [refresh, verify-scheduled-read, verify-public]
     if: >-
       ${{ always() && github.ref == 'refs/heads/main' && github.event_name == 'schedule' &&
       github.event.schedule == '17 4 * * *' && vars.OPENAIP_EUROPE_SCHEDULE_ENABLED == '1' }}
@@ -145,20 +192,27 @@ jobs:
           OPENAIP_EUROPE_HEALTHCHECK_URL: ${{ secrets.OPENAIP_EUROPE_HEALTHCHECK_URL }}
           REFRESH_RESULT: ${{ needs.refresh.result }}
           VALIDATED_STATUS: ${{ needs.refresh.outputs.validated_status }}
+          PUBLIC_CHECK_REQUIRED: ${{ vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH == '1' }}
+          PUBLIC_CHECK_RESULT: ${{ needs.verify-public.result }}
+          PUBLIC_VERIFIED: ${{ needs.verify-public.outputs.verified }}
           READ_CHECK_RESULT: ${{ needs.verify-scheduled-read.result }}
           READ_CHECK_REQUIRED: ${{ vars.OPENAIP_EUROPE_SCHEDULE_VERIFY_READ == '1' && vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH != '1' }}
         run: |
           node --input-type=module <<'JS'
           const {OPENAIP_EUROPE_HEALTHCHECK_URL, REFRESH_RESULT, VALIDATED_STATUS,
-            READ_CHECK_RESULT, READ_CHECK_REQUIRED} = process.env;
+            READ_CHECK_RESULT, READ_CHECK_REQUIRED, PUBLIC_CHECK_REQUIRED, PUBLIC_CHECK_RESULT,
+            PUBLIC_VERIFIED} = process.env;
           if (!OPENAIP_EUROPE_HEALTHCHECK_URL) process.exit(0);
 
           const readCheckPassed = READ_CHECK_REQUIRED === 'true'
             ? READ_CHECK_RESULT === 'success'
             : READ_CHECK_REQUIRED === 'false' && READ_CHECK_RESULT === 'skipped';
-          const success = REFRESH_RESULT === 'success' &&
-            ['READY', 'PUBLISHED', 'UNCHANGED'].includes(VALIDATED_STATUS) &&
-            readCheckPassed;
+          const publicPassed = PUBLIC_CHECK_REQUIRED === 'true'
+            ? PUBLIC_CHECK_RESULT === 'success' && PUBLIC_VERIFIED === '1' &&
+              ['PUBLISHED', 'UNCHANGED'].includes(VALIDATED_STATUS)
+            : PUBLIC_CHECK_REQUIRED === 'false' && PUBLIC_CHECK_RESULT === 'skipped' &&
+              ['READY', 'UNCHANGED'].includes(VALIDATED_STATUS);
+          const success = REFRESH_RESULT === 'success' && readCheckPassed && publicPassed;
 
           try {
             const url = new URL(OPENAIP_EUROPE_HEALTHCHECK_URL);
