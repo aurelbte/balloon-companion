@@ -112,7 +112,7 @@ test('Healthchecks waits for both scheduled jobs and is isolated from business a
   for (const flags of [{enabled:''},{event:'workflow_dispatch'},{ref:'refs/heads/feature'},{schedule:retiredCron},{schedule:'15 4 * * *'},{ref:'refs/tags/main'},{event:'pull_request'}]) {
     assert.equal(enabled(flags),false);
   }
-  assert.deepEqual(healthcheck.needs,['refresh','verify-scheduled-read']);
+  assert.deepEqual(healthcheck.needs,['refresh','verify-scheduled-read','verify-public']);
   assert.deepEqual(healthcheck.permissions,{});
   assert.equal(healthcheck['continue-on-error'],true);
   assert.equal(healthcheck.environment,undefined);
@@ -138,6 +138,7 @@ async function reportHealthcheck(overrides={}, respond=async()=>({ok:true})) {
   const env = {
     OPENAIP_EUROPE_HEALTHCHECK_URL:fakePingUrl,
     REFRESH_RESULT:'success',VALIDATED_STATUS:'READY',READ_CHECK_RESULT:'skipped',READ_CHECK_REQUIRED:'false',
+    PUBLIC_CHECK_REQUIRED:'false',PUBLIC_CHECK_RESULT:'skipped',PUBLIC_VERIFIED:'',
     ...overrides,
   };
   try {
@@ -155,7 +156,9 @@ async function reportHealthcheck(overrides={}, respond=async()=>({ok:true})) {
 
 test('Healthchecks signals success only after validated refresh and required read check', async () => {
   for (const status of ['READY','PUBLISHED','UNCHANGED']) {
-    assert.deepEqual((await reportHealthcheck({VALIDATED_STATUS:status})).calls,
+    const publicCheck = status==='PUBLISHED'
+      ? {PUBLIC_CHECK_REQUIRED:'true',PUBLIC_CHECK_RESULT:'success',PUBLIC_VERIFIED:'1'} : {};
+    assert.deepEqual((await reportHealthcheck({VALIDATED_STATUS:status,...publicCheck})).calls,
       [{url:fakePingUrl,method:'POST',redirect:'error'}]);
   }
   assert.equal((await reportHealthcheck({READ_CHECK_REQUIRED:'true',READ_CHECK_RESULT:'success'})).calls[0].url,fakePingUrl);
@@ -185,4 +188,54 @@ test('delivery failures stay silent about the URL and do not retry', async () =>
     const result=await reportHealthcheck({OPENAIP_EUROPE_HEALTHCHECK_URL:invalid});
     assert.deepEqual(result,{calls:[],warnings:['::warning::OPENAIP_HEALTHCHECK_DELIVERY_FAILED']});
   }
+});
+
+test('public verification is isolated and required only for publish or rollback',()=>{
+  const check=workflow.jobs['verify-public'];
+  assert.equal(check.needs,'refresh');
+  assert.equal(check.environment,undefined);
+  assert.deepEqual(check.permissions,{contents:'read'});
+  assert.doesNotMatch(JSON.stringify(check),/secrets\.|R2_ACCESS_KEY|run-openaip-europe\.mjs/);
+  assert.match(check.steps.at(-1).run,/verify-openaip-europe-public\.mjs$/);
+  for(const event of ['workflow_dispatch','schedule']) for(const mode of ['dry-run','verify-r2-read','publish','rollback']){
+    for(const publish of ['','1']) for(const result of ['success','failure']){
+      const context={needs:{refresh:{result}},github:{event_name:event},vars:{OPENAIP_EUROPE_SCHEDULE_PUBLISH:publish},inputs:{mode}};
+      const expected=result==='success'&&(event==='schedule'?publish==='1':['publish','rollback'].includes(mode));
+      assert.equal(runInNewContext(check.if,context),expected);
+    }
+  }
+});
+
+test('missing, skipped or incomplete public checks trigger /fail after publication',async()=>{
+  for(const status of ['PUBLISHED','UNCHANGED']){
+    const env={PUBLIC_CHECK_REQUIRED:'true',PUBLIC_CHECK_RESULT:'success',PUBLIC_VERIFIED:'1',VALIDATED_STATUS:status};
+    assert.equal((await reportHealthcheck(env)).calls[0].url,fakePingUrl);
+    for(const change of [
+      {PUBLIC_CHECK_RESULT:'skipped'},{PUBLIC_CHECK_RESULT:'failure'},{PUBLIC_CHECK_RESULT:'cancelled'},
+      {PUBLIC_VERIFIED:''},{PUBLIC_CHECK_REQUIRED:''},{PUBLIC_CHECK_REQUIRED:'false'},
+      {VALIDATED_STATUS:'READY'},{VALIDATED_STATUS:'BOOTSTRAPPED'},
+    ]) assert.equal((await reportHealthcheck({...env,...change})).calls[0].url,fakePingUrl+'/fail');
+  }
+  assert.equal((await reportHealthcheck({VALIDATED_STATUS:'PUBLISHED'})).calls[0].url,fakePingUrl+'/fail');
+});
+
+test('a skipped or incomplete required public job also fails the workflow and reports the switch',async()=>{
+  const notify=workflow.jobs.notify;
+  const expression=notify.if.replace(/^\$\{\{\s*|\s*\}\}$/g,'').replaceAll('needs.verify-public','needs.public');
+  const context={always:()=>true,github:{event_name:'schedule'},vars:{OPENAIP_EUROPE_SCHEDULE_PUBLISH:'1'},
+    inputs:{mode:''},needs:{refresh:{result:'success'},public:{result:'skipped',outputs:{verified:''}}}};
+  assert.equal(runInNewContext(expression,context),true);
+  context.needs.public.result='success';
+  assert.equal(runInNewContext(expression,context),true);
+  context.needs.public.outputs.verified='1';
+  assert.equal(runInNewContext(expression,context),false);
+  context.vars.OPENAIP_EUROPE_SCHEDULE_PUBLISH='';
+  context.needs.public.result='skipped';
+  assert.equal(runInNewContext(expression,context),false);
+  const logs=[],process={env:{REFRESH_RESULT:'success',PUBLIC_STATUS:'PUBLISHED',EXPECTED_POINTER:'expected',
+    PUBLIC_FAILURE:'PUBLIC_RU_HASH observed',GITHUB_SERVER_URL:'https://github.com',GITHUB_REPOSITORY:'example/repo',GITHUB_RUN_ID:'42'}};
+  const script=notify.steps.at(-1).run.split('\n').slice(1,-2).join('\n');
+  await runInNewContext('(async()=>{'+script+'})()',{process,console:{log:v=>logs.push(v)}});
+  assert.equal(process.exitCode,1);
+  assert.match(logs[0],/Bascule : oui.*expected.*PUBLIC_RU_HASH observed.*actions\/runs\/42/);
 });

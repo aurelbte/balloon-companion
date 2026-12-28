@@ -16,13 +16,8 @@ import {refreshEuropeDryRun} from './refresh-airspace-europe.mjs';
 import {readAirspaceR2Config,createAirspacePublicVerifier} from './publish-airspaces-r2.mjs';
 import {createR2Client} from './publish-osm-r2.mjs';
 
-// Decoded size served on a production cache MISS on 2026-12-01 (RU detail).
-export const VALIDATED_RELAY_MAX_BYTES=5_609_115;
-
-export function validateRelayLimit(bytes) {
-  check(Number.isSafeInteger(bytes)&&bytes>0&&bytes<=VALIDATED_RELAY_MAX_BYTES,'EUROPE_INVALID_RELAY_LIMIT');
-  return bytes;
-}
+import {VALIDATED_RELAY_MAX_BYTES,validateRelayLimit} from './openaip-europe-limit.mjs';
+export {VALIDATED_RELAY_MAX_BYTES,validateRelayLimit};
 
 const sha=body=>createHash('sha256').update(body).digest('hex');
 const isVersionedKey=key=>isAirspaceEuropeObject(key,key.split('/')[2]);
@@ -212,7 +207,7 @@ export async function runEuropeJob({mode='dry-run',pin,readPublic,store,verifyPu
       log({event:'OPENAIP_EUROPE_RELAY_SIZE_REFUSED',largestRelayBytes:largest,relayMaxBytes});
       throw Error('EUROPE_VERCEL_RELAY_SIZE_LIMIT');
     }
-    if(result.status==='UNCHANGED'&&previous)return {status:'UNCHANGED',publicationPerformed:false,version:current.current};
+    if(result.status==='UNCHANGED'&&previous)return {status:'UNCHANGED',publicationPerformed:false,version:current.current,...current};
     if(result.status==='READY'){
       const plan=await prepareAirspaceEuropeDryRun(candidateDirectory);
       for(const item of await releaseFiles(plan,candidateDirectory)){
@@ -269,8 +264,14 @@ async function main(mode='dry-run'){
       }});
     console.log(JSON.stringify(result));
     check(result.relayCompatible!==false,'EUROPE_VERCEL_RELAY_SIZE_LIMIT');
-    if (process.env.GITHUB_OUTPUT && ['READY', 'PUBLISHED', 'UNCHANGED'].includes(result.status)) {
-      appendFileSync(process.env.GITHUB_OUTPUT, `validated_status=${result.status}\n`);
+    if (process.env.GITHUB_OUTPUT && ['READY', 'PUBLISHED', 'UNCHANGED', 'ROLLED_BACK', 'BOOTSTRAPPED'].includes(result.status)) {
+      let outputs = `validated_status=${result.status}\n`;
+      if(mode==='publish'||mode==='rollback'){
+        const {current,previous}=result;
+        const pointer=parseAirspaceEuropePointer({schema:1,current,previous});
+        outputs+=`expected_pointer=${JSON.stringify(pointer)}\n`;
+      }
+      appendFileSync(process.env.GITHUB_OUTPUT,outputs);
     }
   }finally{client?.destroy();}
 }
