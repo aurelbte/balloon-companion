@@ -188,3 +188,9 @@
   margin-top: 1px;
   accent-color: var(--bc-accent);
 }
+
+.sources { margin-top: 14px; padding: 0 14px; border: 1px solid var(--bc-border); border-radius: 20px; background: var(--bc-surface); overflow-wrap: anywhere; }
+.sources summary { min-height: 48px; padding-block: 14px; font-size: .92rem; font-weight: 600; cursor: pointer; }
+.sources h2 { margin-top: 8px; font-size: .9rem; font-weight: 600; }
+.sources p { margin: 6px 0 14px; color: var(--bc-text-secondary); font-size: .84rem; line-height: 1.5; }
+.sources a { color: var(--bc-accent); text-decoration: underline; }

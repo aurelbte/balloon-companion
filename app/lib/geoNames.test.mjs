@@ -154,3 +154,31 @@ test("Sans IndexedDB, stockage saturé et absence de réseau", async () => {
   const offline = createLocalitySearch(unavailable, async () => { throw Error("offline"); });
   await assert.rejects(offline("Lille"), /offline/);
 });
+
+
+test("Les recherches consultées restent disponibles hors ligne après éviction de la mémoire", async () => {
+  const records = new Map();
+  const storage = disk(records);
+  const online = createLocalitySearch(storage, fetchFile);
+  const queries = ["Wasquehal", "Lille", "Croix", "Marrakech", "Londres"];
+  const expected = [];
+  for (const query of queries) expected.push(await online(query));
+  const offline = createLocalitySearch(storage, async () => { throw Error("offline"); });
+  for (const [i, query] of queries.entries()) assert.deepEqual(await offline(query), expected[i]);
+  records.delete("geonames:FR.32");
+  const partial = createLocalitySearch(storage, async () => { throw Error("offline"); });
+  const result = await partial("Lille");
+  assert.equal(result.incomplete, true);
+  assert.deepEqual(result.results, expected[1].results.filter(item => item.point.id !== "geonames:2998324"));
+});
+
+test("Attributions dans Plus, icônes et sous-titres partagés sans répétition des groupes", () => {
+  const selector = readFileSync(new URL("../components/prepare/TerrainSelector.tsx", import.meta.url), "utf8");
+  const more = readFileSync(new URL("../more/page.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(selector, /OurAirports|GeoNames|\[kind, point.icaoCode/);
+  assert.match(selector, /<Star[\s\S]*<Plane[\s\S]*<MapPin/);
+  assert.match(selector, /overflow-wrap:anywhere/);
+  assert.match(more, /Sources de données et licences/);
+  assert.match(more, /geonames.org[\s\S]*creativecommons.org\/licenses\/by\/4.0/);
+  assert.match(more, /ourairports.com\/data/);
+});

@@ -3,7 +3,7 @@
 import { TERRAIN_LOCAL_PREVIEW } from "../../lib/terrainLocalPreview.ts";
 import { Fragment, useState } from "react";
 import { useTerrainSearch } from "../../hooks/useTerrainSearch";
-import { Check, LocateFixed, Map, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, LocateFixed, Map, MapPin, Pencil, Plane, Plus, Star, Trash2, X } from "lucide-react";
 import {
   proposeFavoriteDisplayName,
   sameLaunchSite,
@@ -66,7 +66,7 @@ export default function TerrainSelector({
   };
 
   const results = query.trim() && (
-    <div className="mt-2 grid gap-1">
+    <div className="mt-2 grid min-w-0 grid-cols-1 gap-1">
       <div id="terrain-search-feedback" role="status" className="px-1 text-xs" style={{ color: "var(--bc-color-text-secondary)" }}>
         {catalogMessage && <p>{catalogMessage}</p>}
         {localityMessage && <p>{localityMessage}</p>}
@@ -79,18 +79,20 @@ export default function TerrainSelector({
           {kind === "Favori" ? "Favoris" : kind === "Aérodrome" ? "Aérodromes" : kind === "Localité" ? "Localités" : "Lieux"}
         </h3>}
         <button type="button"
-          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 text-left text-sm"
+          className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-2 py-1 text-left text-sm"
           onClick={() => {
             if (managerOpen) selectFavoriteCandidate(point);
             else if (kind === "Favori") onSelectFavorite(point);
             else onSelectSuggestion(point);
           }}>
-          <MapPin size={16} className="shrink-0" />
-          <span className="min-w-0">
+          {kind === "Favori" ? <Star size={18} aria-hidden="true" className="shrink-0" />
+            : kind === "Aérodrome" ? <Plane size={18} aria-hidden="true" className="shrink-0" />
+            : <MapPin size={18} aria-hidden="true" className="shrink-0" />}
+          <span className="min-w-0 [overflow-wrap:anywhere]">
             <span className="block font-semibold">{point.name}</span>
-            <span className="block text-xs" style={{ color: "var(--bc-color-text-secondary)" }}>
-              {[kind, point.icaoCode && "OACI " + point.icaoCode, locality].filter(Boolean).join(" · ")}
-            </span>
+            {(point.icaoCode || locality) && <span className="block text-xs" style={{ color: "var(--bc-color-text-secondary)" }}>
+              {[point.icaoCode && "OACI " + point.icaoCode, locality].filter(Boolean).join(" · ")}
+            </span>}
           </span>
         </button>
         </Fragment>
@@ -99,12 +101,6 @@ export default function TerrainSelector({
         className="min-h-11 px-2 text-left text-sm font-semibold" style={{ color: "var(--bc-accent)" }}>
         {searching ? "Recherche de lieu…" : "Rechercher un autre lieu"}
       </button>}
-      {suggestions.some(item => item.kind === "Aérodrome") && <span className="px-2 text-xs">OurAirports</span>}
-      {suggestions.some(item => item.kind === "Localité") && <span className="px-2 text-xs">
-        <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a>
-        {" · "}<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
-        {" · Extrait adapté"}
-      </span>}
       {suggestions.some(item => item.kind === "Lieu") && <a className="px-2 text-xs" href="https://www.openstreetmap.org/copyright"
         target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
     </div>
@@ -161,7 +157,10 @@ export default function TerrainSelector({
                 <div className="mt-2 grid gap-2">
                   {favoriteTerrains.map((terrain) => (
                     <div key={terrain.id} className="rounded-2xl border p-3" style={{ borderColor: "var(--bc-border)" }}>
-                      <p className="font-semibold">{terrain.name}{terrain.icaoCode && " · " + terrain.icaoCode}</p>
+                      <p className="flex items-center gap-2 font-semibold">
+                        <Star size={18} aria-hidden="true" className="shrink-0" />
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{terrain.name}{terrain.icaoCode && " · " + terrain.icaoCode}</span>
+                      </p>
                       <p className="mt-0.5 text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{terrain.latitude.toFixed(5)}, {terrain.longitude.toFixed(5)}</p>
                       <div className="mt-2 flex gap-4">
                         <button type="button" onClick={() => setMapDraft({ point: terrain, favorite: terrain })} className="flex min-h-10 items-center gap-1.5 text-xs font-semibold"><Pencil size={15} /> Modifier</button>
