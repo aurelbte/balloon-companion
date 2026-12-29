@@ -5,6 +5,7 @@ import { Fragment, useState } from "react";
 import { useTerrainSearch } from "../../hooks/useTerrainSearch";
 import { Check, LocateFixed, Map, MapPin, Pencil, Plane, Plus, Star, Trash2, X } from "lucide-react";
 import {
+  findFavoriteForSite,
   proposeFavoriteDisplayName,
   sameLaunchSite,
   type FavoriteLaunchSite,
@@ -56,9 +57,9 @@ export default function TerrainSelector({
   const managerOpen = editor.mode !== "closed";
   const query = managerOpen ? (editor.mode === "add" && !editor.terrain ? managerQuery : "")
     : hasSelectedTerrain ? "" : value;
-  const { suggestions, searching, message, catalogMessage, localityMessage, searchPlace } = useTerrainSearch(query, favoriteTerrains);
+  const { suggestions, catalogMessage, localityMessage } = useTerrainSearch(query, favoriteTerrains);
   const duplicateFavorite = editor.mode === "add" && editor.terrain
-    ? favoriteTerrains.find((favorite) => sameLaunchSite(favorite, editor.terrain)) ?? null
+    ? findFavoriteForSite(favoriteTerrains, editor.terrain) ?? null
     : null;
 
   const selectFavoriteCandidate = (terrain: GeocodingResult) => {
@@ -70,13 +71,11 @@ export default function TerrainSelector({
       <div id="terrain-search-feedback" role="status" className="px-1 text-xs" style={{ color: "var(--bc-color-text-secondary)" }}>
         {catalogMessage && <p>{catalogMessage}</p>}
         {localityMessage && <p>{localityMessage}</p>}
-        {message && <p>{message}</p>}
-        {!suggestions.length && !catalogMessage && !localityMessage && !message && !searching && <p>Aucun terrain local trouvé.</p>}
+        {!suggestions.length && !catalogMessage && !localityMessage && <p>Aucun terrain local trouvé.</p>}
       </div>
       {suggestions.map(({ kind, point, locality }, index) => {
         const quickAdd = !managerOpen && (kind === "Aérodrome" || kind === "Localité");
-        const saved = quickAdd && favoriteTerrains.some(favorite =>
-          favorite.sourceId === point.id || sameLaunchSite(favorite, point));
+        const saved = quickAdd && Boolean(findFavoriteForSite(favoriteTerrains, point));
         return <Fragment key={kind + ":" + point.id}>
         {suggestions[index - 1]?.kind !== kind && <h3 className="mt-1 px-2 text-xs font-semibold">
           {kind === "Favori" ? "Favoris" : kind === "Aérodrome" ? "Aérodromes" : kind === "Localité" ? "Localités" : "Lieux"}
@@ -114,12 +113,6 @@ export default function TerrainSelector({
         </div>
         </Fragment>;
       })}
-      {!TERRAIN_LOCAL_PREVIEW && query.trim().length >= 2 && <button type="button" disabled={searching} onClick={() => void searchPlace()}
-        className="min-h-11 px-2 text-left text-sm font-semibold" style={{ color: "var(--bc-accent)" }}>
-        {searching ? "Recherche de lieu…" : "Rechercher un autre lieu"}
-      </button>}
-      {suggestions.some(item => item.kind === "Lieu") && <a className="px-2 text-xs" href="https://www.openstreetmap.org/copyright"
-        target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
     </div>
   );
 
@@ -222,7 +215,7 @@ export default function TerrainSelector({
                 <input id="favorite-rename" autoFocus value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} maxLength={40} className="mt-1 min-h-11 w-full rounded-xl border bg-transparent px-3" style={{ borderColor: "var(--bc-border)" }} />
                 <p className="mt-2 text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{editor.terrain.latitude.toFixed(5)}, {editor.terrain.longitude.toFixed(5)}</p>
                 {favoriteError && <p className="mt-2 text-xs" style={{ color: "var(--bc-danger)" }}>{favoriteError}</p>}
-                <button type="button" onClick={() => { setEditSearchTarget(editor.original); setManagerQuery(""); setEditor({ mode: "add", terrain: null, name: editor.name }); }} className="mt-2 min-h-10 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>{TERRAIN_LOCAL_PREVIEW ? "Rechercher un autre terrain" : "Rechercher un autre lieu"}</button>
+                <button type="button" onClick={() => { setEditSearchTarget(editor.original); setManagerQuery(""); setEditor({ mode: "add", terrain: null, name: editor.name }); }} className="mt-2 min-h-10 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>Rechercher un autre terrain</button>
                 <button type="button" disabled={!editor.name.trim()} onClick={() => { const error = onUpdateFavorite(editor.original.id, editor.terrain, editor.name); if (error) setFavoriteError(error); else { setFavoriteError(null); setEditor({ mode: "list" }); } }} className="mt-3 min-h-11 w-full rounded-xl px-4 font-semibold disabled:opacity-40" style={{ background: "var(--bc-accent)", color: "white" }}>Enregistrer</button>
               </div>
             )}
@@ -243,8 +236,9 @@ export default function TerrainSelector({
               setEditor({ mode: "edit", original: mapDraft.favorite, terrain: point, name: mapDraft.favorite.name });
             } else {
               const draft = editor.mode === "add" ? editor.terrain : null;
-              // Keep the locality association for the star even when the map creates a precise point.
-              const terrain = draft?.id.startsWith("geonames:") ? { ...point, id: draft.id } : point;
+              // Keep the catalogue origin, while the map clears the OACI on a moved point.
+              const origin = draft ?? mapDraft.point;
+              const terrain = /^(geonames|ourairports):/.test(origin.id) ? { ...point, id: origin.id } : point;
               setEditor({ mode: "add", terrain, name: editor.mode === "add" && draft ? editor.name : proposeFavoriteDisplayName(mapDraft.point) });
             }
             setMapDraft(null);

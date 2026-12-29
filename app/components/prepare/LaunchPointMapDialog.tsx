@@ -24,6 +24,7 @@ type LaunchPointMapDialogProps = {
   onCancel: () => void;
   onConfirm: (point: GeocodingResult) => void;
   allowBaseMapSelection?: boolean;
+  weatherSelection?: boolean;
   title?: string;
   instruction?: string;
   confirmLabel?: string;
@@ -34,11 +35,13 @@ export default function LaunchPointMapDialog({
   onCancel,
   onConfirm,
   allowBaseMapSelection = false,
+  weatherSelection = false,
   title = "Point de décollage",
   instruction = "Touchez la carte ou déplacez le marqueur",
   confirmLabel = "Valider ce point",
 }: LaunchPointMapDialogProps) {
   const mapTilerKey = allowBaseMapSelection ? (process.env.NEXT_PUBLIC_MAPTILER_KEY?.trim() ?? "") : "";
+  const [chosen, setChosen] = useState(!weatherSelection);
   const [showPowerLines, setShowPowerLines] = useState(false);
   const [powerState, setPowerState] = useState<PreparationPowerLineState | null>(null);
   const [baseMap, setBaseMap] = useState<LaunchPointBaseMap>("plan");
@@ -71,18 +74,24 @@ export default function LaunchPointMapDialog({
         layers: [{ id: "plan-base", type: "raster", source: "osm-tiles" }],
       },
       center: [initialPoint.longitude, initialPoint.latitude],
-      zoom: 14,
+      zoom: weatherSelection ? 5 : 14,
       attributionControl: { compact: true },
     });
     const marker = new maplibregl.Marker({
       color: "#55b889",
       draggable: true,
     })
-      .setLngLat([initialPoint.longitude, initialPoint.latitude])
-      .addTo(map);
+      .setLngLat([initialPoint.longitude, initialPoint.latitude]);
+    let markerVisible = !weatherSelection;
+    if (markerVisible) marker.addTo(map);
     markerRef.current = marker;
     const updateCoordinates = (longitude: number, latitude: number) => {
+      if (!markerVisible) {
+        marker.addTo(map);
+        markerVisible = true;
+      }
       marker.setLngLat([longitude, latitude]);
+      setChosen(true);
       setCoordinates({ longitude, latitude });
     };
     marker.on("dragend", () => {
@@ -90,7 +99,9 @@ export default function LaunchPointMapDialog({
       setCoordinates({ longitude: point.lng, latitude: point.lat });
     });
     map.on("click", (event) => {
-      updateCoordinates(event.lngLat.lng, event.lngLat.lat);
+      const { lng, lat } = event.lngLat;
+      if (weatherSelection && (!Number.isFinite(lng) || !Number.isFinite(lat) || Math.abs(lat) > 90)) return;
+      updateCoordinates(weatherSelection && Math.abs(lng) > 180 ? ((lng % 360 + 540) % 360) - 180 : lng, lat);
     });
     mapRef.current = map;
     const satelliteSource = launchSatelliteSource(mapTilerKey);
@@ -121,7 +132,7 @@ export default function LaunchPointMapDialog({
       mapRef.current = null;
       markerRef.current = null;
     };
-  }, [initialPoint.latitude, initialPoint.longitude, mapTilerKey]);
+  }, [initialPoint.latitude, initialPoint.longitude, mapTilerKey, weatherSelection]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -210,7 +221,7 @@ export default function LaunchPointMapDialog({
         <span className="h-11 w-11" />
       </header>
 
-      <div className="shrink-0 border-b px-3 py-2" style={{ borderColor: "var(--bc-border)" }}>
+      {!weatherSelection && <div className="shrink-0 border-b px-3 py-2" style={{ borderColor: "var(--bc-border)" }}>
         <fieldset className="flex min-w-0 items-center justify-center gap-1 sm:gap-2">
           <legend className="sr-only">Fond de carte du terrain favori</legend>
           {allowBaseMapSelection && (["plan", "satellite"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-1 rounded-xl border px-1 text-[11px] sm:gap-2 sm:px-4 sm:text-sm ${value === "satellite" && !mapTilerKey ? "opacity-50" : ""}`} style={{ borderColor: baseMap === value ? "var(--bc-accent)" : "var(--bc-border)" }}>
@@ -224,16 +235,16 @@ export default function LaunchPointMapDialog({
           <PowerLineInformation state={powerState} />
         </fieldset>
         {allowBaseMapSelection && (!mapTilerKey || satelliteError) && <p role="status" className="mt-1 text-center text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{satelliteError ?? "Fond satellite non configuré."}</p>}
-      </div>
+      </div>}
 
       <div className="relative min-h-0 flex-1">
         <div ref={containerRef} className="h-full w-full" />
-        <div className="pointer-events-none absolute bottom-2 left-2 right-2 z-10"><PowerLineWarning enabled={showPowerLines} state={powerState} /></div>
+        {!weatherSelection && <div className="pointer-events-none absolute bottom-2 left-2 right-2 z-10"><PowerLineWarning enabled={showPowerLines} state={powerState} /></div>}
         {baseMap === "satellite" && <a href="https://www.maptiler.com/" target="_blank" rel="noreferrer" className="absolute bottom-8 left-2 z-10 rounded bg-white/90 p-1" aria-label="MapTiler"><Image unoptimized src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler" width={88} height={22} /></a>}
-        <div className="absolute right-3 top-3 z-10 grid gap-2">
+        {!weatherSelection && <div className="absolute right-3 top-3 z-10 grid gap-2">
           <button type="button" onClick={() => mapRef.current?.easeTo({ center: [coordinates.longitude, coordinates.latitude], zoom: Math.max(mapRef.current.getZoom(), 14), duration: 250 })} className="grid h-11 w-11 place-items-center rounded-full border bg-[var(--bc-color-canvas-elevated)]" style={{ borderColor: "var(--bc-border)" }} aria-label="Recentrer sur le point choisi"><Navigation size={18} /></button>
           <button type="button" onClick={() => navigator.geolocation?.getCurrentPosition((position) => { const next = { latitude: position.coords.latitude, longitude: position.coords.longitude }; setCoordinates(next); markerRef.current?.setLngLat([next.longitude, next.latitude]); mapRef.current?.easeTo({ center: [next.longitude, next.latitude], zoom: 15, duration: 250 }); })} className="grid h-11 w-11 place-items-center rounded-full border bg-[var(--bc-color-canvas-elevated)]" style={{ borderColor: "var(--bc-border)" }} aria-label="Utiliser ma position"><LocateFixed size={18} /></button>
-        </div>
+        </div>}
       </div>
 
       <footer
@@ -247,11 +258,12 @@ export default function LaunchPointMapDialog({
           className="mb-3 text-center font-mono text-[11px]"
           style={{ color: "var(--bc-color-text-secondary)" }}
         >
-          {coordinates.latitude.toFixed(6)} · {coordinates.longitude.toFixed(6)}
+          {chosen ? `${coordinates.latitude.toFixed(6)} · ${coordinates.longitude.toFixed(6)}` : "Touchez la carte pour choisir un point."}
         </p>
         <button
           type="button"
-          onClick={() =>
+          disabled={!chosen}
+          onClick={() => chosen &&
             onConfirm({
               ...initialPoint,
               ...(coordinates.latitude !== initialPoint.latitude || coordinates.longitude !== initialPoint.longitude
@@ -261,7 +273,7 @@ export default function LaunchPointMapDialog({
               longitude: coordinates.longitude,
             })
           }
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl font-semibold"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl font-semibold disabled:opacity-40"
           style={{
             background: "var(--bc-accent)",
             color: "var(--bc-accent-foreground)",

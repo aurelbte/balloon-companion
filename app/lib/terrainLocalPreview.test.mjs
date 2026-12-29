@@ -60,7 +60,6 @@ test("Configurations ambiguës, identifiants réels et drapeaux concurrents refu
 process.env.NEXT_PUBLIC_BC_TERRAIN_LOCAL_PREVIEW = "1";
 const mode = await import("./terrainLocalPreview.ts");
 const scope = await import("./auth/dataScopeRuntime.ts");
-const { createPlaceSearch } = await import("./terrainGeocoding.ts");
 const { resolveRecordedFlightLocations } = await import("./flightLocationResolver.ts");
 const { getSupabasePublicConfig } = await import("./supabase/config.ts");
 const favorites = await import("./favoriteLaunchSites.ts");
@@ -68,7 +67,6 @@ const favorites = await import("./favoriteLaunchSites.ts");
 test("Aucun transport Nominatim, cloud ou Supabase, y compris sur appel direct des routes", async t => {
   const forbidden = t.mock.fn(() => { throw Error("Transport interdit"); });
   t.mock.method(globalThis, "fetch", forbidden);
-  await assert.rejects(createPlaceSearch(forbidden).search("Bondues"), /Recherche locale/);
   await resolveRecordedFlightLocations({ points: [{ latitude: 50, longitude: 3 }] }, undefined, forbidden);
   for (const [path, method] of [["geocoding/search", "GET"], ["geocoding/reverse", "POST"], ["cloud/flight-tracks", "POST"]]) {
     const handler = compile("../api/" + path + "/route.ts", env, {
@@ -108,13 +106,28 @@ test("Démarrage invité sans session, favoris personnalisés locaux sans file d
   assert.equal(forbidden.mock.callCount(), 0);
 });
 
-test("Météo court-circuite les deux recherches avant le transport, Prépa et favoris affichent le mode local", () => {
+test("Météo réutilise la recherche locale, Prépa et favoris affichent le mode local", () => {
   for (const component of ["FavoriteWeatherPlaceDialog", "WeatherFavoriteManager"]) {
     const source = read("../components/weather/" + component + ".tsx");
-    assert.match(source, /if \(TERRAIN_LOCAL_PREVIEW\) return;[\s\S]*fetch\(/);
-    assert.match(source, /disabled=\{TERRAIN_LOCAL_PREVIEW\}/);
+    assert.match(source, /<WeatherPlaceSearch/);
+    assert.doesNotMatch(source, /geocoding\/search|fetch\(/);
   }
   const selector = read("../components/prepare/TerrainSelector.tsx");
   assert.equal(selector.match(/Recherche locale uniquement/g).length, 2);
-  assert.match(selector, /!TERRAIN_LOCAL_PREVIEW && query.trim\(\).length >= 2/);
+  assert.doesNotMatch(selector, /searchPlace|Rechercher un autre lieu/);
+});
+
+test("Production et Preview ordinaire retirent la route pour tous les anciens clients", async t => {
+  const forbidden = t.mock.fn(() => { throw Error("Transport interdit"); });
+  t.mock.method(globalThis, "fetch", forbidden);
+  const route = compile("../api/geocoding/search/route.ts", {}, {
+    "../../../lib/terrainLocalPreview.ts": { TERRAIN_LOCAL_PREVIEW: false },
+  });
+  for (const query of ["q=Wasquehal", "intent=terrain&q=Wasquehal", "intent=terrain", "intent=weather&intent=Terrain&q=Bondues", ""]) {
+    const response = await route.GET(new Request("https://example.invalid/api/geocoding/search?" + query));
+    assert.equal(response.status, 410);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.equal((await response.json()).error.code, "GEOCODING_SEARCH_RETIRED");
+  }
+  assert.equal(forbidden.mock.callCount(), 0);
 });

@@ -83,6 +83,7 @@ export function parseFavoriteLaunchSiteCloudRow(value: unknown): FavoriteLaunchS
     || typeof row.created_at !== "string" || typeof row.updated_at !== "string"
     || (row.deleted_at !== null && typeof row.deleted_at !== "string")
     || (row.sync_id !== null && typeof row.sync_id !== "string")
+    || (row.source_id != null && (typeof row.source_id !== "string" || !row.source_id.trim()))
     || (row.source_name !== null && typeof row.source_name !== "string")
     || (row.icao_code !== null && typeof row.icao_code !== "string")
     || (row.altitude_amsl_m !== null && typeof row.altitude_amsl_m !== "number")) {
@@ -90,7 +91,7 @@ export function parseFavoriteLaunchSiteCloudRow(value: unknown): FavoriteLaunchS
   }
   return {
     id: row.id, entityId: row.id, userId: row.user_id, syncId: row.sync_id, name: row.name,
-    sourceName: row.source_name, latitude: row.latitude, longitude: row.longitude,
+    sourceId: row.source_id, sourceName: row.source_name, latitude: row.latitude, longitude: row.longitude,
     icaoCode: row.icao_code, altitudeAmslM: row.altitude_amsl_m, revision: row.revision,
     createdAt: row.created_at, updatedAt: row.updated_at, deletedAt: row.deleted_at,
   };
@@ -493,7 +494,7 @@ export function createBrowserFavoriteLaunchSitePullService(input: Readonly<{
     favoriteLaunchSiteDomain: {
       readPage: async (cursor, limit) => {
         let query = input.client.from("favorite_launch_sites")
-          .select("id,user_id,sync_id,name,source_name,latitude,longitude,icao_code,altitude_amsl_m,revision,created_at,updated_at,deleted_at")
+          .select("id,user_id,sync_id,name,source_name,source_id,latitude,longitude,icao_code,altitude_amsl_m,revision,created_at,updated_at,deleted_at")
           .order("updated_at", { ascending: true }).order("id", { ascending: true }).limit(limit);
         if (cursor) query = query.or(`updated_at.gt.${cursor.updatedAt},and(updated_at.eq.${cursor.updatedAt},id.gt.${quotedPostgrestValue(cursor.id)})`);
         const { data, error } = await (input.signal ? query.abortSignal(input.signal) : query);
@@ -504,6 +505,7 @@ export function createBrowserFavoriteLaunchSitePullService(input: Readonly<{
         id: row.id,
         ...(row.syncId ? { syncId: row.syncId } : {}),
         name: row.name,
+        sourceId: row.sourceId,
         ...(row.sourceName ? { sourceName: row.sourceName } : {}),
         latitude: row.latitude,
         longitude: row.longitude,

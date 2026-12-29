@@ -5,7 +5,6 @@ import test from "node:test";
 import { searchAviationAirports, clearAirportSearchCacheForTests } from "./aviation/airportSearch.ts";
 import { aviationWeatherCacheSizeForTests, clearAviationWeatherCacheForTests, loadAviationWeather } from "./aviation/aviationWeather.ts";
 import { setBoundedTtlCacheEntry } from "./boundedTtlCache.ts";
-import { parseNominatimResults } from "./geocodingSearch.ts";
 import { validDurationMinutes } from "./preparationInputs.ts";
 import { landingWeatherSamplePoints } from "./trajectoryArrivalSummary.ts";
 import { validateMultiAltitudeProjectionRequest, validateTrajectoryProjectionRequest } from "./trajectory/integration.ts";
@@ -52,9 +51,7 @@ test("C14 annule réellement Open-Meteo, Aviation et le dataset aérodromes", as
   await assert.rejects(searchAviationAirports("Lille", abortingFetch(), 1_000, 5), { name: "AbortError" });
 });
 
-test("C14 refuse les coordonnées géocodées hors monde et borne le vent", () => {
-  assert.deepEqual(parseNominatimResults([{ place_id: 1, display_name: "Invalide", lat: "91", lon: "3" }]), []);
-  assert.equal(parseNominatimResults([{ place_id: 2, display_name: "Valide", lat: "90", lon: "180" }]).length, 1);
+test("C14 borne le vent", () => {
   assert.throws(() => validateWindQuery({ latitude: 50, longitude: 3, validAt: "2026-09-19T08:00:00Z", altitudeAmslM: 9_001, weatherModel: "gfs_seamless" }, ["gfs_seamless"]), { code: "INVALID_TARGET_ALTITUDE" });
   assert.equal(validateWindQuery({ latitude: 50, longitude: 3, validAt: "2026-09-19T08:00:00Z", altitudeAmslM: 9_000, weatherModel: "gfs_seamless" }, ["gfs_seamless"]).altitudeAmslM, 9_000);
 });
@@ -128,8 +125,8 @@ test("C14 fixe les timeouts et longueurs des routes concernées", () => {
   assert.match(sources.openAip, /12_000/);
   assert.match(sources.openAip, /dist > 100_000/);
   assert.match(sources.openAip, /page > 100/);
-  assert.match(sources.geocoding, /8_000/);
-  assert.match(sources.geocoding, /query\.length > 120/);
+  assert.match(sources.geocoding, /status: 410/);
+  assert.doesNotMatch(sources.geocoding, /fetch\(|nominatim/i);
   assert.match(sources.airports, /query\.length > 120/);
   assert.match(sources.hourly, /isValidCoordinate/);
   assert.match(sources.landing, /isValidCoordinate/);

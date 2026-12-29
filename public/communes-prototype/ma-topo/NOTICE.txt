@@ -1,0 +1,5 @@
+Maroc, Marrakech-Safi. © OpenStreetMap contributors, limites communales rapprochées des codes HCP par Morocco Communes.
+https://github.com/zkousama/morocco-communes
+https://www.openstreetmap.org/copyright
+Licence ODbL 1.0 : https://opendatacommons.org/licenses/odbl/1-0/
+Adaptation Balloon Companion : extraction du secteur de Marrakech, décodage des arcs TopoJSON et coordonnées WGS84 entières en millionièmes de degré. Base dérivée distribuée sous ODbL 1.0.

@@ -6,7 +6,7 @@ import ts from 'typescript';
 import { preparationPowerLineStatusLabel } from '../../lib/tiledPowerLineStatus.ts';
 import * as baseMap from '../../lib/launchPointBaseMap.ts';
 const require=createRequire(import.meta.url);
-function harness(t,key='test-key') {
+function harness(t,key='test-key',weatherSelection=false) {
   const old=process.env.NEXT_PUBLIC_MAPTILER_KEY;
   process.env.NEXT_PUBLIC_MAPTILER_KEY=key;
   t.after(()=>{if(old===undefined)delete process.env.NEXT_PUBLIC_MAPTILER_KEY;else process.env.NEXT_PUBLIC_MAPTILER_KEY=old;});
@@ -52,7 +52,7 @@ function harness(t,key='test-key') {
   const exports={};new Function('require','exports',js)(id=>id in mocks?mocks[id]:require(id),exports);
   const point={id:'site',name:'Terrain',latitude:31.78,longitude:-7.8};
   let tree;
-  const props={initialPoint:point,allowBaseMapSelection:true,onCancel(){},onConfirm:p=>confirmed.push(p)};
+  const props={initialPoint:point,weatherSelection,allowBaseMapSelection:!weatherSelection,onCancel(){},onConfirm:p=>confirmed.push(p)};
   function walk(node,fn){if(!node||typeof node!=='object')return;fn(node);for(const child of [node.props?.children].flat(Infinity))walk(child,fn);}
   const render=()=>{cursor=0;tree=exports.default(props);walk(tree,n=>{if(n.type==='div'&&n.props.ref)n.props.ref.current={};});const effects=pending;pending=[];effects.forEach(fn=>fn());return tree;};
   const find=predicate=>{let result;walk(tree,n=>{if(predicate(n))result=n;});return result;};
@@ -137,4 +137,20 @@ test('power filter before style load is deferred and cancelled without loading w
   toggle(false);h.map.emit('load');assert.equal(h.runtimes[0].requests.length,0);
   assert.equal(h.map.getSource('launch-power-lines'),undefined);
   toggle(true);assert.equal(h.runtimes[1].requests.length,1);
+});
+
+test("Météo exige un point choisi, sans GPS ni lignes électriques, et conserve les coordonnées", t => {
+  const h = harness(t, "", true);
+  const confirm = () => h.find(n => n.type === "button" && Array.isArray(n.props.children) && n.props.children.includes("Valider ce point")).props;
+  assert.equal(confirm().disabled, true);
+  confirm().onClick();
+  assert.equal(h.confirmed.length, 0);
+  assert.equal(h.find(n => n.props["aria-label"] === "Utiliser ma position"), undefined);
+  assert.equal(h.runtimes.length, 0);
+  h.map.emit("click", { lngLat: { lat: 50.6734512, lng: 3.1356987 } });
+  h.render();
+  assert.equal(confirm().disabled, false);
+  confirm().onClick();
+  assert.equal(h.confirmed[0].latitude, 50.6734512);
+  assert.equal(h.confirmed[0].longitude, 3.1356987);
 });

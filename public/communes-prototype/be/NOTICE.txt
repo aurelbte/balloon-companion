@@ -1,0 +1,4 @@
+Belgique, unités administratives, situation courante. SPF Finances – Administration générale de la Documentation patrimoniale, CadGIS.
+https://publish.geo.be/geonetwork/srv/api/records/63b98ade-71dc-11eb-8bf5-3448ed25ad7c?language=fre
+Licence CC BY 4.0 : https://creativecommons.org/licenses/by/4.0/
+Adaptation Balloon Companion : extrait du 29 décembre 2026, secteur de Courtrai, noms néerlandais, axes convertis en longitude/latitude WGS84, coordonnées entières en millionièmes de degré. Champs techniques et personnels écartés.

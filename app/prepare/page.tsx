@@ -38,7 +38,7 @@ import {
 } from "../lib/trajectory/integration";
 import { saveTrajectoryAnalysisRequest } from "../lib/trajectory/projectionStorage";
 import { DATA_SCOPE_CHANGED_EVENT, getRuntimeDataScopeGeneration } from "../lib/auth/dataScopeRuntime";
-import { FAVORITE_LAUNCH_SITES_EVENT, sameLaunchSite, addFavoriteLaunchSite, loadFavoriteLaunchSites, removeFavoriteLaunchSite, saveFavoriteLaunchSites, updateFavoriteLaunchSite, type FavoriteLaunchSite } from "../lib/favoriteLaunchSites";
+import { FAVORITE_LAUNCH_SITES_EVENT, findFavoriteForSite, addFavoriteLaunchSite, loadFavoriteLaunchSites, removeFavoriteLaunchSite, saveFavoriteLaunchSites, updateFavoriteLaunchSite, type FavoriteLaunchSite } from "../lib/favoriteLaunchSites";
 import {
   clampVerticalRateMps,
   normalizeTimeInput,
@@ -507,7 +507,7 @@ export default function PreparePage() {
             favoriteTerrains={favoriteTerrains}
             selectedTerrain={form.launchSite}
             onAddFavorite={(terrain, displayName) => {
-              const duplicate = favoriteTerrains.find(favorite => sameLaunchSite(favorite, terrain));
+              const duplicate = findFavoriteForSite(favoriteTerrains, terrain);
               if (duplicate) return `Un favori existe déjà à cet emplacement : ${duplicate.name}.`;
               const next = addFavoriteLaunchSite(favoriteTerrains, terrain, undefined, displayName);
               if (!saveFavoriteLaunchSites(next)) return "Enregistrement local du favori impossible.";
@@ -520,7 +520,7 @@ export default function PreparePage() {
                 latitude: point.latitude,
                 longitude: point.longitude,
                 ...(point.id !== favoriteId && { sourceName: point.name }),
-                ...(point.id.startsWith("ourairports:") && {
+                ...(/^(ourairports|geonames):/.test(point.id) && {
                   association: { sourceId: point.id, icaoCode: point.icaoCode },
                 }),
               });

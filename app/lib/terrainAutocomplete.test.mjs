@@ -5,7 +5,6 @@ import { createHash } from "node:crypto";
 import { indexTerrains, searchTerrains, mergeTerrainResults, normalizeTerrain } from "./terrainSearch.ts";
 import { terrainCatalogManifest as manifest } from "./terrainCatalogManifest.ts";
 import { createTerrainCatalogLoader } from "./terrainCatalog.ts";
-import { createPlaceSearch } from "./terrainGeocoding.ts";
 import { addFavoriteLaunchSite, updateFavoriteLaunchSite, removeFavoriteLaunchSite, loadFavoriteLaunchSites,
   FAVORITE_LAUNCH_SITES_STORAGE_KEY } from "./favoriteLaunchSites.ts";
 import { setRuntimeAuthSnapshot, scopedBusinessStorageKey } from "./auth/dataScopeRuntime.ts";
@@ -22,8 +21,7 @@ const hit = query => searchTerrains(query, [], index)[0]?.point;
 test("Prépa et gestion partagent la recherche locale, le réseau de lieux exige une action explicite", () => {
   assert.doesNotMatch(page + selector, /\/api\/geocoding\/search/);
   assert.match(selector, /useTerrainSearch\(query, favoriteTerrains\)/);
-  assert.match(selector, /onClick=\{\(\) => void searchPlace\(\)\}/);
-  assert.match(selector, /OpenStreetMap contributors/);
+  assert.doesNotMatch(selector + read("../hooks/useTerrainSearch.ts"), /searchPlace|createPlaceSearch|geocoding\/search|Rechercher un autre lieu/);
   assert.match(selector, /suggestions\.map/);
   assert.match(selector, /aria-label="Utiliser ma position"/);
   assert.match(selector, /terrain-search-feedback/);
@@ -140,27 +138,4 @@ test("catalogue absent, corrompu ou hors ligne : aucune écriture invalide, repl
   const quota = fakeCache();
   quota.write = async () => { throw Error("quota"); };
   assert.equal((await createTerrainCatalogLoader(quota, () => new Response(bytes))()).source, "memory");
-});
-
-test("géocodage explicite : cache borné, annulation et refus des réponses tardives", async () => {
-  let calls = 0, release;
-  const search = createPlaceSearch(async url => {
-    calls++;
-    assert.match(url, /intent=terrain/);
-    if (calls === 1) return new Promise(resolve => { release = resolve; });
-    return Response.json({ results: [hit("LFQO")] });
-  });
-  assert.equal(calls, 0);
-  const late = search.search("Marcq");
-  const current = await search.search("Bondues");
-  release(Response.json({ results: [] }));
-  await assert.rejects(late, { name: "AbortError" });
-  assert.deepEqual(await search.search("Bóndues"), current);
-  assert.equal(calls, 2);
-  for (let i = 0; i < 32; i++) await search.search("Ville " + i);
-  await search.search("Bondues");
-  assert.equal(calls, 35);
-  const rate = createPlaceSearch(async () => new Response(null, { status: 429 }));
-  await assert.rejects(rate.search("LFQO"), /RATE_LIMITED/);
-  assert.equal(searchTerrains("LFQO", [], index)[0].point.icaoCode, "LFQO");
 });

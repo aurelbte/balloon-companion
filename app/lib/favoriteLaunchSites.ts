@@ -22,6 +22,7 @@ export type FavoriteLaunchSite = GeocodingResult & {
 export type CloudFavoriteLaunchSite = Readonly<{
   id: string;
   syncId?: string;
+  sourceId?: string | null;
   name: string;
   sourceName?: string;
   latitude: number;
@@ -39,7 +40,7 @@ export const DEFAULT_FAVORITE_LAUNCH_SITES: readonly FavoriteLaunchSite[] = [
 ];
 
 function coordinateKey(site: Pick<GeocodingResult, "latitude" | "longitude">): string {
-  return `${site.latitude.toFixed(6)}:${site.longitude.toFixed(6)}`;
+  return `${site.latitude}:${site.longitude}`;
 }
 
 function createInternalFavoriteId(): string | undefined {
@@ -54,13 +55,20 @@ export function sameLaunchSite(
   return Boolean(left && right && (left.id === right.id || coordinateKey(left) === coordinateKey(right)));
 }
 
+/** A catalogue association survives precision edits, independently of the chosen point. */
+export function findFavoriteForSite(favorites: readonly FavoriteLaunchSite[], site: GeocodingResult) {
+  const catalogue = /^(ourairports|geonames):[0-9]+$/.test(site.id);
+  return favorites.find(favorite => sameLaunchSite(favorite, site) ||
+    (catalogue && favorite.sourceId === site.id));
+}
+
 export function addFavoriteLaunchSite(
   favorites: readonly FavoriteLaunchSite[],
   site: GeocodingResult,
   addedAt = new Date().toISOString(),
   displayName = proposeFavoriteDisplayName(site),
 ): FavoriteLaunchSite[] {
-  if (favorites.some((favorite) => sameLaunchSite(favorite, site))) return [...favorites];
+  if (findFavoriteForSite(favorites, site)) return [...favorites];
   const syncId = createInternalFavoriteId();
   if (!syncId) throw new Error("Secure favorite identity generation is unavailable");
   return [...favorites, {
@@ -80,7 +88,7 @@ export function addOrReuseFavoriteLaunchSite(
   site: GeocodingResult,
   addedAt = new Date().toISOString(),
 ): { favorites: FavoriteLaunchSite[]; selected: FavoriteLaunchSite } {
-  const existing = favorites.find((favorite) => sameLaunchSite(favorite, site));
+  const existing = findFavoriteForSite(favorites, site);
   if (existing) return { favorites: [...favorites], selected: existing };
   const next = addFavoriteLaunchSite(favorites, site, addedAt);
   return { favorites: next, selected: next.at(-1)! };
@@ -116,10 +124,12 @@ export function updateFavoriteLaunchSite(
   const existing = favorites.find((favorite) => favorite.id === favoriteId);
   if (!existing) return { favorites: [...favorites], duplicate: null };
   const duplicate = favorites.find((favorite) =>
-    favorite.id !== favoriteId && coordinateKey(favorite) === coordinateKey(update),
+    favorite.id !== favoriteId && (coordinateKey(favorite) === coordinateKey(update) ||
+      (update.association && favorite.sourceId === update.association.sourceId)),
   ) ?? null;
   if (duplicate) return { favorites: [...favorites], duplicate };
   const coordinatesChanged = existing.latitude !== update.latitude || existing.longitude !== update.longitude;
+  const associationChanged = update.association && update.association.sourceId !== existing.sourceId;
   return {
     duplicate: null,
     favorites: favorites.map((favorite) => favorite.id === favoriteId ? {
@@ -128,8 +138,8 @@ export function updateFavoriteLaunchSite(
       latitude: update.latitude,
       longitude: update.longitude,
       ...(update.sourceName ? { sourceName: update.sourceName } : {}),
-      ...(coordinatesChanged ? {
-        altitudeAmslM: undefined,
+      ...(coordinatesChanged && { altitudeAmslM: undefined }),
+      ...(coordinatesChanged || associationChanged ? {
         icaoCode: update.association?.icaoCode,
         sourceId: update.association?.sourceId,
       } : {}),
@@ -184,10 +194,17 @@ export function applyFavoriteLaunchSiteFromCloudWithoutEnqueue(
     const value = JSON.parse(storage.getItem(key) ?? "null") as { version?: unknown; favorites?: unknown } | null;
     if (value?.version === FAVORITE_LAUNCH_SITES_VERSION && Array.isArray(value.favorites)) current = value.favorites as FavoriteLaunchSite[];
   } catch {}
+  const existing = current.find(({ id }) => id === cloud.id);
+  // Historical rows have no cloud provenance. Preserve only a known association of the
+  // same favorite at the same position, never infer an association from a label.
+  const sourceId = cloud.sourceId == null && existing && coordinateKey(existing) === coordinateKey(cloud)
+    && existing.icaoCode === cloud.icaoCode && existing.sourceName === cloud.sourceName
+    ? existing.sourceId : cloud.sourceId;
   const retained = current.filter(({ id }) => id !== cloud.id);
   const next = cloud.deletedAt ? retained : [...retained, {
     id: cloud.id,
     ...(cloud.syncId ? { syncId: cloud.syncId } : {}),
+    ...(sourceId ? { sourceId } : {}),
     name: cloud.name,
     ...(cloud.sourceName ? { sourceName: cloud.sourceName } : {}),
     latitude: cloud.latitude,

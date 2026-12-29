@@ -147,6 +147,7 @@ export class BrowserCloudSyncPayloadProvider {
         sync_id: favorite.syncId ?? null,
         name: favorite.name,
         source_name: favorite.sourceName ?? null,
+        source_id: favorite.sourceId ?? null,
         latitude: favorite.latitude,
         longitude: favorite.longitude,
         icao_code: favorite.icaoCode ?? null,
