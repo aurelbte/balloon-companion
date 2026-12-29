@@ -1,6 +1,6 @@
 import type { BcFlightExport } from "./bcFlightExport.ts";
 import { diagnoseRecordedFlight, type GpsStatisticsDiagnostic } from "./gpsStatsDiagnostic.ts";
-import type { RecordedFlight, RecordedFlightPoint, RecordedFlightSummary } from "./recordedFlight.ts";
+import { copyRecordedFlightPoint, type RecordedFlight, type RecordedFlightPoint, type RecordedFlightSummary } from "./recordedFlight.ts";
 
 export type BcFlightImportErrorCode =
   | "INVALID_JSON"
@@ -68,7 +68,7 @@ export function parseBcFlight(text: string): ImportedBcFlight {
     status: flightValue.status === "RECORDING" || flightValue.status === "INTERRUPTED" ? flightValue.status : "COMPLETED",
     startedAt,
     endedAt,
-    points,
+    points: points.map(copyRecordedFlightPoint),
     summary: { ...(statistics ?? {}) } as unknown as RecordedFlightSummary,
     createdAt: requiredNumber(flightValue.createdAt, startedAt),
     updatedAt: requiredNumber(flightValue.updatedAt, endedAt ?? startedAt),

@@ -1,4 +1,4 @@
-import type { RecordedFlight, RecordedFlightPoint } from "./recordedFlight.ts";
+import { copyRecordedFlightPoint, type RecordedFlight, type RecordedFlightPoint } from "./recordedFlight.ts";
 
 export const FLIGHT_TRACK_BLOB_SCHEMA_VERSION = 1;
 export const FLIGHT_TRACK_BUCKET = "flight-tracks";
@@ -34,12 +34,12 @@ function validPoint(value: unknown): value is RecordedFlightPoint {
     typeof point.latitude === "number" && Number.isFinite(point.latitude) && point.latitude >= -90 && point.latitude <= 90 &&
     typeof point.longitude === "number" && Number.isFinite(point.longitude) && point.longitude >= -180 && point.longitude <= 180 &&
     finiteOrNull(point.altitudeMeters) && finiteOrNull(point.speedMetersPerSecond) &&
-    finiteOrNull(point.headingDegrees) && finiteOrNull(point.horizontalAccuracyMeters) && finiteOrNull(point.verticalAccuracyMeters);
+    finiteOrNull(point.headingDegrees) && finiteOrNull(point.horizontalAccuracyMeters) && (point.verticalAccuracyMeters === undefined || finiteOrNull(point.verticalAccuracyMeters));
 }
 
 export function createFlightTrackBlob(flight: RecordedFlight): FlightTrackBlob {
   if (!flight.id || flight.points.length === 0 || flight.points.length > MAX_FLIGHT_TRACK_POINTS || !flight.points.every(validPoint)) throw new Error("INVALID_LOCAL_FLIGHT_TRACK");
-  return { schemaVersion: FLIGHT_TRACK_BLOB_SCHEMA_VERSION, flightId: flight.id, startedAt: flight.startedAt, points: flight.points.map((point) => ({ ...point })) };
+  return { schemaVersion: FLIGHT_TRACK_BLOB_SCHEMA_VERSION, flightId: flight.id, startedAt: flight.startedAt, points: flight.points.map(copyRecordedFlightPoint) };
 }
 
 export function encodeFlightTrackBlob(value: FlightTrackBlob): Uint8Array {
@@ -64,5 +64,5 @@ export function parseFlightTrackBlob(bytes: Uint8Array, expectedFlightId: string
   if (blob.flightId !== expectedFlightId) throw new Error("TRACK_FLIGHT_ID_MISMATCH");
   if (typeof blob.startedAt !== "number" || !Number.isFinite(blob.startedAt)) throw new Error("INVALID_TRACK_STARTED_AT");
   if (!Array.isArray(blob.points) || blob.points.length === 0 || blob.points.length > MAX_FLIGHT_TRACK_POINTS || !blob.points.every(validPoint)) throw new Error("INVALID_TRACK_POINTS");
-  return blob as FlightTrackBlob;
+  return { schemaVersion: blob.schemaVersion, flightId: blob.flightId, startedAt: blob.startedAt, points: blob.points.map(copyRecordedFlightPoint) };
 }

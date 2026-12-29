@@ -84,3 +84,17 @@ test("migration prépare un bucket privé et des policies ownership par premier 
   assert.match(sql, /for update to authenticated/);
   assert.match(sql, /for delete to authenticated/);
 });
+
+test("trace v1 sans précision verticale : normalisation sans modifier les octets historiques", () => {
+  const source = flight(2);
+  delete source.points[0].verticalAccuracyMeters;
+  const snapshot = structuredClone(source);
+  const legacy = { schemaVersion: 1, flightId: source.id, startedAt: source.startedAt, points: source.points };
+  const parsed = parseFlightTrackBlob(encodeFlightTrackBlob(legacy), source.id);
+  assert.equal(parsed.points[0].verticalAccuracyMeters, null);
+  assert.equal(parsed.points[0].altitudeMeters, source.points[0].altitudeMeters);
+  assert.deepEqual(createFlightTrackBlob(source).points, parsed.points);
+  assert.deepEqual(source, snapshot);
+  source.points[0].verticalAccuracyMeters = "invalid";
+  assert.throws(() => createFlightTrackBlob(source), /INVALID_LOCAL_FLIGHT_TRACK/);
+});

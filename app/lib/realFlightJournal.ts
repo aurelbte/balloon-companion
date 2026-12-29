@@ -1,3 +1,4 @@
+import { hasAdmissibleGpsAltitude } from "./gpsAdmissibility.ts";
 import {
   calculateRecordedFlightSummary,
   distanceBetweenRecordedPoints,
@@ -39,6 +40,16 @@ export function legacyFlightSessionToRecordedFlight(session: PersistedFlightSess
   const points = session.points.map(geoPointToRecordedFlightPoint);
   const startedAt = session.startTime ?? points[0]!.timestamp;
   const endedAt = session.status === "stopped" ? points.at(-1)!.timestamp : null;
+  const summary = calculateSummary(points, startedAt, endedAt);
+  // V1 sessions did not persist an altitude summary or necessarily a vertical accuracy.
+  // Keep the historical extrema for a finished session without inventing precision.
+  if (endedAt !== null && points.every(point => point.verticalAccuracyMeters === null)) {
+    const historical = finiteValues(points.map(point => point.altitudeMeters));
+    if (historical.length) {
+      summary.minAltitudeMeters = Math.min(...historical);
+      summary.maxAltitudeMeters = Math.max(...historical);
+    }
+  }
   return {
     id: `legacy-flight-${startedAt}`,
     schemaVersion: 1,
@@ -46,7 +57,7 @@ export function legacyFlightSessionToRecordedFlight(session: PersistedFlightSess
     startedAt,
     endedAt,
     points,
-    summary: calculateSummary(points, startedAt, endedAt),
+    summary,
     createdAt: startedAt,
     updatedAt: session.savedAt,
   };
@@ -107,10 +118,17 @@ export function recordedFlightToJournalFlight(
 ): CompletionJournalFlight {
   const endedAt = source.endedAt ?? source.points.at(-1)?.timestamp ?? source.updatedAt;
   const metadataOnly = source.points.length === 0;
-  const summary = metadataOnly ? source.summary : recalculateFlightStatistics(source.points, source.startedAt, endedAt);
+  const summary = metadataOnly || source.status === "COMPLETED"
+    ? source.summary
+    : recalculateFlightStatistics(source.points, source.startedAt, endedAt);
   const date = dateLabels(source.startedAt, source.timeZone);
   const statisticPoints = source.points.filter(({ quality }) => quality === undefined || quality === "VALID");
-  const altitudes = finiteValues(statisticPoints.map(({ altitudeMeters }) => altitudeMeters));
+  // Historical archives without vertical precision retain their original altitude readings.
+  const legacyAltitudes = source.status === "COMPLETED" &&
+    source.points.every(point => point.verticalAccuracyMeters == null) &&
+    (source.summary.maxAltitudeMeters !== null || source.summary.minAltitudeMeters !== null);
+  const altitudePoints = legacyAltitudes ? statisticPoints : statisticPoints.filter(hasAdmissibleGpsAltitude);
+  const altitudes = finiteValues(altitudePoints.map(({ altitudeMeters }) => altitudeMeters));
   const speeds = finiteValues(statisticPoints.map(({ speedMetersPerSecond }) => speedMetersPerSecond));
   const headings = finiteValues(statisticPoints.map(({ headingDegrees }) => headingDegrees));
   const first = statisticPoints[0];
@@ -140,8 +158,8 @@ export function recordedFlightToJournalFlight(
     ...(source.gpsCaptureLoss && { gpsCaptureLoss: source.gpsCaptureLoss }),
     notes: source.notes?.trim() || (options.recovered ? "Vol récupéré depuis une session GPS locale." : null),
     statistics: {
-      takeoffAltitudeAmslM: roundJournalAltitudeMeters(first?.altitudeMeters ?? null),
-      landingAltitudeAmslM: roundJournalAltitudeMeters(last?.altitudeMeters ?? null),
+      takeoffAltitudeAmslM: roundJournalAltitudeMeters(altitudePoints[0]?.altitudeMeters ?? null),
+      landingAltitudeAmslM: roundJournalAltitudeMeters(altitudePoints.at(-1)?.altitudeMeters ?? null),
       averageAltitudeAmslM: roundJournalAltitudeMeters(average(altitudes)),
       averageSpeedKmh: metadataOnly
         ? summary.averageGroundSpeedMetersPerSecond === null ? null : summary.averageGroundSpeedMetersPerSecond * 3.6

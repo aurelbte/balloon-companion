@@ -689,3 +689,48 @@ test("un onglet obsolète sort du mode enregistrement après reprise concurrente
   assert.match(h.render().storageError, /autre onglet/);
   assert.equal((await next.getActiveFlight()).points.length, 1);
 });
+
+test("mouvement cockpit suspendu entre le passage en arrière-plan et le premier fix admissible", async (t) => {
+  const h = await tracking(t);
+  await h.current.startTracking({ ...point(100_000), speed: 0.3, heading: 10, verticalAccuracy: 8 });
+  assert.equal(h.render().metrics.groundSpeed, 0.3);
+  h.current.acceptGpsEvent({ kind: "interruption" });
+  assert.equal(h.render().gpsMotionPaused, true);
+  assert.equal(h.render().metrics.groundSpeed, null);
+  const resumed = { ...point(106_184), altitude: 160, accuracy: 98.06, verticalAccuracy: 300, speed: 18, heading: 240 };
+  h.current.addPoint(resumed);
+  assert.equal(h.render().activeFlight.points.at(-1).speedMetersPerSecond, 18);
+  assert.equal(h.render().metrics.heading, null);
+  assert.equal(h.render().gpsMotionPaused, true);
+  h.current.addPoint({ ...point(107_184), altitude: 102, verticalAccuracy: 8, speed: 0.3, heading: 0 });
+  assert.equal(h.render().gpsMotionPaused, false);
+  assert.equal(h.render().metrics.verticalSpeed, null);
+  assert.equal(h.render().metrics.groundSpeed, 0.3);
+  assert.equal(h.render().metrics.heading, 0);
+});
+
+test("interruption : vario immédiatement masqué, reprise après deux altitudes admissibles", async (t) => {
+  const h = await tracking(t);
+  const fix = (timestamp, altitude, verticalAccuracy = 8) => ({ ...point(timestamp), altitude, verticalAccuracy });
+  await h.current.startTracking(fix(100_000, 100));
+  h.render().addPoint(fix(101_000, 102));
+  assert.equal(h.render().metrics.verticalSpeed, 2);
+  h.current.acceptGpsEvent({ kind: "interruption" });
+  assert.equal(h.render().metrics.verticalSpeed, null);
+  assert.equal(h.render().metrics.altitude, null);
+  h.render().addPoint(fix(102_000, 103));
+  assert.equal(h.render().metrics.verticalSpeed, null);
+  h.render().addPoint(fix(103_000, 900, 300));
+  assert.equal(h.render().metrics.altitude, null);
+  assert.equal(h.render().metrics.groundSpeed, 3);
+  assert.equal(h.render().metrics.heading, 45);
+  assert.equal(h.render().activeFlight.points.at(-1).altitudeMeters, 900);
+  h.render().addPoint(fix(104_000, 104, 25));
+  assert.equal(h.render().metrics.altitude, 104);
+  assert.equal(h.render().metrics.verticalSpeed, null);
+  h.render().addPoint(fix(105_000, 106, 25));
+  assert.equal(h.render().metrics.verticalSpeed, 2);
+  h.render().addPoint(fix(106_000, 108, 25.01));
+  assert.equal(h.render().metrics.altitude, null);
+  assert.equal(h.render().metrics.verticalSpeed, null);
+});

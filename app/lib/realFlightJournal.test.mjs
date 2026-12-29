@@ -80,6 +80,13 @@ test("un ancien stockage de session est converti sans mutation ni suppression", 
   };
   const snapshot = structuredClone(source);
   const migrated = legacyFlightSessionToRecordedFlight(source);
+  const historical = structuredClone(source);
+  historical.status = "stopped";
+  delete historical.points[0].verticalAccuracy;
+  const archived = legacyFlightSessionToRecordedFlight(historical);
+  assert.equal(archived.points[0].verticalAccuracyMeters, null);
+  assert.equal(archived.summary.maxAltitudeMeters, 100);
+  assert.equal(recordedFlightToJournalFlight(archived).maxAltitudeM, 100);
   assert.equal(migrated.status, "INTERRUPTED");
   assert.equal(migrated.points.length, 1);
   assert.deepEqual(source, snapshot);
@@ -88,8 +95,13 @@ test("un ancien stockage de session est converti sans mutation ni suppression", 
 test("la feuille de fin ne s’ouvre qu’après stockage du vol et du Journal", () => {
   const tracking = readFileSync(new URL("../hooks/useFlightTracking.ts", import.meta.url), "utf8");
   const flightPage = readFileSync(new URL("../flight/page.tsx", import.meta.url), "utf8");
-  assert.ok(tracking.indexOf("await storageRef.current.completeFlight(completed)") < tracking.indexOf("persistRecordedFlightInJournal(completed)"));
-  assert.ok(tracking.indexOf("persistRecordedFlightInJournal(completed)") < tracking.indexOf("return completed"));
+  const finalization = tracking.slice(
+    tracking.indexOf("  const completeFlight = useCallback("),
+    tracking.indexOf("  const completeFlightOnce = useCallback("),
+  );
+  const stored = finalization.indexOf("await storageRef.current.completeFlight(completed");
+  const journal = finalization.indexOf("persistRecordedFlightInJournal(completed)");
+  assert.ok(stored >= 0 && stored < journal && journal < finalization.indexOf("return completed;"));
   assert.match(flightPage, /if \(completed\) \{\s*setStopConfirmationOpen\(false\);\s*stopGeolocation\(\);\s*navigateToFlightCompletion\(completionPath\(completed\.id\), router\)/);
 });
 
@@ -99,4 +111,16 @@ test("la feuille de fin résout et réconcilie uniquement le vol demandé par so
   assert.match(completion, /findJournalFlightBySourceId\(state, requestedFlightId\)/);
   assert.match(completion, /reconcileRecordedFlightJournalProjection\(requestedFlightId\)/);
   assert.doesNotMatch(completion, /journalFlights\.at\(-1\)/);
+});
+
+test("journal : le résumé historique survit à la réouverture sans précision verticale", () => {
+  const source = longRecordedFlight();
+  const legacy = { ...source, points: source.points.map(({ verticalAccuracyMeters, ...point }) => point),
+    summary: { ...source.summary, maxAltitudeMeters: 975, maximumClimbRateMetersPerSecond: 4.5 } };
+  const snapshot = structuredClone(legacy);
+  const journal = recordedFlightToJournalFlight(finalizeRecordedFlight(legacy));
+  assert.equal(journal.maxAltitudeM, 975);
+  assert.equal(journal.statistics.maximumClimbRateMps, 4.5);
+  assert.equal(journal.statistics.takeoffAltitudeAmslM, 50);
+  assert.deepEqual(legacy, snapshot);
 });

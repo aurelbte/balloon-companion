@@ -4,6 +4,7 @@ import type {
   FlightSessionStatus,
   GeoPoint,
 } from "../types/flight";
+import { hasAdmissibleGpsAltitude, isGpsReadingAdmissible } from "../lib/gpsAdmissibility";
 import { estimateVerticalSpeed } from "../lib/geo";
 import {
   calculateRecordedFlightSummary,
@@ -42,6 +43,7 @@ interface UseFlightTrackingOptions {
 interface UseFlightTrackingResult {
   status: FlightSessionStatus;
   isTracking: boolean;
+  gpsMotionPaused: boolean;
   storageReady: boolean;
   storageError: string | null;
   recoverableStopAvailable: boolean;
@@ -85,11 +87,13 @@ function metricsFromFlight(flight: RecordedFlight): FlightMetrics {
   );
   const geoPoints = flight.points.map(recordedFlightPointToGeoPoint);
   const lastPoint = geoPoints.at(-1);
+  const lastRecorded = flight.points.at(-1);
+  const motionPoint = lastPoint && isGpsReadingAdmissible(lastPoint) ? lastPoint : null;
   return {
-    altitude: lastPoint?.altitude ?? null,
+    altitude: lastRecorded && hasAdmissibleGpsAltitude(lastRecorded) ? lastRecorded.altitudeMeters : null,
     verticalSpeed: estimateVerticalSpeed(geoPoints, 5),
-    groundSpeed: lastPoint?.speed ?? null,
-    heading: lastPoint?.heading ?? null,
+    groundSpeed: motionPoint?.speed ?? null,
+    heading: motionPoint?.heading ?? null,
     durationSeconds: summary.durationSeconds,
     distanceKm: summary.distanceMeters / 1000,
     lastUpdated: lastPoint?.timestamp ?? flight.updatedAt,
@@ -104,6 +108,7 @@ export function useFlightTracking(
     options.storage ?? new IndexedDbRecordedFlightStorage(),
   );
   const [status, setStatus] = useState<FlightSessionStatus>("ready");
+  const [gpsMotionPaused, setGpsMotionPaused] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [recoverableStopAvailable, setRecoverableStopAvailable] = useState(false);
@@ -143,6 +148,13 @@ export function useFlightTracking(
     (flight: RecordedFlight, nextStatus: FlightSessionStatus = "recording") => {
       const geoPoints = flight.points.map(recordedFlightPointToGeoPoint);
       const nextMetrics = metricsFromFlight(flight);
+      setGpsMotionPaused(interruptionPendingRef.current);
+      if (interruptionPendingRef.current) {
+        nextMetrics.altitude = null;
+        nextMetrics.verticalSpeed = null;
+        nextMetrics.groundSpeed = null;
+        nextMetrics.heading = null;
+      }
       activeFlightRef.current = flight;
       pointsRef.current = geoPoints;
       metricsRef.current = nextMetrics;
@@ -411,6 +423,10 @@ export function useFlightTracking(
     }
     if (event.kind === "interruption") {
       interruptionPendingRef.current = true;
+      setGpsMotionPaused(true);
+      const pausedMetrics = { ...metricsRef.current, altitude: null, verticalSpeed: null, groundSpeed: null, heading: null };
+      metricsRef.current = pausedMetrics;
+      setMetrics(pausedMetrics);
       scheduleGpsFlush();
       return;
     }
@@ -450,12 +466,15 @@ export function useFlightTracking(
       points: updatedPoints,
     };
     const nextPoints = [...pointsRef.current, point];
+    const latestClassified = updatedPoints[stableLength];
+    const motionPoint = isGpsReadingAdmissible(latestClassified) ? latestClassified : null;
+    if (motionPoint) setGpsMotionPaused(false);
     const nextMetrics: FlightMetrics = {
       ...metricsRef.current,
-      altitude: point.altitude,
+      altitude: hasAdmissibleGpsAltitude(latestClassified) ? latestClassified.altitudeMeters : null,
       verticalSpeed: estimateVerticalSpeed(nextFlight.points.slice(-5).map(recordedFlightPointToGeoPoint), 5),
-      groundSpeed: point.speed,
-      heading: point.heading,
+      groundSpeed: motionPoint?.speedMetersPerSecond ?? null,
+      heading: motionPoint?.headingDegrees ?? null,
       distanceKm:
         metricsRef.current.distanceKm +
         (previousRecordedPoint
@@ -711,6 +730,7 @@ export function useFlightTracking(
   return {
     status,
     isTracking: status === "recording",
+    gpsMotionPaused,
     storageReady,
     storageError,
     recoverableStopAvailable,

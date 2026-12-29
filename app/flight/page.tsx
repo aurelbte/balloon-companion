@@ -20,9 +20,8 @@ import { useFlightContext } from "../hooks/useFlightContext";
 import { RUSSIA_COVERAGE_NOTICE } from "../lib/airspaceCatalog";
 import { trackIntersectsAirspaceIndex } from "../lib/airspaceSpatialIndex";
 import { useAirspaceCoverage, type AirspaceCoverageViewport } from "../hooks/useAirspaceCoverage";
-import {
-  buildGpsProjectionPoints,
-} from "../lib/geo";
+import { projectLiveGpsPoint } from "../lib/geo";
+import { hasUsableVerticalAccuracy, isGpsReadingAdmissible, liveGpsPoint } from "../lib/gpsAdmissibility";
 import {
   type AirspaceGeoJsonProperties,
 } from "../lib/openaip";
@@ -272,8 +271,9 @@ export default function FlightPage() {
     selectNext,
     closeSelection,
   } = useSelectedAirspace(
-    !isStale &&
-      currentPosition?.altitude !== null &&
+    !isStale && !tracking.gpsMotionPaused && currentPosition &&
+      isGpsReadingAdmissible(currentPosition) && hasUsableVerticalAccuracy(currentPosition.verticalAccuracy) &&
+      currentPosition.altitude !== null &&
       currentPosition?.altitude !== undefined &&
       Number.isFinite(currentPosition.altitude)
       ? currentPosition.altitude
@@ -320,28 +320,8 @@ export default function FlightPage() {
     && canUseLiveFlightPublisherControls(window.location.search, isTracking, targetedLiveTestFlightActive);
   const flightControlActive = isTracking || targetedLiveTestFlightActive;
 
-  // Une projection exige un point frais, un cap réel et une vitesse suffisante.
-  // Un cap absent ne doit jamais être interprété comme un cap nord (0°).
-  const gpsProjection = useMemo<ProjectionPoint[]>(() => {
-    if (
-      !currentPosition ||
-      isStale ||
-      currentPosition.heading === null ||
-      !Number.isFinite(currentPosition.heading) ||
-      currentPosition.speed === null ||
-      !Number.isFinite(currentPosition.speed) ||
-      currentPosition.speed <= 0.5 / 3.6
-    ) {
-      return [];
-    }
-
-    return buildGpsProjectionPoints(
-      currentPosition.latitude,
-      currentPosition.longitude,
-      currentPosition.heading,
-      currentPosition.speed * 3.6
-    );
-  }, [currentPosition, isStale]);
+  const admissibleGpsPoint = liveGpsPoint(currentPosition, activeFlight?.points.at(-1), isStale || tracking.gpsMotionPaused);
+  const gpsProjection = useMemo(() => projectLiveGpsPoint(admissibleGpsPoint), [admissibleGpsPoint]);
 
   // Aucun moteur météo cockpit réel : ne produire ni afficher de projection simulée.
   const weatherProjection = useMemo<ProjectionPoint[]>(() => [], []);
@@ -594,19 +574,13 @@ export default function FlightPage() {
     setIsLiveSharingOpen(false);
   }, []);
 
-  const displayedMetrics = useMemo(
-    () =>
-      isStale
-        ? {
-            ...metrics,
-            altitude: null,
-            verticalSpeed: null,
-            groundSpeed: null,
-            heading: null,
-          }
-        : metrics,
-    [isStale, metrics]
-  );
+  const displayedMetrics = useMemo(() => ({
+    ...metrics,
+    altitude: admissibleGpsPoint ? metrics.altitude : null,
+    verticalSpeed: admissibleGpsPoint ? metrics.verticalSpeed : null,
+    groundSpeed: admissibleGpsPoint?.speedMetersPerSecond ?? null,
+    heading: admissibleGpsPoint?.headingDegrees ?? null,
+  }), [admissibleGpsPoint, metrics]);
 
   const flightContextGpsStatus: FlightContextGpsStatus =
     isStale && currentPosition
@@ -731,9 +705,9 @@ export default function FlightPage() {
     const source: LivePositionSource = {
       latitude: position.latitude,
       longitude: position.longitude,
-      altitude: position.altitude,
-      groundSpeed: position.speed,
-      heading: position.heading,
+      altitude: flightSession.statistics.metrics.altitude,
+      groundSpeed: flightSession.statistics.metrics.groundSpeed,
+      heading: flightSession.statistics.metrics.heading,
       durationSeconds: flightSession.statistics.metrics.durationSeconds,
       distanceKm: flightSession.statistics.metrics.distanceKm ?? 0,
       accuracy: position.accuracy,
@@ -799,9 +773,14 @@ export default function FlightPage() {
     >
         <FlightMap
           currentPosition={
-            flightSession.position.isStale
+            flightSession.position.isStale || !flightSession.position.current
               ? null
-              : flightSession.position.current
+              : {
+                  ...flightSession.position.current,
+                  altitude: displayedMetrics.altitude,
+                  speed: displayedMetrics.groundSpeed,
+                  heading: displayedMetrics.heading,
+                }
           }
           baseMap={baseMap}
           flightPoints={flightSession.trajectory.points}

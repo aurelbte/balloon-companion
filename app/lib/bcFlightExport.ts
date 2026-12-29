@@ -1,5 +1,5 @@
 import packageJson from "../../package.json" with { type: "json" };
-import type { RecordedFlight } from "./recordedFlight.ts";
+import { copyRecordedFlightPoint, type RecordedFlight } from "./recordedFlight.ts";
 
 export const BCFLIGHT_FORMAT = "BCFLIGHT" as const;
 export const BCFLIGHT_FORMAT_VERSION = 1 as const;
@@ -83,7 +83,7 @@ export function createBcFlightExport(
     },
     recordedTrace: {
       schemaVersion: flight.schemaVersion,
-      points: flight.points.map((point) => ({ ...point })),
+      points: flight.points.map(copyRecordedFlightPoint),
     },
     statistics: { ...flight.summary },
     balloon: { registration: flight.balloonRegistration ?? null },

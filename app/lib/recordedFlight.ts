@@ -4,6 +4,7 @@ import type {
   GpsPointQuality,
   GpsPointQualityReason,
 } from "../types/flight.ts";
+import { hasAdmissibleGpsAltitude } from "./gpsAdmissibility.ts";
 import { calculateFilteredHorizontalDistance } from "./filteredHorizontalDistance.ts";
 import type { FlightWeatherSnapshot } from "./trajectory/weatherAnalysisStorage.ts";
 import type { GroundCalibration } from "./groundElevation.ts";
@@ -154,6 +155,11 @@ function finiteOrNull(value: number | null): number | null {
   return value !== null && Number.isFinite(value) ? value : null;
 }
 
+// Normalize only the copy crossing a storage or interchange boundary.
+export function copyRecordedFlightPoint(point: RecordedFlightPoint): RecordedFlightPoint {
+  return { ...point, verticalAccuracyMeters: point.verticalAccuracyMeters ?? null };
+}
+
 export function geoPointToRecordedFlightPoint(
   point: GeoPoint,
 ): RecordedFlightPoint {
@@ -194,7 +200,7 @@ export function recordedFlightPointToGeoPoint(
     speed: point.speedMetersPerSecond,
     heading: point.headingDegrees,
     accuracy: point.horizontalAccuracyMeters,
-    verticalAccuracy: point.verticalAccuracyMeters,
+    verticalAccuracy: point.verticalAccuracyMeters ?? null,
     ...(point.quality === undefined ? {} : { quality: point.quality }),
     ...(point.qualityReason === undefined ? {} : { qualityReason: point.qualityReason }),
     ...(point.segmentId === undefined ? {} : { segmentId: point.segmentId }),
@@ -335,9 +341,7 @@ export function calculateRecordedFlightSummary(
       points[index],
     );
   }
-  const altitudes = points
-    .map((point) => point.altitudeMeters)
-    .filter((value): value is number => value !== null && Number.isFinite(value));
+  const altitudes = points.filter(hasAdmissibleGpsAltitude).map(point => point.altitudeMeters);
   const speeds = points
     .map((point) => point.speedMetersPerSecond)
     .filter((value): value is number => value !== null && Number.isFinite(value));
@@ -431,12 +435,13 @@ function sustainedVerticalRates(
   for (const segment of segments) {
     for (let startIndex = 0; startIndex < segment.length - 2; startIndex += 1) {
       const start = segment[startIndex];
-      if (start.altitudeMeters === null) continue;
-      for (let endIndex = startIndex + 2; endIndex < segment.length; endIndex += 1) {
+      if (!hasAdmissibleGpsAltitude(start)) continue;
+      for (let endIndex = startIndex + 1; endIndex < segment.length; endIndex += 1) {
         const end = segment[endIndex];
+        if (!hasAdmissibleGpsAltitude(end)) break;
         const elapsed = end.timestamp - start.timestamp;
-        if (elapsed < windowMilliseconds) continue;
-        if (end.altitudeMeters !== null && elapsed > 0) {
+        if (endIndex === startIndex + 1 || elapsed < windowMilliseconds) continue;
+        if (elapsed > 0) {
           rates.push((end.altitudeMeters - start.altitudeMeters) / (elapsed / 1_000));
         }
         break;
@@ -471,13 +476,14 @@ export function recalculateFlightStatistics(
     options.maxGapSpeedMetersPerSecond ?? MAX_GAP_SPEED_MS,
   ).filter(({ retained }) => retained)
     .reduce((total, { distanceMeters }) => total + distanceMeters, 0);
-  const altitudes = validPoints
-    .map(({ altitudeMeters }) => altitudeMeters)
-    .filter((value): value is number => value !== null && Number.isFinite(value));
+  const altitudes = validPoints.filter(hasAdmissibleGpsAltitude).map(point => point.altitudeMeters);
   const speeds = validPoints
     .map(({ speedMetersPerSecond }) => speedMetersPerSecond)
     .filter((value): value is number => value !== null && Number.isFinite(value));
   const normalInterval = medianPositiveIntervalMilliseconds(validPoints) ?? 1_000;
+  // Un record exige au moins trois fixes consécutifs et une durée minimale
+  // basée sur la cadence médiane. Le cockpit peut donc afficher une variation
+  // brève qui ne devient jamais un record du carnet.
   const varioWindowMilliseconds = Math.min(5_000, Math.max(3_000, normalInterval * 3));
   const rates = sustainedVerticalRates(segments, varioWindowMilliseconds);
   return {
@@ -586,6 +592,8 @@ export function finalizeRecordedFlight(
   flight: RecordedFlight,
   endedAt = Date.now(),
 ): RecordedFlight {
+  // Completed archives retain their original statistics, including legacy values.
+  if (flight.status === "COMPLETED") return flight;
   let summary = flight.summary;
   try {
     summary = recalculateFlightStatistics(

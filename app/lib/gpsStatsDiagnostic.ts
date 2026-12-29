@@ -7,6 +7,7 @@ import {
   type RecordedFlightSummary,
 } from "./recordedFlight.ts";
 import type { RecordedFlightStorage } from "./recordedFlightStorage.ts";
+import { hasAdmissibleGpsAltitude } from "./gpsAdmissibility.ts";
 import { classifyGpsTraceQuality } from "./gpsPointQuality.ts";
 import { buildFlightSegments, type FlightSegmentBreakReason } from "./flightSegments.ts";
 import { calculateFilteredHorizontalDistance } from "./filteredHorizontalDistance.ts";
@@ -149,12 +150,13 @@ function varioRecords(points: readonly RecordedFlightPoint[]): {
   for (const segment of validSegments(points)) {
     for (let startIndex = 0; startIndex < segment.length - 2; startIndex += 1) {
       const start = segment[startIndex];
-      if (start.altitudeMeters === null) continue;
-      for (let endIndex = startIndex + 2; endIndex < segment.length; endIndex += 1) {
+      if (!hasAdmissibleGpsAltitude(start)) continue;
+      for (let endIndex = startIndex + 1; endIndex < segment.length; endIndex += 1) {
         const end = segment[endIndex];
+        if (!hasAdmissibleGpsAltitude(end)) break;
         const elapsed = end.timestamp - start.timestamp;
-        if (elapsed < windowMilliseconds) continue;
-        if (end.altitudeMeters !== null && elapsed > 0) {
+        if (endIndex === startIndex + 1 || elapsed < windowMilliseconds) continue;
+        if (elapsed > 0) {
           const value = (end.altitudeMeters - start.altitudeMeters) / (elapsed / 1_000);
           const record = {
             timestamp: end.timestamp,

@@ -3,6 +3,8 @@
  * Pour les calculs de distance, cap, projection, etc.
  */
 
+import { hasUsableVerticalAccuracy, isGpsReadingAdmissible } from "./gpsAdmissibility.ts";
+import type { RecordedFlightPoint } from "./recordedFlight.ts";
 import type { GeoPoint, ProjectionPoint } from "../types/flight";
 
 const EARTH_RADIUS_KM = 6371;
@@ -126,6 +128,15 @@ export function buildGpsProjectionPoints(
   return points;
 }
 
+export function projectLiveGpsPoint(point: RecordedFlightPoint | null): ProjectionPoint[] {
+  if (!point) return [];
+  const { latitude, longitude, headingDegrees, speedMetersPerSecond } = point;
+  if (headingDegrees === null || !Number.isFinite(headingDegrees) ||
+      speedMetersPerSecond === null || !Number.isFinite(speedMetersPerSecond) ||
+      speedMetersPerSecond <= 0.5 / 3.6) return [];
+  return buildGpsProjectionPoints(latitude, longitude, headingDegrees, speedMetersPerSecond * 3.6);
+}
+
 /**
  * Calculer la distance parcourue cumulée à partir d'une liste de points
  */
@@ -158,7 +169,9 @@ export function estimateVerticalSpeed(
 ): number | null {
   if (points.length < 2) return null;
 
-  // Conserver la fenêtre et le calcul existants. Seule l'admissibilité change.
+  // En vol, le cockpit transmet les cinq derniers fixes. Une rupture ou une
+  // altitude non admissible réinitialise la série. Deux fixes suffisent ensuite.
+  // Le carnet recherche des records sur des fenêtres de durée variable (3 à 5 s).
   // Une incertitude verticale > 25 m est trop dégradée pour une pente sur quelques fixes.
   // 8 s : même rupture que flightSegments ; 10 m/s : pic non confirmé de gpsPointQuality.
   const recentPoints = points.slice(-Math.max(windowSize, 2));
@@ -166,10 +179,7 @@ export function estimateVerticalSpeed(
   for (let index = 0; index < recentPoints.length; index++) {
     const point = recentPoints[index];
     if (point.altitude === null || !Number.isFinite(point.altitude) || !Number.isFinite(point.timestamp) ||
-        point.verticalAccuracy === null || !Number.isFinite(point.verticalAccuracy) ||
-        point.verticalAccuracy < 0 || point.verticalAccuracy > 25 ||
-        (point.quality !== undefined && point.quality !== "VALID") ||
-        point.firstFixAfterResume || point.appState === "RESUME" ||
+        !hasUsableVerticalAccuracy(point.verticalAccuracy) || !isGpsReadingAdmissible(point) ||
         (point.qualityReason !== undefined && point.qualityReason !== "NONE")) {
       validPoints = [];
       continue;

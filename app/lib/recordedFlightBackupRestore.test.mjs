@@ -77,6 +77,10 @@ test("restaure RecordedFlight et Journal sans perdre les 3323 échantillons", as
   assert.equal(result.recordedFlightRestored, true);
   assert.equal(result.journalFlightRestored, true);
   assert.equal(context.state().recorded.points.length, 3323);
+  assert.equal(context.state().recorded.points[0].verticalAccuracyMeters, null);
+  assert.equal(context.state().recorded.points[0].altitudeMeters, backup().points[0].altitudeM);
+  assert.equal(context.state().recorded.summary.maximumClimbRateMetersPerSecond, 2);
+  assert.equal(context.state().recorded.summary.maximumDescentRateMetersPerSecond, -2);
   assert.equal(context.state().recorded.points[3322].latitude, backup().points[3322].latitude);
   assert.equal(context.state().journals[0].points.length, 0);
   assert.equal(context.state().enqueueCount, 1);

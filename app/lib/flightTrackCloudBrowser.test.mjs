@@ -226,3 +226,17 @@ test("sync manuelle découvre une trace R2 manquante puis la restaure sans job u
   await tracks.download("flight-a");
   assert.equal(target.value().points.length, 4);
 });
+
+test("synchronisation simulée d’une trace historique sans précision verticale", async () => {
+  user();
+  const cloud = fakeCloud();
+  const legacy = recorded(3);
+  for (const point of legacy.points) delete point.verticalAccuracyMeters;
+  const snapshot = structuredClone(legacy);
+  await service(cloud, localStorageWith(legacy)).upload("flight-a");
+  const target = localStorageWith({ ...legacy, points: [] });
+  await service(cloud, target).download("flight-a");
+  assert.deepEqual(legacy, snapshot);
+  assert.deepEqual(target.value().summary, snapshot.summary);
+  assert.deepEqual(target.value().points, snapshot.points.map(p => ({ ...p, verticalAccuracyMeters: null })));
+});

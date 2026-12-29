@@ -54,3 +54,17 @@ test("le flux d'import ne référence aucun stockage ni Journal", () => {
     .map((path) => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
   assert.doesNotMatch(sources, /IndexedDB|localStorage|sessionStorage|RecordedFlightStorage|Journal|Carnet|saveActiveFlight|completeFlight/i);
 });
+
+test("ancien BCFLIGHT : statistiques historiques et altitudes conservées au réexport", () => {
+  const raw = JSON.parse(exportText());
+  delete raw.recordedTrace.points[0].verticalAccuracyMeters;
+  raw.statistics.maxAltitudeMeters = 123;
+  raw.statistics.maximumClimbRateMetersPerSecond = 2.5;
+  const imported = parseBcFlight(JSON.stringify(raw));
+  assert.deepEqual(imported.container, raw);
+  assert.equal(imported.flight.points[0].verticalAccuracyMeters, null);
+  const exported = createBcFlightExport(imported.flight);
+  assert.deepEqual(exported.statistics, raw.statistics);
+  assert.equal(exported.recordedTrace.points[0].altitudeMeters, 100);
+  assert.equal(exported.recordedTrace.points[0].verticalAccuracyMeters, null);
+});

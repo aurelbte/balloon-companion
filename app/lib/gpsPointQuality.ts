@@ -1,3 +1,4 @@
+import { hasUsableVerticalAccuracy, isGpsReadingAdmissible, isGpsResumeFix } from "./gpsAdmissibility.ts";
 import type { GpsPointQuality, GpsPointQualityReason } from "../types/flight.ts";
 import type { RecordedFlightPoint } from "./recordedFlight.ts";
 import { distanceBetweenRecordedPoints } from "./recordedFlight.ts";
@@ -75,7 +76,13 @@ function isUnconfirmedPositionJump(
 
 function verticalRate(first: RecordedFlightPoint, second: RecordedFlightPoint): number | null {
   const elapsed = positiveDeltaSeconds(first, second);
-  if (elapsed === null || first.altitudeMeters === null || second.altitudeMeters === null) return null;
+  if (elapsed === null ||
+      first.altitudeMeters === null || !Number.isFinite(first.altitudeMeters) ||
+      second.altitudeMeters === null || !Number.isFinite(second.altitudeMeters) ||
+      !hasUsableVerticalAccuracy(first.verticalAccuracyMeters) || !hasUsableVerticalAccuracy(second.verticalAccuracyMeters) ||
+      isGpsResumeFix(first) || isGpsResumeFix(second) ||
+      (first.horizontalAccuracyMeters ?? 0) > LOW_ACCURACY_METERS ||
+      (second.horizontalAccuracyMeters ?? 0) > LOW_ACCURACY_METERS) return null;
   return (second.altitudeMeters - first.altitudeMeters) / elapsed;
 }
 
@@ -92,6 +99,7 @@ function altitudeSpikeIsSustained(
   let firstTimestamp = sequence[currentIndex - 1].timestamp;
   let lastTimestamp = sequence[currentIndex].timestamp;
   for (let index = currentIndex - 1; index > 0; index -= 1) {
+    if (!isGpsReadingAdmissible(sequence[index - 1])) break;
     const rate = verticalRate(sequence[index - 1], sequence[index]);
     if (rate === null || Math.sign(rate) !== sign || Math.abs(rate) < ALTITUDE_SPIKE_METERS_PER_SECOND / 2) break;
     firstTimestamp = sequence[index - 1].timestamp;
@@ -136,7 +144,7 @@ export function classifyGpsPointQuality(
   if ((currentPoint.horizontalAccuracyMeters ?? 0) > LOW_ACCURACY_METERS) {
     return { quality: "SUSPECT", reason: "LOW_ACCURACY" };
   }
-  if (currentPoint.firstFixAfterResume || currentPoint.appState === "RESUME") {
+  if (isGpsResumeFix(currentPoint)) {
     return { quality: "SUSPECT", reason: "BACKGROUND_RESUME" };
   }
   if (previous) {
@@ -148,7 +156,7 @@ export function classifyGpsPointQuality(
     if (isUnconfirmedPositionJump(previous, currentPoint)) {
       return { quality: "SUSPECT", reason: "POSITION_JUMP" };
     }
-    const rate = verticalRate(previous, currentPoint);
+    const rate = isGpsReadingAdmissible(previous) ? verticalRate(previous, currentPoint) : null;
     if (rate !== null && Math.abs(rate) > ALTITUDE_SPIKE_METERS_PER_SECOND &&
         !altitudeSpikeIsSustained(previousPoints, currentPoint, followingPoints)) {
       return { quality: "SUSPECT", reason: "ALTITUDE_SPIKE" };
@@ -157,7 +165,7 @@ export function classifyGpsPointQuality(
         !speedOutlierIsSustained(previousPoints, currentPoint, followingPoints)) {
       return { quality: "SUSPECT", reason: "SPEED_OUTLIER" };
     }
-    if (previous.headingDegrees !== null && currentPoint.headingDegrees !== null &&
+    if (isGpsReadingAdmissible(previous) && previous.headingDegrees !== null && currentPoint.headingDegrees !== null &&
         headingDelta(previous.headingDegrees, currentPoint.headingDegrees) > 150 &&
         Math.abs((currentPoint.speedMetersPerSecond ?? 0) - (previous.speedMetersPerSecond ?? 0)) > 10) {
       return { quality: "SUSPECT", reason: "HEADING_OUTLIER" };
