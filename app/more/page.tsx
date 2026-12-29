@@ -61,23 +61,13 @@ export default function MorePage() {
     <Link href="/more/friends" className={styles.card}><Users size={20} aria-hidden="true" /><div className={styles.cardContent}><h2>Amis</h2><p>Demandes et contacts Balloon Companion</p></div><ChevronRight size={18} aria-hidden="true" /></Link>
     <Link href="/more/profile/balloons" className={styles.card}><div><h2>Mes ballons</h2><p>Matériel utilisé dans Balloon Companion</p></div><ChevronRight size={18} aria-hidden="true" /></Link>
     <Link href="/more/settings" className={styles.card}><div><h2>Réglages</h2><p>Comportement de l’application</p></div><ChevronRight size={18} aria-hidden="true" /></Link>
-    <details className={styles.sources}>
-      <summary>Sources de données et licences</summary>
-      <h2>Localités</h2>
-      <p>
-        Données de <a href="https://www.geonames.org/">GeoNames</a> sous licence{" "}
-        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
-        Extraits du 29 décembre 2026 issus des <a href="https://download.geonames.org/export/dump/">archives GeoNames</a>
-        {" "}(cities500, France, Belgique, Maroc et découpages administratifs).
-      </p>
-      <p>Balloon Companion a filtré les lieux, normalisé les noms, sélectionné des alias et réparti les données par zone de recherche.</p>
-      <h2>Aérodromes</h2>
-      <p>
-        <a href="https://ourairports.com/data/">OurAirports</a>, données du domaine public.
-        Extrait du 29 décembre 2026, filtré pour l’Europe et le Maroc. Alias complétés et code LFQO vérifié
-        auprès du <a href="https://www.sia.aviation-civile.gouv.fr/media/dvd/eAIP_29_OCT_2026/Atlas-VAC/PDF_AIPparSSection/VAC/AD/AD-2.LFQO.pdf">SIA</a>.
-      </p>
-    </details>
+    <Link href="/more/sources" className={styles.card}>
+      <div className={styles.cardContent}>
+        <h2>Sources de données et licences</h2>
+        <p>Provenance des données et informations légales</p>
+      </div>
+      <ChevronRight size={18} aria-hidden="true" />
+    </Link>
     <section className={styles.syncNow} aria-live="polite">
       <button type="button" disabled={verdict.state === "SYNCING" || auth.state !== "SIGNED_IN"} onClick={() => void handleSynchronizeNow()}>
         <RefreshCw size={19} aria-hidden="true" className={verdict.state === "SYNCING" ? styles.syncingIcon : undefined} />

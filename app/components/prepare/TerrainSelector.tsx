@@ -73,13 +73,17 @@ export default function TerrainSelector({
         {message && <p>{message}</p>}
         {!suggestions.length && !catalogMessage && !localityMessage && !message && !searching && <p>Aucun terrain local trouvé.</p>}
       </div>
-      {suggestions.map(({ kind, point, locality }, index) => (
-        <Fragment key={kind + ":" + point.id}>
+      {suggestions.map(({ kind, point, locality }, index) => {
+        const quickAdd = !managerOpen && (kind === "Aérodrome" || kind === "Localité");
+        const saved = quickAdd && favoriteTerrains.some(favorite =>
+          favorite.sourceId === point.id || sameLaunchSite(favorite, point));
+        return <Fragment key={kind + ":" + point.id}>
         {suggestions[index - 1]?.kind !== kind && <h3 className="mt-1 px-2 text-xs font-semibold">
           {kind === "Favori" ? "Favoris" : kind === "Aérodrome" ? "Aérodromes" : kind === "Localité" ? "Localités" : "Lieux"}
         </h3>}
+        <div className="flex min-w-0 items-center">
         <button type="button"
-          className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-xl px-2 py-1 text-left text-sm"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1 text-left text-sm"
           onClick={() => {
             if (managerOpen) selectFavoriteCandidate(point);
             else if (kind === "Favori") onSelectFavorite(point);
@@ -95,8 +99,21 @@ export default function TerrainSelector({
             </span>}
           </span>
         </button>
-        </Fragment>
-      ))}
+        {quickAdd && <button type="button"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl"
+          style={{ color: "var(--bc-accent)" }}
+          aria-label={saved ? point.name + " déjà en favoris" : "Ajouter " + point.name + " aux favoris"}
+          disabled={saved}
+          onClick={() => {
+            setFavoriteError(null);
+            setEditSearchTarget(null);
+            setEditor({ mode: "add", terrain: point, name: proposeFavoriteDisplayName(point) });
+          }}>
+          <Star size={21} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
+        </button>}
+        </div>
+        </Fragment>;
+      })}
       {!TERRAIN_LOCAL_PREVIEW && query.trim().length >= 2 && <button type="button" disabled={searching} onClick={() => void searchPlace()}
         className="min-h-11 px-2 text-left text-sm font-semibold" style={{ color: "var(--bc-accent)" }}>
         {searching ? "Recherche de lieu…" : "Rechercher un autre lieu"}
@@ -147,7 +164,7 @@ export default function TerrainSelector({
         <div className="fixed inset-0 z-[100] flex items-end bg-black/55 p-3 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-labelledby="favorite-manager-title">
           <div className="max-h-[82dvh] w-full max-w-md overflow-y-auto rounded-[24px] border p-4 shadow-2xl" style={{ background: "var(--bc-background-elevated)", borderColor: "var(--bc-border)" }}>
             <div className="flex items-center justify-between">
-              <h2 id="favorite-manager-title" className="text-lg font-semibold">Gérer les favoris</h2>
+              <h2 id="favorite-manager-title" className="text-lg font-semibold">{editor.mode === "add" ? "Ajouter un favori" : "Gérer les favoris"}</h2>
               <button type="button" onClick={() => setEditor({ mode: "closed" })} className="grid min-h-11 min-w-11 place-items-center" aria-label="Fermer"><X size={20} /></button>
             </div>
 
@@ -188,6 +205,10 @@ export default function TerrainSelector({
                     <label className="text-xs font-semibold" htmlFor="favorite-name">Nom du favori</label>
                     <input id="favorite-name" autoFocus value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} maxLength={40} className="mt-1 min-h-11 w-full rounded-xl border bg-transparent px-3" style={{ borderColor: "var(--bc-border)" }} />
                     <p className="mt-2 text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{editor.terrain.latitude.toFixed(5)}, {editor.terrain.longitude.toFixed(5)}</p>
+                    <button type="button" className="mt-1 flex min-h-11 items-center gap-2 text-sm font-semibold"
+                      onClick={() => setMapDraft({ point: editor.terrain! })}>
+                      <Map size={16} aria-hidden="true" /> Préciser le point sur la carte
+                    </button>
                     {favoriteError && <><p className="mt-2 text-xs" style={{ color: "var(--bc-danger)" }}>{favoriteError}</p>{duplicateFavorite && <button type="button" onClick={() => { setFavoriteError(null); setMapDraft({ point: duplicateFavorite, favorite: duplicateFavorite }); }} className="mt-1 min-h-10 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>Modifier le favori existant</button>}</>}
                     <button type="button" disabled={!editor.name.trim()} onClick={() => { const error = onAddFavorite(editor.terrain!, editor.name); if (error) setFavoriteError(error); else { setFavoriteError(null); setEditor({ mode: "list" }); } }} className="mt-3 min-h-11 rounded-xl px-4 font-semibold disabled:opacity-40" style={{ background: "var(--bc-accent)", color: "white" }}>Enregistrer</button>
                   </>
@@ -221,7 +242,10 @@ export default function TerrainSelector({
             if (mapDraft.favorite) {
               setEditor({ mode: "edit", original: mapDraft.favorite, terrain: point, name: mapDraft.favorite.name });
             } else {
-              setEditor({ mode: "add", terrain: point, name: proposeFavoriteDisplayName(mapDraft.point) });
+              const draft = editor.mode === "add" ? editor.terrain : null;
+              // Keep the locality association for the star even when the map creates a precise point.
+              const terrain = draft?.id.startsWith("geonames:") ? { ...point, id: draft.id } : point;
+              setEditor({ mode: "add", terrain, name: editor.mode === "add" && draft ? editor.name : proposeFavoriteDisplayName(mapDraft.point) });
             }
             setMapDraft(null);
           }}

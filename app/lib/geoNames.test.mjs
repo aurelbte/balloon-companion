@@ -179,6 +179,9 @@ test("Attributions dans Plus, icônes et sous-titres partagés sans répétition
   assert.match(selector, /<Star[\s\S]*<Plane[\s\S]*<MapPin/);
   assert.match(selector, /overflow-wrap:anywhere/);
   assert.match(more, /Sources de données et licences/);
-  assert.match(more, /geonames.org[\s\S]*creativecommons.org\/licenses\/by\/4.0/);
-  assert.match(more, /ourairports.com\/data/);
+  assert.match(more, /href="\/more\/sources"/);
+  const sources = readFileSync(new URL("../more/sources/page.tsx", import.meta.url), "utf8");
+  assert.match(sources, /href="\/more"/);
+  assert.match(sources, /geonames.org[\s\S]*creativecommons.org\/licenses\/by\/4.0/);
+  assert.match(sources, /ourairports.com\/data/);
 });
