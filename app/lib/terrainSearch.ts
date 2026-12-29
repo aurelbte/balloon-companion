@@ -2,7 +2,8 @@ import type { FavoriteLaunchSite } from "./favoriteLaunchSites.ts";
 import type { GeocodingResult } from "./trajectory/integration.ts";
 
 export type TerrainResult = {
-  kind: "Favori" | "Aérodrome" | "Lieu";
+  kind: "Favori" | "Aérodrome" | "Localité" | "Lieu";
+  exact?: boolean;
   point: GeocodingResult;
   locality?: string;
 };
@@ -71,12 +72,24 @@ function score(entry: Entry, needle: string): number {
   return entry.aliases.some(alias => alias.includes(needle)) ? 6 : Infinity;
 }
 
-export function searchTerrains(query: string, favorites: readonly FavoriteLaunchSite[], index?: TerrainIndex): TerrainResult[] {
+function near(point: GeocodingResult, center: GeocodingResult): boolean {
+  const latitude = point.latitude - center.latitude;
+  const longitude = (point.longitude - center.longitude) * Math.cos(center.latitude * Math.PI / 180);
+  return Math.hypot(latitude, longitude) < 0.45;
+}
+
+export function searchTerrains(
+  query: string, favorites: readonly FavoriteLaunchSite[], index?: TerrainIndex,
+  localities: readonly TerrainResult[] = [],
+): TerrainResult[] {
   const needle = normalizeTerrain(query);
   if (!needle) return [];
+  const center = localities.find(item => item.exact)?.point;
   const matches: { entry: Entry; rank: number }[] = [];
   const add = (entry: Entry) => {
-    const rank = score(entry, needle);
+    let rank = score(entry, needle);
+    if (entry.point.icaoCode?.toLowerCase() === needle) rank = -1;
+    else if (rank >= 3 && center && entry.kind === "Aérodrome" && near(entry.point, center)) rank -= 0.5;
     if (Number.isFinite(rank)) matches.push({ entry, rank });
   };
   for (const point of favorites) {
@@ -92,7 +105,17 @@ export function searchTerrains(query: string, favorites: readonly FavoriteLaunch
     Number(b.entry.kind === "Favori") - Number(a.entry.kind === "Favori") ||
     compare(a.entry.names[0] ?? "", b.entry.names[0] ?? "") ||
     compare(a.entry.point.id, b.entry.point.id));
-  return mergeTerrainResults(matches.map(({ entry }) => entry), []).slice(0, 8);
+  const ranked = mergeTerrainResults(matches.map(({ entry }) => entry), []);
+  const groups = [
+    ranked.filter(item => item.kind === "Favori").slice(0, 8),
+    ranked.filter(item => item.kind === "Aérodrome").slice(0, 5),
+    localities.slice(0, 3),
+  ].filter(group => group.length);
+  const first = ranked[0];
+  if (first?.kind === "Aérodrome" && first.point.icaoCode?.toLowerCase() === needle) {
+    groups.sort((a, b) => Number(b[0] === first) - Number(a[0] === first));
+  }
+  return groups.flat();
 }
 
 export function mergeTerrainResults(local: readonly TerrainResult[], places: readonly GeocodingResult[]): TerrainResult[] {
@@ -102,7 +125,7 @@ export function mergeTerrainResults(local: readonly TerrainResult[], places: rea
     const { point, kind } = item;
     const position = point.latitude + ":" + point.longitude;
     const id = kind + ":" + point.id;
-    if (ids.has(id) || (kind !== "Favori" && coordinates.has(position))) continue;
+    if (ids.has(id) || (kind !== "Favori" && kind !== "Localité" && coordinates.has(position))) continue;
     ids.add(id);
     coordinates.add(position);
     results.push({ kind, point, ...(item.locality && { locality: item.locality }) });

@@ -6,11 +6,16 @@ import type { FavoriteLaunchSite } from "../lib/favoriteLaunchSites";
 import type { GeocodingResult } from "../lib/trajectory/integration";
 import { loadTerrainCatalog, type LoadedTerrainCatalog } from "../lib/terrainCatalog";
 import { mergeTerrainResults, searchTerrains } from "../lib/terrainSearch";
+import { searchLocalities } from "../lib/geoNames";
 import { createPlaceSearch } from "../lib/terrainGeocoding";
 
 export function useTerrainSearch(query: string, favorites: readonly FavoriteLaunchSite[]) {
   const [catalog, setCatalog] = useState<LoadedTerrainCatalog | null>(null);
   const [failed, setFailed] = useState(false);
+  const [geography, setGeography] = useState<{
+    query: string;
+    result: Awaited<ReturnType<typeof searchLocalities>> | null;
+  } | null>(null);
   const [places, setPlaces] = useState<{ query: string; results: GeocodingResult[] } | null>(null);
   const [searching, setSearching] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -27,6 +32,19 @@ export function useTerrainSearch(query: string, favorites: readonly FavoriteLaun
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
   }, [enabled]);
+
+  const exactCode = catalog?.index.codes.get(query.trim().toLowerCase())
+    ?.some(entry => entry.point.icaoCode === query.trim().toUpperCase());
+  useEffect(() => {
+    if (!enabled || exactCode) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void searchLocalities(query, () => active).then(result => {
+        if (active) setGeography({ query, result });
+      }).catch(() => { if (active) setGeography({ query, result: null }); });
+    }, 180);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [enabled, exactCode, query]);
 
   useEffect(() => {
     sequence.current++;
@@ -57,12 +75,19 @@ export function useTerrainSearch(query: string, favorites: readonly FavoriteLaun
     }
   }
 
-  const local = useMemo(() => searchTerrains(query, favorites, catalog?.index), [query, favorites, catalog]);
+  const geo = !exactCode && geography?.query === query ? geography : null;
+  const local = useMemo(() => searchTerrains(query, favorites, catalog?.index, geo?.result?.results),
+    [query, favorites, catalog, geo]);
   const suggestions = useMemo(() => mergeTerrainResults(local, places?.query === query ? places.results : []), [local, places, query]);
   const catalogMessage = !enabled ? null
     : failed ? "Catalogue indisponible. Vos favoris restent accessibles."
     : !catalog ? "Chargement des aérodromes…"
     : catalog.source === "previous" ? "Dernier catalogue local vérifié."
     : catalog.source === "memory" ? "Catalogue disponible pour cette session seulement." : null;
-  return { suggestions, searching, message, catalogMessage, searchPlace };
+  const localityMessage = !enabled || exactCode ? null
+    : !geo ? "Chargement des localités…"
+    : !geo.result || geo.result.incomplete ? "Certaines localités sont indisponibles."
+    : geo.result.previous ? "Dernière version vérifiée des localités."
+    : geo.result.memory ? "Localités disponibles pour cette session seulement." : null;
+  return { suggestions, searching, message, catalogMessage, localityMessage, searchPlace };
 }

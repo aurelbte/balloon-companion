@@ -1,0 +1,129 @@
+"""Generate the pinned GeoNames search index and regional coordinate files offline."""
+import argparse
+from collections import defaultdict
+import hashlib
+import json
+from pathlib import Path
+import re
+import unicodedata
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "public/terrains/geonames"
+MANIFEST = ROOT / "app/lib/geoNamesManifest.ts"
+SOURCES = {
+    "cities500.zip": "ef5a6ac97c3d1fd261565c5f3364706d7452e0ab9623ced2e7c8e94d9b0ae1aa",
+    "FR.zip": "ad64bb4b7243ef5a7c61040fd1bc153ef1b91f50e543735f1399bd411cb08822",
+    "BE.zip": "3e7a8d25fa693157f6c468cfe3a98d2685061ecb194a0c1778abc14ebcb556d7",
+    "MA.zip": "f78bb52dc5afda79174ca7ac2d25b9231ea2dc840288d4a21bc8dab9b273cce7",
+    "admin1CodesASCII.txt": "f8f097f17c62ce2d751a235be3cae5ca5d099c5794d8eab3afb0385f08f05813",
+    "admin2Codes.txt": "51d82beb4c376a9f18054441da0892e227e54278289086db8b785d3dd950d01e",
+}
+COUNTRIES = set("AD AL AT BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MA MC MD ME MK MT NL NO PL PT RO RS RU SE SI SK SM TR UA VA XK".split())
+ALIASES = {
+    2542997: ["Marrakech"], 2998324: ["Rijsel"], 2643743: ["Londres"], 2761369: ["Vienne"],
+    2800866: ["Bruxelles"], 2803138: ["Anvers"], 2886242: ["Cologne"], 2925533: ["Francfort"],
+    2618425: ["Copenhague"], 2510911: ["Séville"], 3128760: ["Barcelone"], 3164603: ["Venise"],
+}
+EXCLUDED = {"PPLH", "PPLQ", "PPLW", "PPLX", "PPLCH", "PPLS"}
+REGIONAL = {"FR", "BE", "MA"}
+
+
+def normalize(text):
+    text = unicodedata.normalize("NFD", text.lower().replace("œ", "oe").replace("æ", "ae"))
+    text = "".join(c for c in text if not unicodedata.category(c).startswith("M"))
+    return re.sub(r"[\W_]+", " ", text).strip()
+
+
+def bucket(name):
+    prefix = name[:2]
+    return "n" + str((ord(prefix[0]) * 31 + ord(prefix[1])) % 64)
+
+
+def encode(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+def generate(directory):
+    for name, digest in SOURCES.items():
+        if hashlib.sha256((directory / name).read_bytes()).hexdigest() != digest:
+            raise ValueError("Unreviewed source: " + name)
+    admin = {}
+    for filename in ["admin1CodesASCII.txt", "admin2Codes.txt"]:
+        for line in (directory / filename).read_text().splitlines():
+            fields = line.split("\t")
+            admin[fields[0]] = fields[1]
+    places = {}
+    for source in ["cities500", "FR", "BE", "MA"]:
+        seen = set()
+        with zipfile.ZipFile(directory / (source + ".zip")) as archive, archive.open(source + ".txt") as rows:
+            for raw in rows:
+                f = raw.decode().rstrip("\r\n").split("\t")
+                if len(f) != 19:
+                    raise ValueError("Invalid GeoNames record")
+                country = f[8]
+                if country not in COUNTRIES or f[6] != "P" or f[7] in EXCLUDED:
+                    continue
+                key = int(f[0])
+                lat, lon = float(f[4]), float(f[5])
+                if key <= 0 or key in seen or not f[1] or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    raise ValueError("Invalid locality " + f[0])
+                seen.add(key)
+                if key in places and places[key][0] != country:
+                    raise ValueError("Country conflict " + f[0])
+                region = country + "." + f[10]
+                if not re.fullmatch(r"[A-Z]{2}\.[A-Za-z0-9_-]*", region):
+                    raise ValueError(region)
+                area = region if country in REGIONAL else country
+                label = admin.get(region + "." + f[11]) or admin.get(region) or f[10]
+                label = label.removeprefix("Département du ").removeprefix("Département de la ")
+                names = {normalize(f[1]), normalize(f[2])}
+                for alias in ALIASES.get(key, []):
+                    if alias not in f[3].split(",") and alias != f[1]:
+                        raise ValueError("Unverified alias " + alias)
+                    names.add(normalize(alias))
+                places[key] = (country, area, f[1], label, int(f[14] or 0), lat, lon, names)
+    buckets = defaultdict(list)
+    for key, (country, area, name, label, population, lat, lon, names) in sorted(places.items()):
+        buckets[area].append([key, name, lat, lon])
+        by_bucket = defaultdict(list)
+        for value in sorted(names):
+            if len(value) >= 2:
+                by_bucket[bucket(value)].append(value)
+        for part, terms in by_bucket.items():
+            buckets[part].append([key, name, area, label, population, terms])
+    files = {}
+    entries = {}
+    for part, rows in sorted(buckets.items()):
+        data = encode([part, rows])
+        sha = hashlib.sha256(data).hexdigest()
+        if len(data) > 4 * 1024 * 1024:
+            raise ValueError("Oversized partition " + part)
+        files[OUT / (sha + ".json")] = data
+        entries[part] = [sha, len(data), len(rows)]
+    header = "// Generated by scripts/build-geonames.py. GeoNames CC BY 4.0.\n"
+    manifest = header + "export const geoNamesCount = " + str(len(places)) + ";\n"
+    manifest += "export const geoNamesFiles: Record<string, readonly [string, number, number]> = {\n"
+    manifest += "".join("  " + json.dumps(k) + ": " + encode(v).decode() + ",\n" for k, v in entries.items())
+    files[MANIFEST] = (manifest + "};\n").encode()
+    print(len(places), "places,", len(entries), "shards,", sum(map(len, files.values())), "bytes")
+    return files
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    files = generate(args.directory)
+    if args.check:
+        if set(OUT.glob("*.json")) != set(files) - {MANIFEST} or any(path.read_bytes() != data for path, data in files.items()):
+            raise SystemExit("GeoNames catalogue differs")
+    else:
+        OUT.mkdir(parents=True, exist_ok=True)
+        previous = set(OUT.glob("*.json"))
+        for path, data in files.items():
+            path.write_bytes(data)
+        for path in previous - set(files):
+            if re.fullmatch(r"[a-f0-9]{64}\.json", path.name):
+                path.unlink()

@@ -30,3 +30,16 @@ Prépa envoie une requête de lieu uniquement sur action explicite. Le cache du 
 ## Mesures locales
 
 Node 24.17 sur Mac, médianes de cinq passages, 16 requêtes après échauffement. 984 707 octets bruts, 308 032 en gzip et 287 043 en Brotli (niveau 9). Lecture JSON 3 ms, normalisation et index 37 ms, recherche textuelle 0,69 ms (p95 1,64 ms), code exact 0,001 ms. Tas conservé après collecte environ 5 Mio. Mesurer séparément le pic mémoire, le délai réseau et le rendu sur iPhone.
+
+
+## V2 — Localités GeoNames
+
+Extraits téléchargés le 29 décembre 2026 depuis [GeoNames](https://www.geonames.org/) et son [répertoire de distribution](https://download.geonames.org/export/dump/), sous [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). GeoNames fournit les noms, coordonnées, populations et découpages administratifs. BC a filtré, normalisé, sélectionné des alias et réparti les données en fichiers de recherche. Les coordonnées désignent un lieu habité. Le pilote choisit le point précis de décollage sur la carte.
+
+La liste explicite des 53 pays et territoires, les empreintes des six sources et les alias vérifiés figurent dans `scripts/build-geonames.py`. Le socle `cities500.zip` couvre les localités de plus de 500 habitants et certains chefs-lieux. Les archives FR, BE et MA ajoutent les petites localités de ces pays. Les lieux historiques, abandonnés et certains quartiers sont exclus. Les libellés de région et de département viennent des fichiers administratifs. Les homonymes sont distingués par territoire et identité GeoNames.
+
+Placer les six entrées originales dans un répertoire externe et exécuter `python3 scripts/build-geonames.py <répertoire>`. Utiliser `--check` pour comparer les fichiers existants sans les réécrire. Un changement de source nécessite une nouvelle revue des empreintes. Le manifeste TypeScript fixe la taille, le nombre de lignes et le SHA-256 par partition.
+
+La saisie déclenche après 180 ms le chargement d’une partition de noms, déterminée par les deux premiers caractères normalisés. Les trois premiers résultats sont classés par correspondance exacte, puis population et identifiant. Les coordonnées proviennent des fichiers nationaux ou régionaux correspondants. Les noms et les identifiants doivent concorder. L’index en mémoire conserve une partition de noms et trois fichiers géographiques. Le cache IndexedDB utilise une clé distincte par partition et conserve la dernière copie vérifiée lorsqu’un téléchargement échoue. La recherche hors ligne nécessite les partitions correspondantes déjà chargées.
+
+Les favoris gardent leurs coordonnées personnalisées. Un OACI confirmé exact passe en tête. Pour un nom de ville exact, le moteur favorise les aérodromes proches à niveau de correspondance comparable. Les localités restent distinctes des aérodromes et la sélection ouvre la carte de précision existante. Les recherches distantes restent désactivées en Preview Terrain. Seules les tuiles visibles de `tile.openstreetmap.org` sont autorisées en complément des ressources locales, avec attribution OSM et sans préchargement. Voir la [politique des tuiles](https://operations.osmfoundation.org/policies/tiles/).

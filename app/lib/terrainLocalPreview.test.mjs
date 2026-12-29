@@ -35,7 +35,10 @@ const config = environment => compile("../../next.config.ts", environment).defau
 test("Preview Terrain uniquement, CSP et drapeau dérivé", async () => {
   const dedicated = config(env);
   assert.equal(dedicated.env.NEXT_PUBLIC_BC_TERRAIN_LOCAL_PREVIEW, "1");
-  assert.match(JSON.stringify(await dedicated.headers()), /connect-src 'self'/);
+  const csp = (await dedicated.headers()).flatMap(rule => rule.headers)
+    .find(header => header.key === "Content-Security-Policy").value;
+  assert.equal(csp.split("; ").find(value => value.startsWith("connect-src")), "connect-src 'self' https://tile.openstreetmap.org");
+  assert.equal(csp.split("; ").find(value => value.startsWith("img-src")), "img-src 'self' data: blob: https://tile.openstreetmap.org");
   for (const VERCEL_ENV of ["preview", "production"]) {
     const normal = config({ ...env, VERCEL_ENV, VERCEL_GIT_COMMIT_REF: "main", BC_TERRAIN_LOCAL_PREVIEW: undefined });
     assert.equal(normal.env.NEXT_PUBLIC_BC_TERRAIN_LOCAL_PREVIEW, "0");

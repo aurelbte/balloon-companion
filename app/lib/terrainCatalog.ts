@@ -1,7 +1,7 @@
 import { terrainCatalogManifest } from "./terrainCatalogManifest.ts";
 import { indexTerrains, type TerrainIndex } from "./terrainSearch.ts";
 
-type Snapshot = { sha256: string; bytes: ArrayBuffer };
+export type Snapshot = { sha256: string; bytes: ArrayBuffer };
 type Cache = { read(): Promise<Snapshot | undefined>; write(snapshot: Snapshot): Promise<void> };
 export type LoadedTerrainCatalog = { index: TerrainIndex; source: "current" | "previous" | "memory" };
 
@@ -27,18 +27,28 @@ function transaction<T>(mode: IDBTransactionMode, operation: (store: IDBObjectSt
   });
 }
 
-const disk: Cache = {
-  read: () => transaction("readonly", store => store.get("last-valid")),
-  write: async snapshot => { await transaction("readwrite", store => store.put(snapshot, "last-valid")); },
-};
+export function terrainDiskCache(key: string): Cache {
+  return {
+    read: () => transaction("readonly", store => store.get(key)),
+    write: async snapshot => { await transaction("readwrite", store => store.put(snapshot, key)); },
+  };
+}
 
-async function verify(snapshot: Snapshot): Promise<TerrainIndex> {
+const disk = terrainDiskCache("last-valid");
+
+export async function verifyTerrainSnapshot(snapshot: Snapshot): Promise<unknown> {
   if (!/^[a-f0-9]{64}$/.test(snapshot.sha256) || !(snapshot.bytes instanceof ArrayBuffer) ||
       snapshot.bytes.byteLength > 4 * 1024 * 1024) throw Error("INVALID_TERRAIN_SNAPSHOT");
   const hash = await crypto.subtle.digest("SHA-256", snapshot.bytes);
   const digest = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
   if (digest !== snapshot.sha256) throw Error("TERRAIN_HASH_MISMATCH");
-  const rows = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(snapshot.bytes));
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(snapshot.bytes));
+}
+
+async function verify(snapshot: Snapshot): Promise<TerrainIndex> {
+  const rows = await verifyTerrainSnapshot(snapshot);
+  if (!Array.isArray(rows)) throw Error("INVALID_TERRAIN_CATALOG");
+  const digest = snapshot.sha256;
   if (digest === terrainCatalogManifest.sha256 &&
       (snapshot.bytes.byteLength !== terrainCatalogManifest.bytes || rows.length !== terrainCatalogManifest.count)) {
     throw Error("TERRAIN_CATALOG_INCOMPLETE");

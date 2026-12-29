@@ -1,7 +1,7 @@
 "use client";
 
 import { TERRAIN_LOCAL_PREVIEW } from "../../lib/terrainLocalPreview.ts";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useTerrainSearch } from "../../hooks/useTerrainSearch";
 import { Check, LocateFixed, Map, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
@@ -56,7 +56,7 @@ export default function TerrainSelector({
   const managerOpen = editor.mode !== "closed";
   const query = managerOpen ? (editor.mode === "add" && !editor.terrain ? managerQuery : "")
     : hasSelectedTerrain ? "" : value;
-  const { suggestions, searching, message, catalogMessage, searchPlace } = useTerrainSearch(query, favoriteTerrains);
+  const { suggestions, searching, message, catalogMessage, localityMessage, searchPlace } = useTerrainSearch(query, favoriteTerrains);
   const duplicateFavorite = editor.mode === "add" && editor.terrain
     ? favoriteTerrains.find((favorite) => sameLaunchSite(favorite, editor.terrain)) ?? null
     : null;
@@ -69,11 +69,16 @@ export default function TerrainSelector({
     <div className="mt-2 grid gap-1">
       <div id="terrain-search-feedback" role="status" className="px-1 text-xs" style={{ color: "var(--bc-color-text-secondary)" }}>
         {catalogMessage && <p>{catalogMessage}</p>}
+        {localityMessage && <p>{localityMessage}</p>}
         {message && <p>{message}</p>}
-        {!suggestions.length && !catalogMessage && !message && !searching && <p>Aucun terrain local trouvé.</p>}
+        {!suggestions.length && !catalogMessage && !localityMessage && !message && !searching && <p>Aucun terrain local trouvé.</p>}
       </div>
-      {suggestions.map(({ kind, point, locality }) => (
-        <button key={kind + ":" + point.id} type="button"
+      {suggestions.map(({ kind, point, locality }, index) => (
+        <Fragment key={kind + ":" + point.id}>
+        {suggestions[index - 1]?.kind !== kind && <h3 className="mt-1 px-2 text-xs font-semibold">
+          {kind === "Favori" ? "Favoris" : kind === "Aérodrome" ? "Aérodromes" : kind === "Localité" ? "Localités" : "Lieux"}
+        </h3>}
+        <button type="button"
           className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 text-left text-sm"
           onClick={() => {
             if (managerOpen) selectFavoriteCandidate(point);
@@ -88,12 +93,18 @@ export default function TerrainSelector({
             </span>
           </span>
         </button>
+        </Fragment>
       ))}
       {!TERRAIN_LOCAL_PREVIEW && query.trim().length >= 2 && <button type="button" disabled={searching} onClick={() => void searchPlace()}
         className="min-h-11 px-2 text-left text-sm font-semibold" style={{ color: "var(--bc-accent)" }}>
         {searching ? "Recherche de lieu…" : "Rechercher un autre lieu"}
       </button>}
       {suggestions.some(item => item.kind === "Aérodrome") && <span className="px-2 text-xs">OurAirports</span>}
+      {suggestions.some(item => item.kind === "Localité") && <span className="px-2 text-xs">
+        <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a>
+        {" · "}<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>
+        {" · Extrait adapté"}
+      </span>}
       {suggestions.some(item => item.kind === "Lieu") && <a className="px-2 text-xs" href="https://www.openstreetmap.org/copyright"
         target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
     </div>
@@ -107,7 +118,7 @@ export default function TerrainSelector({
           <MapPin size={19} style={{ color: "var(--bc-accent)" }} />
           <span className="min-w-0 flex-1">
             <span className="block text-[10px] font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--bc-color-text-muted)" }}>Terrain</span>
-            <input type="search" enterKeyHint="search" value={value} onChange={(event) => onValueChange(event.target.value)} className="mt-0.5 w-full truncate border-0 bg-transparent p-0 text-base font-semibold outline-none" placeholder="Rechercher un terrain" aria-label="Rechercher un terrain" aria-describedby={query.trim() ? "terrain-search-feedback" : undefined} />
+            <input type="search" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search" value={value} onChange={(event) => onValueChange(event.target.value)} className="mt-0.5 w-full truncate border-0 bg-transparent p-0 text-base font-semibold outline-none" placeholder="Rechercher un terrain" aria-label="Rechercher un terrain" aria-describedby={query.trim() ? "terrain-search-feedback" : undefined} />
           </span>
         </label>
         <button type="button" onClick={onLocate} disabled={locating} className="flex h-12 w-11 shrink-0 items-center justify-center rounded-2xl border" style={{ borderColor: "var(--bc-border)" }} aria-label="Utiliser ma position">{hasSelectedTerrain ? <Check size={19} style={{ color: "var(--bc-success)" }} /> : <LocateFixed size={19} />}</button>
@@ -168,7 +179,7 @@ export default function TerrainSelector({
                   <>
                     {TERRAIN_LOCAL_PREVIEW && <p className="mb-1 text-xs">Recherche locale uniquement</p>}
                     <label htmlFor="favorite-terrain-search" className="text-xs font-semibold">Rechercher un terrain</label>
-                    <input id="favorite-terrain-search" type="search" enterKeyHint="search" value={managerQuery}
+                    <input id="favorite-terrain-search" type="search" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search" value={managerQuery}
                       onChange={(event) => setManagerQuery(event.target.value)}
                       className="mt-1 min-h-11 w-full rounded-xl border bg-transparent px-3" style={{ borderColor: "var(--bc-border)" }} />
                     {results}
