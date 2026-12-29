@@ -188,3 +188,5 @@
   margin-top: 1px;
   accent-color: var(--bc-accent);
 }
+
+.card .releaseText { font-size: .9rem; line-height: 1.5; }
