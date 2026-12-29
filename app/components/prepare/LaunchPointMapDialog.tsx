@@ -254,7 +254,9 @@ export default function LaunchPointMapDialog({
           onClick={() =>
             onConfirm({
               ...initialPoint,
-              id: `precise-${coordinates.latitude}-${coordinates.longitude}`,
+              ...(coordinates.latitude !== initialPoint.latitude || coordinates.longitude !== initialPoint.longitude
+                ? { id: `precise-${coordinates.latitude}-${coordinates.longitude}`, icaoCode: undefined }
+                : {}),
               latitude: coordinates.latitude,
               longitude: coordinates.longitude,
             })

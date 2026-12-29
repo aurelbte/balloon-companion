@@ -37,7 +37,8 @@ import {
   type NumericAltitudeOption,
 } from "../lib/trajectory/integration";
 import { saveTrajectoryAnalysisRequest } from "../lib/trajectory/projectionStorage";
-import { addFavoriteLaunchSite, loadFavoriteLaunchSites, removeFavoriteLaunchSite, saveFavoriteLaunchSites, updateFavoriteLaunchSite, type FavoriteLaunchSite } from "../lib/favoriteLaunchSites";
+import { DATA_SCOPE_CHANGED_EVENT, getRuntimeDataScopeGeneration } from "../lib/auth/dataScopeRuntime";
+import { FAVORITE_LAUNCH_SITES_EVENT, sameLaunchSite, addFavoriteLaunchSite, loadFavoriteLaunchSites, removeFavoriteLaunchSite, saveFavoriteLaunchSites, updateFavoriteLaunchSite, type FavoriteLaunchSite } from "../lib/favoriteLaunchSites";
 import {
   clampVerticalRateMps,
   normalizeTimeInput,
@@ -177,9 +178,6 @@ export default function PreparePage() {
   }, [formDraft, explicitBalloonId, balloons, balloonRegistry.activeBalloonId]);
   const [storageReady, setStorageReady] = useState(false);
   const [formDirty, setFormDirty] = useState(false);
-  const [suggestions, setSuggestions] = useState<GeocodingResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [terrainSearchFeedback, setTerrainSearchFeedback] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [customDurationOpen, setCustomDurationOpen] = useState(false);
   const [customDuration, setCustomDuration] = useState("");
@@ -191,7 +189,8 @@ export default function PreparePage() {
   const [launchPointDraft, setLaunchPointDraft] =
     useState<GeocodingResult | null>(null);
   const submissionRef = useRef(false);
-  const terrainSearchSequence = useRef(0);
+  const [terrainScope, setTerrainScope] = useState(0);
+  const scopeRef = useRef(getRuntimeDataScopeGeneration());
 
   useEffect(() => {
     const stored = loadPreparationDraft();
@@ -240,7 +239,6 @@ export default function PreparePage() {
               : String(stored.occupantsWeightKg),
         });
       }
-      setFavoriteTerrains(loadFavoriteLaunchSites());
       setStorageReady(true);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -271,39 +269,27 @@ export default function PreparePage() {
   }, [form.launchSite, form.weatherModel]);
 
   useEffect(() => {
-    const query = form.launchSearch.trim();
-    const sequence = ++terrainSearchSequence.current;
-    const controller = new AbortController();
-    if (form.launchSite || query.length < 3) {
-      setSearching(false);
-      setTerrainSearchFeedback(null);
-      return () => controller.abort();
-    }
-    const timer = window.setTimeout(() => {
-      setSearching(true);
-      setTerrainSearchFeedback("Recherche en cours…");
-      void fetch(`/api/geocoding/search?q=${encodeURIComponent(query)}`, { signal: controller.signal })
-        .then(async (response) => {
-          const payload: unknown = await response.json();
-          if (!response.ok || typeof payload !== "object" || payload === null || !("results" in payload) || !Array.isArray(payload.results)) throw new Error("geocoding");
-          if (controller.signal.aborted || terrainSearchSequence.current !== sequence) return;
-          setSuggestions(payload.results as GeocodingResult[]);
-          setTerrainSearchFeedback(payload.results.length === 0 ? "Aucun lieu trouvé. Précisez la recherche." : null);
-        })
-        .catch((reason: unknown) => {
-          if (controller.signal.aborted || terrainSearchSequence.current !== sequence || reason instanceof DOMException && reason.name === "AbortError") return;
-          setSuggestions([]);
-          setTerrainSearchFeedback("La recherche de lieu est indisponible.");
-        })
-        .finally(() => {
-          if (!controller.signal.aborted && terrainSearchSequence.current === sequence) setSearching(false);
-        });
-    }, 300);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
+    const refresh = () => setFavoriteTerrains(loadFavoriteLaunchSites());
+    const changeScope = () => {
+      refresh();
+      const generation = getRuntimeDataScopeGeneration();
+      if (generation !== scopeRef.current) {
+        scopeRef.current = generation;
+        setLaunchPointDraft(null);
+        setForm(current => ({ ...current, launchSite: null, launchSearch: "", launchTimeZone: undefined }));
+      }
+      setTerrainScope(generation);
     };
-  }, [form.launchSearch, form.launchSite]);
+    changeScope();
+    window.addEventListener(DATA_SCOPE_CHANGED_EVENT, changeScope);
+    window.addEventListener(FAVORITE_LAUNCH_SITES_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(DATA_SCOPE_CHANGED_EVENT, changeScope);
+      window.removeEventListener(FAVORITE_LAUNCH_SITES_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
 
   const update = <Key extends keyof TrajectoryFormState>(
     key: Key,
@@ -353,10 +339,8 @@ export default function PreparePage() {
   const updateFavorites = (
     updater: (current: FavoriteLaunchSite[]) => FavoriteLaunchSite[],
   ) => {
-    setFavoriteTerrains((current) => {
-      const next = updater(current);
-      return saveFavoriteLaunchSites(next) ? next : current;
-    });
+    const next = updater(favoriteTerrains);
+    if (saveFavoriteLaunchSites(next)) setFavoriteTerrains(next);
   };
 
   const useCurrentPosition = () => {
@@ -381,7 +365,6 @@ export default function PreparePage() {
           launchSearch: site.name,
         }));
         setFormDirty(true);
-        setSuggestions([]);
         setLocating(false);
       },
       () => {
@@ -511,27 +494,20 @@ export default function PreparePage() {
           </h2>
 
           <TerrainSelector
+            key={terrainScope}
             value={form.launchSearch}
             hasSelectedTerrain={Boolean(form.launchSite)}
-            suggestions={suggestions}
-            searching={searching}
-            searchFeedback={terrainSearchFeedback}
             locating={locating}
             onValueChange={(value) => {
               update("launchSearch", value);
               update("launchSite", null);
               update("launchTimeZone", undefined);
-              setSuggestions([]);
-              setTerrainSearchFeedback(null);
             }}
             onLocate={useCurrentPosition}
             favoriteTerrains={favoriteTerrains}
             selectedTerrain={form.launchSite}
             onAddFavorite={(terrain, displayName) => {
-              const duplicate = favoriteTerrains.find((favorite) =>
-                Math.abs(favorite.latitude - terrain.latitude) < 0.0000005 &&
-                Math.abs(favorite.longitude - terrain.longitude) < 0.0000005,
-              );
+              const duplicate = favoriteTerrains.find(favorite => sameLaunchSite(favorite, terrain));
               if (duplicate) return `Un favori existe déjà à cet emplacement : ${duplicate.name}.`;
               const next = addFavoriteLaunchSite(favoriteTerrains, terrain, undefined, displayName);
               if (!saveFavoriteLaunchSites(next)) return "Enregistrement local du favori impossible.";
@@ -543,7 +519,10 @@ export default function PreparePage() {
                 name: displayName,
                 latitude: point.latitude,
                 longitude: point.longitude,
-                sourceName: point.name,
+                ...(point.id !== favoriteId && { sourceName: point.name }),
+                ...(point.id.startsWith("ourairports:") && {
+                  association: { sourceId: point.id, icaoCode: point.icaoCode },
+                }),
               });
               if (result.duplicate) return `Un favori existe déjà à cet emplacement : ${result.duplicate.name}.`;
               if (!saveFavoriteLaunchSites(result.favorites)) return "Enregistrement local du favori impossible.";
@@ -563,10 +542,8 @@ export default function PreparePage() {
                 launchSearch: favorite.name,
               }));
               setFormDirty(true);
-              setSuggestions([]);
             }}
             onSelectSuggestion={(suggestion) => {
-              setSuggestions([]);
               setLaunchPointDraft(suggestion);
             }}
             onRequestMapSelection={() => {

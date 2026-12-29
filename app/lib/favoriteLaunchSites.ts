@@ -50,7 +50,8 @@ export function sameLaunchSite(
   left: Pick<GeocodingResult, "id" | "latitude" | "longitude"> | null,
   right: Pick<GeocodingResult, "id" | "latitude" | "longitude"> | null,
 ): boolean {
-  return Boolean(left && right && (left.id === right.id || ("sourceId" in left && left.sourceId === right.id) || coordinateKey(left) === coordinateKey(right)));
+  // A shared catalogue identity does not imply the same chosen takeoff point.
+  return Boolean(left && right && (left.id === right.id || coordinateKey(left) === coordinateKey(right)));
 }
 
 export function addFavoriteLaunchSite(
@@ -109,7 +110,7 @@ export function renameFavoriteLaunchSite(
 export function updateFavoriteLaunchSite(
   favorites: readonly FavoriteLaunchSite[],
   favoriteId: string,
-  update: { name: string; latitude: number; longitude: number; sourceName?: string },
+  update: { name: string; latitude: number; longitude: number; sourceName?: string; association?: { sourceId: string; icaoCode?: string } },
   updatedAt = new Date().toISOString(),
 ): { favorites: FavoriteLaunchSite[]; duplicate: FavoriteLaunchSite | null } {
   const existing = favorites.find((favorite) => favorite.id === favoriteId);
@@ -118,7 +119,7 @@ export function updateFavoriteLaunchSite(
     favorite.id !== favoriteId && coordinateKey(favorite) === coordinateKey(update),
   ) ?? null;
   if (duplicate) return { favorites: [...favorites], duplicate };
-  const coordinatesChanged = coordinateKey(existing) !== coordinateKey(update);
+  const coordinatesChanged = existing.latitude !== update.latitude || existing.longitude !== update.longitude;
   return {
     duplicate: null,
     favorites: favorites.map((favorite) => favorite.id === favoriteId ? {
@@ -127,7 +128,11 @@ export function updateFavoriteLaunchSite(
       latitude: update.latitude,
       longitude: update.longitude,
       ...(update.sourceName ? { sourceName: update.sourceName } : {}),
-      ...(coordinatesChanged ? { altitudeAmslM: undefined } : {}),
+      ...(coordinatesChanged ? {
+        altitudeAmslM: undefined,
+        icaoCode: update.association?.icaoCode,
+        sourceId: update.association?.sourceId,
+      } : {}),
       updatedAt,
     } : favorite),
   };
@@ -137,7 +142,9 @@ export function removeFavoriteLaunchSite(
   favorites: readonly FavoriteLaunchSite[],
   site: GeocodingResult,
 ): FavoriteLaunchSite[] {
-  return favorites.filter((favorite) => !sameLaunchSite(favorite, site));
+  const selected = favorites.find(favorite => favorite.id === site.id) ??
+    favorites.find(favorite => sameLaunchSite(favorite, site));
+  return favorites.filter(favorite => favorite.id !== selected?.id);
 }
 
 export function saveFavoriteLaunchSites(favorites: readonly FavoriteLaunchSite[]): boolean {
@@ -217,7 +224,7 @@ export function loadFavoriteLaunchSites(): FavoriteLaunchSite[] {
           ? site.sourceName
           : site.name,
       };
-      if (unique.some((current) => sameLaunchSite(current, migrated))) return unique;
+      if (unique.some((current) => current.id === migrated.id)) return unique;
       return [...unique, {
         ...migrated,
         id: site.id,

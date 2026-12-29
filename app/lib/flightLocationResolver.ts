@@ -1,3 +1,4 @@
+import { TERRAIN_LOCAL_PREVIEW } from "./terrainLocalPreview.ts";
 import { FLIGHT_LOCATIONS_TIMEOUT_MS } from "./reverseGeocoding.ts";
 import type { RecordedFlight } from "./recordedFlight.ts";
 import { UNKNOWN_ARRIVAL, UNKNOWN_DEPARTURE } from "./journalFlightTitle.ts";
@@ -31,6 +32,7 @@ export async function resolveRecordedFlightLocations(
   const start = flight.points[0];
   const end = flight.points.at(-1);
   const fallback = withRecordedFlightLocationFallbacks(flight, preparedStartName);
+  if (TERRAIN_LOCAL_PREVIEW) return fallback;
   const needsStart = isUnknownFlightLocation(fallback.startLocationLabel);
   const needsEnd = isUnknownFlightLocation(fallback.endLocationLabel);
   if ((!needsStart && !needsEnd) || !start || !end) return fallback;

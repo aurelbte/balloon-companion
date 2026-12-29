@@ -156,6 +156,7 @@ export type StoredTrajectoryProjectionV1 = {
 
 export type GeocodingResult = {
   id: string;
+  icaoCode?: string;
   name: string;
   latitude: number;
   longitude: number;

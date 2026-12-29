@@ -1,3 +1,4 @@
+import { TERRAIN_LOCAL_PREVIEW } from "./lib/terrainLocalPreview.ts";
 import FlightLocationRetry from "./components/FlightLocationRetry";
 import FlightOfflineRegistration from "./components/FlightOfflineRegistration";
 import type { Metadata } from "next";
@@ -51,7 +52,18 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col">
         <FlightOfflineRegistration />
-        <BalloonAuthProvider><FlightLocationRetry /><Suspense fallback={null}><CloudSyncRuntime /></Suspense><UnitPreferencesProvider><WeatherPreferencesProvider><FlightRuntimeProvider><GpsStatsDiagnosticRunner />{children}</FlightRuntimeProvider></WeatherPreferencesProvider></UnitPreferencesProvider><LocalDataMigrationDialog /></BalloonAuthProvider>
+        <BalloonAuthProvider>
+          {!TERRAIN_LOCAL_PREVIEW && <>
+            <FlightLocationRetry />
+            <Suspense fallback={null}><CloudSyncRuntime /></Suspense>
+          </>}
+          <UnitPreferencesProvider>
+            <WeatherPreferencesProvider>
+              <FlightRuntimeProvider><GpsStatsDiagnosticRunner />{children}</FlightRuntimeProvider>
+            </WeatherPreferencesProvider>
+          </UnitPreferencesProvider>
+          {!TERRAIN_LOCAL_PREVIEW && <LocalDataMigrationDialog />}
+        </BalloonAuthProvider>
       </body>
     </html>
   );

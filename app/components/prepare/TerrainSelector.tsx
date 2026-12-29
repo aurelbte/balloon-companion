@@ -1,7 +1,9 @@
 "use client";
 
+import { TERRAIN_LOCAL_PREVIEW } from "../../lib/terrainLocalPreview.ts";
 import { useState } from "react";
-import { Check, LocateFixed, Map, MapPin, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { useTerrainSearch } from "../../hooks/useTerrainSearch";
+import { Check, LocateFixed, Map, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   proposeFavoriteDisplayName,
   sameLaunchSite,
@@ -13,9 +15,6 @@ import LaunchPointMapDialog from "./LaunchPointMapDialog";
 export type TerrainSelectorProps = {
   value: string;
   hasSelectedTerrain: boolean;
-  suggestions: readonly GeocodingResult[];
-  searching: boolean;
-  searchFeedback: string | null;
   locating: boolean;
   onValueChange: (value: string) => void;
   onLocate: () => void;
@@ -37,9 +36,6 @@ type FavoriteEditor =
 export default function TerrainSelector({
   value,
   hasSelectedTerrain,
-  suggestions,
-  searching,
-  searchFeedback,
   locating,
   onValueChange,
   onLocate,
@@ -54,12 +50,13 @@ export default function TerrainSelector({
 }: TerrainSelectorProps) {
   const [editor, setEditor] = useState<FavoriteEditor>({ mode: "closed" });
   const [managerQuery, setManagerQuery] = useState("");
-  const [managerResults, setManagerResults] = useState<GeocodingResult[]>([]);
-  const [managerSearching, setManagerSearching] = useState(false);
   const [mapDraft, setMapDraft] = useState<{ point: GeocodingResult; favorite?: FavoriteLaunchSite } | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [editSearchTarget, setEditSearchTarget] = useState<FavoriteLaunchSite | null>(null);
   const managerOpen = editor.mode !== "closed";
+  const query = managerOpen ? (editor.mode === "add" && !editor.terrain ? managerQuery : "")
+    : hasSelectedTerrain ? "" : value;
+  const { suggestions, searching, message, catalogMessage, searchPlace } = useTerrainSearch(query, favoriteTerrains);
   const duplicateFavorite = editor.mode === "add" && editor.terrain
     ? favoriteTerrains.find((favorite) => sameLaunchSite(favorite, editor.terrain)) ?? null
     : null;
@@ -68,45 +65,55 @@ export default function TerrainSelector({
     setMapDraft({ point: terrain, ...(editSearchTarget ? { favorite: editSearchTarget } : {}) });
   };
 
-  const searchFavoriteCandidate = async () => {
-    const query = managerQuery.trim();
-    if (query.length < 2 || managerSearching) return;
-    setManagerSearching(true);
-    setManagerResults([]);
-    try {
-      const response = await fetch(`/api/geocoding/search?q=${encodeURIComponent(query)}`);
-      const payload: unknown = await response.json();
-      if (response.ok && payload && typeof payload === "object" && Array.isArray((payload as { results?: unknown }).results)) {
-        setManagerResults((payload as { results: GeocodingResult[] }).results);
-      }
-    } finally {
-      setManagerSearching(false);
-    }
-  };
+  const results = query.trim() && (
+    <div className="mt-2 grid gap-1">
+      <div id="terrain-search-feedback" role="status" className="px-1 text-xs" style={{ color: "var(--bc-color-text-secondary)" }}>
+        {catalogMessage && <p>{catalogMessage}</p>}
+        {message && <p>{message}</p>}
+        {!suggestions.length && !catalogMessage && !message && !searching && <p>Aucun terrain local trouvé.</p>}
+      </div>
+      {suggestions.map(({ kind, point, locality }) => (
+        <button key={kind + ":" + point.id} type="button"
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 text-left text-sm"
+          onClick={() => {
+            if (managerOpen) selectFavoriteCandidate(point);
+            else if (kind === "Favori") onSelectFavorite(point);
+            else onSelectSuggestion(point);
+          }}>
+          <MapPin size={16} className="shrink-0" />
+          <span className="min-w-0">
+            <span className="block font-semibold">{point.name}</span>
+            <span className="block text-xs" style={{ color: "var(--bc-color-text-secondary)" }}>
+              {[kind, point.icaoCode && "OACI " + point.icaoCode, locality].filter(Boolean).join(" · ")}
+            </span>
+          </span>
+        </button>
+      ))}
+      {!TERRAIN_LOCAL_PREVIEW && query.trim().length >= 2 && <button type="button" disabled={searching} onClick={() => void searchPlace()}
+        className="min-h-11 px-2 text-left text-sm font-semibold" style={{ color: "var(--bc-accent)" }}>
+        {searching ? "Recherche de lieu…" : "Rechercher un autre lieu"}
+      </button>}
+      {suggestions.some(item => item.kind === "Aérodrome") && <span className="px-2 text-xs">OurAirports</span>}
+      {suggestions.some(item => item.kind === "Lieu") && <a className="px-2 text-xs" href="https://www.openstreetmap.org/copyright"
+        target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
+    </div>
+  );
 
   return (
     <div className="relative mb-2">
+      {TERRAIN_LOCAL_PREVIEW && <p className="mb-1 text-xs">Recherche locale uniquement</p>}
       <div className="flex gap-2">
         <label className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl border px-3" style={{ background: "rgb(255 255 255 / 3%)", borderColor: "var(--bc-border)" }}>
           <MapPin size={19} style={{ color: "var(--bc-accent)" }} />
           <span className="min-w-0 flex-1">
             <span className="block text-[10px] font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--bc-color-text-muted)" }}>Terrain</span>
-            <input type="search" enterKeyHint="search" value={value} onChange={(event) => onValueChange(event.target.value)} className="mt-0.5 w-full truncate border-0 bg-transparent p-0 text-base font-semibold outline-none" placeholder="Rechercher un terrain" aria-label="Rechercher un terrain" aria-describedby={searchFeedback ? "terrain-search-feedback" : undefined} />
+            <input type="search" enterKeyHint="search" value={value} onChange={(event) => onValueChange(event.target.value)} className="mt-0.5 w-full truncate border-0 bg-transparent p-0 text-base font-semibold outline-none" placeholder="Rechercher un terrain" aria-label="Rechercher un terrain" aria-describedby={query.trim() ? "terrain-search-feedback" : undefined} />
           </span>
         </label>
         <button type="button" onClick={onLocate} disabled={locating} className="flex h-12 w-11 shrink-0 items-center justify-center rounded-2xl border" style={{ borderColor: "var(--bc-border)" }} aria-label="Utiliser ma position">{hasSelectedTerrain ? <Check size={19} style={{ color: "var(--bc-success)" }} /> : <LocateFixed size={19} />}</button>
       </div>
 
-      {searchFeedback && <p id="terrain-search-feedback" role={searching ? "status" : "alert"} className="mt-1.5 px-1 text-xs" style={{ color: searching ? "var(--bc-color-text-muted)" : "var(--bc-color-text-secondary)" }}>{searchFeedback}</p>}
-
-      {suggestions.length > 0 && !managerOpen && (
-        <div className="absolute left-0 right-0 top-12 z-50 mt-2 max-h-56 overflow-y-auto rounded-2xl border p-2 shadow-2xl" style={{ background: "var(--bc-background-elevated)", borderColor: "var(--bc-border)" }}>
-          {suggestions.map((suggestion) => (
-            <button key={suggestion.id} type="button" onClick={() => onSelectSuggestion(suggestion)} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold"><MapPin size={16} className="shrink-0" /><span className="line-clamp-2">{suggestion.name}</span></button>
-          ))}
-          <p className="px-3 py-1 text-[10px]" style={{ color: "var(--bc-color-text-muted)" }}>© OpenStreetMap contributors</p>
-        </div>
-      )}
+      {!managerOpen && results}
 
       <div className="mt-2">
         <div className="mb-1 flex items-center justify-between">
@@ -139,11 +146,11 @@ export default function TerrainSelector({
 
             {editor.mode === "list" && (
               <>
-                <button type="button" onClick={() => { setEditSearchTarget(null); setEditor({ mode: "add", terrain: null, name: "" }); }} className="mt-2 flex min-h-11 items-center gap-2 font-semibold" style={{ color: "var(--bc-accent)" }}><Plus size={18} /> Ajouter un favori</button>
+                <button type="button" onClick={() => { setEditSearchTarget(null); setManagerQuery(""); setFavoriteError(null); setEditor({ mode: "add", terrain: null, name: "" }); }} className="mt-2 flex min-h-11 items-center gap-2 font-semibold" style={{ color: "var(--bc-accent)" }}><Plus size={18} /> Ajouter un favori</button>
                 <div className="mt-2 grid gap-2">
                   {favoriteTerrains.map((terrain) => (
                     <div key={terrain.id} className="rounded-2xl border p-3" style={{ borderColor: "var(--bc-border)" }}>
-                      <p className="font-semibold">{terrain.name}</p>
+                      <p className="font-semibold">{terrain.name}{terrain.icaoCode && " · " + terrain.icaoCode}</p>
                       <p className="mt-0.5 text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{terrain.latitude.toFixed(5)}, {terrain.longitude.toFixed(5)}</p>
                       <div className="mt-2 flex gap-4">
                         <button type="button" onClick={() => setMapDraft({ point: terrain, favorite: terrain })} className="flex min-h-10 items-center gap-1.5 text-xs font-semibold"><Pencil size={15} /> Modifier</button>
@@ -159,9 +166,12 @@ export default function TerrainSelector({
               <div className="mt-3">
                 {!editor.terrain ? (
                   <>
-                    <label className="text-xs font-semibold">Rechercher un terrain</label>
-                    <div className="mt-1 flex gap-2"><input type="search" enterKeyHint="search" value={managerQuery} onChange={(event) => setManagerQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void searchFavoriteCandidate(); }} className="min-h-11 min-w-0 flex-1 rounded-xl border bg-transparent px-3" style={{ borderColor: "var(--bc-border)" }} /><button type="button" onClick={() => void searchFavoriteCandidate()} disabled={managerSearching} className="grid min-h-11 min-w-11 place-items-center rounded-xl border" style={{ borderColor: "var(--bc-border)" }} aria-label="Rechercher"><Search size={17} /></button></div>
-                    <div className="mt-2 grid gap-1">{managerResults.map((suggestion) => <button key={suggestion.id} type="button" onClick={() => selectFavoriteCandidate(suggestion)} className="min-h-11 rounded-xl px-2 text-left text-sm font-semibold">{suggestion.name}</button>)}</div>
+                    {TERRAIN_LOCAL_PREVIEW && <p className="mb-1 text-xs">Recherche locale uniquement</p>}
+                    <label htmlFor="favorite-terrain-search" className="text-xs font-semibold">Rechercher un terrain</label>
+                    <input id="favorite-terrain-search" type="search" enterKeyHint="search" value={managerQuery}
+                      onChange={(event) => setManagerQuery(event.target.value)}
+                      className="mt-1 min-h-11 w-full rounded-xl border bg-transparent px-3" style={{ borderColor: "var(--bc-border)" }} />
+                    {results}
                   </>
                 ) : (
                   <>
@@ -181,7 +191,7 @@ export default function TerrainSelector({
                 <input id="favorite-rename" autoFocus value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} maxLength={40} className="mt-1 min-h-11 w-full rounded-xl border bg-transparent px-3" style={{ borderColor: "var(--bc-border)" }} />
                 <p className="mt-2 text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{editor.terrain.latitude.toFixed(5)}, {editor.terrain.longitude.toFixed(5)}</p>
                 {favoriteError && <p className="mt-2 text-xs" style={{ color: "var(--bc-danger)" }}>{favoriteError}</p>}
-                <button type="button" onClick={() => { setEditSearchTarget(editor.original); setManagerQuery(""); setManagerResults([]); setEditor({ mode: "add", terrain: null, name: editor.name }); }} className="mt-2 min-h-10 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>Rechercher un autre lieu</button>
+                <button type="button" onClick={() => { setEditSearchTarget(editor.original); setManagerQuery(""); setEditor({ mode: "add", terrain: null, name: editor.name }); }} className="mt-2 min-h-10 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>{TERRAIN_LOCAL_PREVIEW ? "Rechercher un autre terrain" : "Rechercher un autre lieu"}</button>
                 <button type="button" disabled={!editor.name.trim()} onClick={() => { const error = onUpdateFavorite(editor.original.id, editor.terrain, editor.name); if (error) setFavoriteError(error); else { setFavoriteError(null); setEditor({ mode: "list" }); } }} className="mt-3 min-h-11 w-full rounded-xl px-4 font-semibold disabled:opacity-40" style={{ background: "var(--bc-accent)", color: "white" }}>Enregistrer</button>
               </div>
             )}

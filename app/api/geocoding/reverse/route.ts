@@ -1,3 +1,4 @@
+import { TERRAIN_LOCAL_PREVIEW, localPreviewUnavailable } from "../../../lib/terrainLocalPreview.ts";
 import { selectFlightPlaceName, type FlightPlaceIdentity } from "../../../lib/journalFlightTitle.ts";
 import { REVERSE_GEOCODING_GAP_MS, REVERSE_GEOCODING_TIMEOUT_MS, nominatimItemToFlightPlace, type Coordinate, type NominatimReverseItem } from "../../../lib/reverseGeocoding.ts";
 
@@ -45,6 +46,7 @@ async function reverse(point: Coordinate, requestOrigin: string): Promise<Flight
 }
 
 export async function POST(request: Request) {
+  if (TERRAIN_LOCAL_PREVIEW) return localPreviewUnavailable();
   let body: unknown;
   try {
     body = await request.json();
