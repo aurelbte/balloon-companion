@@ -25,11 +25,21 @@ const pointerItem=pointer=>({key:AIRSPACE_EUROPE_ACTIVE,body:Buffer.from(JSON.st
 const check=(condition,code)=>{if(!condition)throw Error(code);};
 
 export function scopedEuropeCredentials(config,now=Date.now(),readOnlyKey) {
+  if(readOnlyKey!==undefined)check(isVersionedKey(readOnlyKey)&&readOnlyKey.endsWith('/catalog.json'),'EUROPE_KEY_REFUSED');
+  return deriveCredentials(config,now,readOnlyKey?['GetObject']:['GetObject','PutObject'],
+    readOnlyKey?{objectPaths:[readOnlyKey]}:{prefixPaths:['airspaces-europe/versions/'],objectPaths:[AIRSPACE_EUROPE_ACTIVE]});
+}
+
+// Temporary probe scope: no prefix grant and no active pointer.
+export function scopedProbeCredentials(config,key,now=Date.now()) {
+  check(/^airspaces-europe\/versions\/[a-f0-9]{64}\/NOTICE\.txt$/.test(key),'EUROPE_PROBE_KEY_REFUSED');
+  return deriveCredentials(config,now,['GetObject','PutObject'],{objectPaths:[key]});
+}
+
+function deriveCredentials(config,now,actions,paths) {
   const {host}=new URL(config.endpoint),iat=Math.floor(now/1000);
   const encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
-  if(readOnlyKey!==undefined)check(isVersionedKey(readOnlyKey)&&readOnlyKey.endsWith('/catalog.json'),'EUROPE_KEY_REFUSED');
-  const claims={bucket:config.bucket,actions:readOnlyKey?['GetObject']:['GetObject','PutObject'],
-    paths:readOnlyKey?{objectPaths:[readOnlyKey]}:{prefixPaths:['airspaces-europe/versions/'],objectPaths:[AIRSPACE_EUROPE_ACTIVE]},
+  const claims={bucket:config.bucket,actions,paths,
     sub:host.split('.')[0],iss:config.credentials.accessKeyId,aud:host,iat,exp:iat+3600};
   const data=encode({alg:'HS256',typ:'JWT'})+'.'+encode(claims);
   const jwt=data+'.'+createHmac('sha256',config.credentials.secretAccessKey).update(data).digest('base64url');
@@ -50,8 +60,9 @@ export function createEuropeStore(config,client) {
       allowed(item.key);
       check(condition?.IfNoneMatch==='*'||(item.key===AIRSPACE_EUROPE_ACTIVE&&typeof condition?.IfMatch==='string'&&condition.IfMatch.length>0),'EUROPE_CONDITIONAL_WRITE_REQUIRED');
       check(!(condition.IfMatch&&condition.IfNoneMatch),'EUROPE_CONDITIONAL_WRITE_CONFLICT');
-      await client.send(new PutObjectCommand({Bucket:bucket,Key:item.key,Body:item.body,ContentType:item.contentType,
+      const result=await client.send(new PutObjectCommand({Bucket:bucket,Key:item.key,Body:item.body,ContentType:item.contentType,
         ContentEncoding:item.contentEncoding,CacheControl:item.cacheControl,...condition}));
+      return result?.ETag;
     },
   };
 }
