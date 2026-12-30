@@ -80,6 +80,10 @@ test("Partitions réelles, proximité transfrontalière et absence de lieu au-de
   const lookup = createLocalitySearch(disk, async url => new Response(readFileSync(new URL("../../public" + url, import.meta.url))));
   const point = { latitude: 50.67043, longitude: 3.13382 };
   assert.equal(await lookup.nearest(point), "Wasquehal");
+  assert.equal(await lookup.nearest({ latitude: 50.6545, longitude: 3.094 }), "Saint-Maurice Pellevoisin");
+  assert.equal(await lookup.nearest({ latitude: 50.66667, longitude: 3.08333 }), "Marcq-en-Barœul");
+  assert.equal(await lookup.nearest({ latitude: 50.64388, longitude: 3.08664 }), "Saint-Maurice Pellevoisin");
+  assert.equal(await lookup.nearest({ latitude: 50.99694, longitude: 2.12833 }), "Nouvelles Hemmes-Saint-Pol");
   assert.equal(await lookup.nearest({ latitude: 50.82803, longitude: 3.26487 }), "Kortrijk");
   assert.equal(await lookup.nearest({ latitude: 31.63416, longitude: -7.99994 }), "Marrakesh");
   assert.equal(await lookup.nearest({ latitude: 0, longitude: 0 }), undefined);

@@ -1,3 +1,4 @@
+import { ruralFallbacks } from "./geoNamesProximity.ts";
 import { geoNamesBounds } from "./geoNamesBounds.ts";
 import { geoNamesFiles } from "./geoNamesManifest.ts";
 import { terrainDiskCache, verifyTerrainSnapshot, type Snapshot } from "./terrainCatalog.ts";
@@ -136,7 +137,7 @@ export function createLocalitySearch(storage: (key: string) => Storage = terrain
     const radius = 5000;
     const latMargin = radius / 110000;
     const lonMargin = latMargin / Math.cos((Math.abs(latitude) + latMargin) * Math.PI / 180);
-    let distance = radius;
+    let distance = Infinity;
     let name: string | undefined;
     for (const [area, [south, west, north, east]] of Object.entries(geoNamesBounds)) {
       if (!active()) return;
@@ -144,12 +145,15 @@ export function createLocalitySearch(storage: (key: string) => Storage = terrain
           longitude < west - lonMargin || longitude > east + lonMargin) continue;
       const region = await part(area);
       if (region.source === "previous") throw Error("GEONAMES_STALE_REGION");
-      for (const [, label, lat, lon] of region.rows as Coordinates[]) {
+      for (const [id, label, lat, lon] of region.rows as Coordinates[]) {
         const dy = (lat - latitude) * Math.PI / 360;
         const dx = (lon - longitude) * Math.PI / 360;
         const h = Math.sin(dy) ** 2 + Math.cos(latitude * Math.PI / 180) * Math.cos(lat * Math.PI / 180) * Math.sin(dx) ** 2;
         const meters = 12742000 * Math.asin(Math.sqrt(Math.min(1, h)));
-        if (meters < distance) { distance = meters; name = label; }
+        if (meters >= radius) continue;
+        // Prefer a town or village over a minor locality at comparable distance.
+        const score = meters + (ruralFallbacks.has(id) ? 250 : 0);
+        if (score < distance) { distance = score; name = label; }
       }
     }
     return name;
