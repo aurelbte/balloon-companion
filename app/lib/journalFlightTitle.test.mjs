@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildGeneratedFlightTitle,
+  editableFlightLocations,
   buildFactualFlightLabel,
   formatJournalTakeoffTime,
   getJournalFlightDisplayTitle,
@@ -41,4 +42,16 @@ test("le titre personnalisé est prioritaire et peut être rétabli", () => {
   const customized = { ...flight, generatedTitle: buildGeneratedFlightTitle(flight), customTitle: "Vol du matin avec élève" };
   assert.equal(getJournalFlightDisplayTitle(customized), "Vol du matin avec élève");
   assert.equal(getJournalFlightDisplayTitle(withoutCustomFlightTitle(customized)), "LFQQ → Mérignies");
+});
+
+
+test("Les deux champs reprennent les lieux sans découper un ancien titre libre", () => {
+  const legacy = { ...flight, customTitle: "Vol du matin avec élève" };
+  assert.deepEqual(editableFlightLocations(legacy, legacy.customTitle), {
+    departure: "LFQQ", arrival: "Mérignies", legacyTitle: legacy.customTitle,
+  });
+  assert.equal(getJournalFlightDisplayTitle(legacy), legacy.customTitle);
+  const title = buildGeneratedFlightTitle({ departure: " Bondues ", arrival: " Croix " });
+  assert.deepEqual(editableFlightLocations(flight, title), { departure: "Bondues", arrival: "Croix", legacyTitle: undefined });
+  assert.equal(getJournalFlightDisplayTitle(withoutCustomFlightTitle({ ...flight, customTitle: title })), "LFQQ → Mérignies");
 });

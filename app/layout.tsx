@@ -53,10 +53,8 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col">
         <FlightOfflineRegistration />
         <BalloonAuthProvider>
-          {!TERRAIN_LOCAL_PREVIEW && <>
-            <FlightLocationRetry />
-            <Suspense fallback={null}><CloudSyncRuntime /></Suspense>
-          </>}
+          <FlightLocationRetry />
+          {!TERRAIN_LOCAL_PREVIEW && <Suspense fallback={null}><CloudSyncRuntime /></Suspense>}
           <UnitPreferencesProvider>
             <WeatherPreferencesProvider>
               <FlightRuntimeProvider><GpsStatsDiagnosticRunner />{children}</FlightRuntimeProvider>

@@ -1,4 +1,3 @@
-import { TERRAIN_LOCAL_PREVIEW } from "./terrainLocalPreview.ts";
 import { searchLocalities } from "./geoNames.ts";
 import type { RecordedFlight } from "./recordedFlight.ts";
 import { UNKNOWN_ARRIVAL, UNKNOWN_DEPARTURE } from "./journalFlightTitle.ts";
@@ -25,7 +24,6 @@ export async function resolveRecordedFlightLocations(
   timeoutMs = 12000,
 ): Promise<RecordedFlight> {
   const fallback = withRecordedFlightLocationFallbacks(flight, preparedStartName);
-  if (TERRAIN_LOCAL_PREVIEW) return fallback;
   async function resolve(point: RecordedFlight["points"][number] | undefined, label: string) {
     if (!point || !isUnknownFlightLocation(label)) return label;
     let active = true;

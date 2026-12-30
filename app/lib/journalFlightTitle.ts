@@ -62,3 +62,12 @@ export function withoutCustomFlightTitle<T extends JournalFlight>(flight: T): T 
   delete next.customTitle;
   return next;
 }
+
+
+export function editableFlightLocations(flight: Pick<JournalFlight, "departure" | "arrival">, title: string) {
+  const parts = title.split(" → ").map(part => part.trim());
+  if (parts.length === 2 && parts.every(Boolean)) {
+    return { departure: parts[0], arrival: parts[1], legacyTitle: undefined };
+  }
+  return { departure: flight.departure, arrival: flight.arrival, legacyTitle: title };
+}

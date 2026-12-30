@@ -67,7 +67,6 @@ const favorites = await import("./favoriteLaunchSites.ts");
 test("Aucun transport Nominatim, cloud ou Supabase, y compris sur appel direct des routes", async t => {
   const forbidden = t.mock.fn(() => { throw Error("Transport interdit"); });
   t.mock.method(globalThis, "fetch", forbidden);
-  await resolveRecordedFlightLocations({ points: [{ latitude: 50, longitude: 3 }] }, undefined, forbidden);
   for (const [path, method] of [["geocoding/search", "GET"], ["geocoding/reverse", "POST"], ["cloud/flight-tracks", "POST"]]) {
     const handler = compile("../api/" + path + "/route.ts", env, {
       "../../../lib/terrainLocalPreview.ts": mode,
@@ -130,4 +129,22 @@ test("Production et Preview ordinaire retirent la route pour tous les anciens cl
     assert.equal((await response.json()).error.code, "GEOCODING_SEARCH_RETIRED");
   }
   assert.equal(forbidden.mock.callCount(), 0);
+});
+
+
+test("Un vol invité de trois secondes déclenche GeoNames et la reprise locale en Preview", async t => {
+  const fix = { latitude: 50.67043, longitude: 3.13382 };
+  const flight = { points: [{ ...fix, timestamp: 1000 }, { ...fix, timestamp: 4000 }] };
+  const { createLocalitySearch, searchLocalities } = await import("./geoNames.ts");
+  const lookup = createLocalitySearch(() => ({ read: async () => undefined, write: async () => {} }),
+    async url => {
+      assert.ok(url.startsWith("/terrains/geonames/"));
+      return new Response(readFileSync(new URL("../../public" + url, import.meta.url)));
+    });
+  t.mock.method(searchLocalities, "nearest", lookup.nearest);
+  const result = await resolveRecordedFlightLocations(flight);
+  assert.equal(result.startLocationLabel, "Proximité de Wasquehal");
+  assert.equal(result.endLocationLabel, "Proximité de Wasquehal");
+  assert.deepEqual(result.points, flight.points);
+  assert.match(read("../layout.tsx"), /<FlightLocationRetry \/>[\s\S]*!TERRAIN_LOCAL_PREVIEW.*CloudSyncRuntime/);
 });
