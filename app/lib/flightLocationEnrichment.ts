@@ -3,7 +3,6 @@ import { IndexedDbRecordedFlightStorage, type RecordedFlightStorage } from "./re
 import { getRuntimeDataScope } from "./auth/dataScopeRuntime.ts";
 import { enrichJournalFlightLocations, loadFlightCompletionState } from "./flightCompletionStorage.ts";
 import { isUnknownFlightLocation, resolveRecordedFlightLocations } from "./flightLocationResolver.ts";
-import { REVERSE_GEOCODING_GAP_MS } from "./reverseGeocoding.ts";
 
 const inProgress = new Map<string, Promise<RecordedFlight | null>>();
 
@@ -63,9 +62,6 @@ export function retryIncompleteFlightLocations(): Promise<void> {
       if (flight.status !== "COMPLETED") continue;
       try { await enrichRecordedFlightLocations(flight, storage); }
       catch (error) { console.warn("[Flight locations] Reprise différée", error); }
-      if (isUnknownFlightLocation(flight.startLocationLabel) || isUnknownFlightLocation(flight.endLocationLabel)) {
-        await new Promise(resolve => setTimeout(resolve, REVERSE_GEOCODING_GAP_MS));
-      }
     }
   })();
   retryRuns.set(scope, job);

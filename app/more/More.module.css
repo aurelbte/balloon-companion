@@ -193,3 +193,4 @@
 .sources h2 { margin-top: 8px; font-size: .9rem; font-weight: 600; }
 .sources p { margin: 6px 0 14px; color: var(--bc-text-secondary); font-size: .84rem; line-height: 1.5; }
 .sources a { color: var(--bc-accent); text-decoration: underline; }
+.card .releaseText { font-size: .9rem; line-height: 1.5; }

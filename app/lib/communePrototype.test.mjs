@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { createCommuneLookup, identifyInSample } from "./communePrototype.ts";
 import { communeSamples } from "./communePrototypeManifest.ts";
 
-const bytesFor = url => readFileSync(new URL("../../public" + url, import.meta.url));
+const bytesFor = url => readFileSync(new URL("../../scripts" + url, import.meta.url));
 const file = async url => new Response(bytesFor(url));
 const cache = (records = new Map()) => ({
   async read(key) { return records.get(key); },
@@ -155,7 +155,7 @@ test("Diagnostic des trois extraits autorisés, sans nouvelle lecture à chaud",
 });
 
 test("La page est réservée à la Preview Terrain et utilise la résolution 5 m", () => {
-  const page = readFileSync(new URL("../communes-test/page.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../communes-test/page.preview.tsx", import.meta.url), "utf8");
   const client = readFileSync(new URL("../communes-test/CommuneTest.tsx", import.meta.url), "utf8");
   assert.match(page, /if \(!TERRAIN_LOCAL_PREVIEW\) notFound\(\)/);
   assert.match(client, /"fr5", metrics/);

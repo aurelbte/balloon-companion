@@ -1,3 +1,4 @@
+import { geoNamesBounds } from "./geoNamesBounds.ts";
 import { geoNamesFiles } from "./geoNamesManifest.ts";
 import { terrainDiskCache, verifyTerrainSnapshot, type Snapshot } from "./terrainCatalog.ts";
 import { normalizeTerrain, type TerrainResult } from "./terrainSearch.ts";
@@ -95,7 +96,7 @@ export function createLocalitySearch(storage: (key: string) => Storage = terrain
     return task;
   }
 
-  return async function search(query: string, active = () => true) {
+  async function search(query: string, active = () => true) {
     const needle = normalizeTerrain(query);
     const results: TerrainResult[] = [];
     let incomplete = false;
@@ -127,7 +128,34 @@ export function createLocalitySearch(storage: (key: string) => Storage = terrain
       } catch { incomplete = true; }
     }
     return { results, incomplete, previous, memory };
-  };
+  }
+
+  async function nearest(point: { latitude: number; longitude: number }, active = () => true) {
+    const { latitude, longitude } = point;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return;
+    const radius = 5000;
+    const latMargin = radius / 110000;
+    const lonMargin = latMargin / Math.cos((Math.abs(latitude) + latMargin) * Math.PI / 180);
+    let distance = radius;
+    let name: string | undefined;
+    for (const [area, [south, west, north, east]] of Object.entries(geoNamesBounds)) {
+      if (!active()) return;
+      if (latitude < south - latMargin || latitude > north + latMargin ||
+          longitude < west - lonMargin || longitude > east + lonMargin) continue;
+      const region = await part(area);
+      if (region.source === "previous") throw Error("GEONAMES_STALE_REGION");
+      for (const [, label, lat, lon] of region.rows as Coordinates[]) {
+        const dy = (lat - latitude) * Math.PI / 360;
+        const dx = (lon - longitude) * Math.PI / 360;
+        const h = Math.sin(dy) ** 2 + Math.cos(latitude * Math.PI / 180) * Math.cos(lat * Math.PI / 180) * Math.sin(dx) ** 2;
+        const meters = 12742000 * Math.asin(Math.sqrt(Math.min(1, h)));
+        if (meters < distance) { distance = meters; name = label; }
+      }
+    }
+    return name;
+  }
+
+  return Object.assign(search, { nearest });
 }
 
 export const searchLocalities = createLocalitySearch();

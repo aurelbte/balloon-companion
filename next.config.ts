@@ -67,7 +67,10 @@ if (preview || europeVersion !== undefined || (process.env.NODE_ENV === "product
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) throw new Error("R2 public URL must be HTTPS without credentials");
 }
 const nextConfig: NextConfig = {
-  ...(terrainLocalPreview && { images: { unoptimized: true } }),
+  ...(terrainLocalPreview && {
+    images: { unoptimized: true },
+    pageExtensions: ["tsx", "ts", "jsx", "js", "preview.tsx", "preview.ts"],
+  }),
   env: {
     NEXT_PUBLIC_BC_TERRAIN_LOCAL_PREVIEW: terrainLocalPreview ? "1" : "0",
     NEXT_PUBLIC_BC_VERCEL_ENV: process.env.VERCEL_ENV ?? "local",

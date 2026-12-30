@@ -1,12 +1,7 @@
 import { TERRAIN_LOCAL_PREVIEW } from "./terrainLocalPreview.ts";
-import { FLIGHT_LOCATIONS_TIMEOUT_MS } from "./reverseGeocoding.ts";
+import { searchLocalities } from "./geoNames.ts";
 import type { RecordedFlight } from "./recordedFlight.ts";
 import { UNKNOWN_ARRIVAL, UNKNOWN_DEPARTURE } from "./journalFlightTitle.ts";
-
-type ReverseGeocodingResponse = {
-  startLocationLabel?: unknown;
-  endLocationLabel?: unknown;
-};
 
 export function isUnknownFlightLocation(value: unknown): boolean {
   return typeof value !== "string" || !value.trim() ||
@@ -26,50 +21,27 @@ export function withRecordedFlightLocationFallbacks(flight: RecordedFlight, prep
 export async function resolveRecordedFlightLocations(
   flight: RecordedFlight,
   preparedStartName?: string,
-  request: typeof fetch = fetch,
-  timeoutMs = FLIGHT_LOCATIONS_TIMEOUT_MS,
+  nearest = searchLocalities.nearest,
+  timeoutMs = 12000,
 ): Promise<RecordedFlight> {
-  const start = flight.points[0];
-  const end = flight.points.at(-1);
   const fallback = withRecordedFlightLocationFallbacks(flight, preparedStartName);
   if (TERRAIN_LOCAL_PREVIEW) return fallback;
-  const needsStart = isUnknownFlightLocation(fallback.startLocationLabel);
-  const needsEnd = isUnknownFlightLocation(fallback.endLocationLabel);
-  if ((!needsStart && !needsEnd) || !start || !end) return fallback;
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let payload: ReverseGeocodingResponse = {};
-  try {
-    const resolution = async (): Promise<ReverseGeocodingResponse> => {
-      const response = await request("/api/geocoding/reverse", {
-        method: "POST",
-        signal: controller.signal,
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          ...(needsStart ? { start: { latitude: start.latitude, longitude: start.longitude } } : {}),
-          ...(needsEnd ? { end: { latitude: end.latitude, longitude: end.longitude } } : {}),
-          preparedStartName,
-        }),
-      });
-      return response.ok ? await response.json() as ReverseGeocodingResponse : {};
-    };
-    payload = await Promise.race([
-      resolution(),
-      new Promise<ReverseGeocodingResponse>((resolve) => {
-        timer = setTimeout(() => { controller.abort(); resolve({}); }, timeoutMs);
-      }),
-    ]);
-  } catch {
-    // Network enrichment is optional, including response body failures.
-  } finally {
-    clearTimeout(timer);
+  async function resolve(point: RecordedFlight["points"][number] | undefined, label: string) {
+    if (!point || !isUnknownFlightLocation(label)) return label;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const name = await Promise.race([
+        nearest(point, () => active),
+        new Promise<undefined>(done => { timer = setTimeout(() => done(undefined), timeoutMs); }),
+      ]);
+      return name ? "Proximité de " + name : label;
+    } catch { return label; }
+    finally { active = false; clearTimeout(timer); }
   }
-  const startLocationLabel = needsStart ? usableLabel(payload.startLocationLabel, fallback.startLocationLabel!) : fallback.startLocationLabel!;
-  const endLocationLabel = needsEnd ? usableLabel(payload.endLocationLabel, fallback.endLocationLabel!) : fallback.endLocationLabel!;
-  return {
-    ...flight,
-    startLocationLabel,
-    endLocationLabel,
-    generatedTitle: `${startLocationLabel} → ${endLocationLabel}`,
-  };
+  const [startLocationLabel, endLocationLabel] = await Promise.all([
+    resolve(flight.points[0], fallback.startLocationLabel!),
+    resolve(flight.points.at(-1), fallback.endLocationLabel!),
+  ]);
+  return { ...flight, startLocationLabel, endLocationLabel, generatedTitle: `${startLocationLabel} → ${endLocationLabel}` };
 }

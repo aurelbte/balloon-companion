@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "public/communes-prototype"
+OUT = ROOT / "scripts/communes-prototype"
 SOURCES = {
     "fr5": "16ddb530b4d68f5be0f2ff931436aeaf4ce07621337e1e165e126cbf2bce5739",
     "fr50": "720be8a196eca3f2c1b064a763fc8be187463fbbc608b072e411d334fcceb5f7",
