@@ -201,26 +201,19 @@ test("projection Journal non persistée à l'ouverture : erreur réessayable, au
   assert.ok(nodes(tree).some((node) => node.type === "button" && node.props.children === "Ajouter au carnet"));
 });
 
-test("finalisation après rechargement invité : choix explicite puis vol local accessible", async (t) => {
+test("finalisation après rechargement invité : vol local accessible après restauration du profil", async (t) => {
   const hooks = dispatcher(); t.after(() => hooks.unmount()); browser(t);
-  setRuntimeGuestModeActive(false);
-  let activations = 0;
-  const auth = { state: "SIGNED_OUT", authChoiceState: "AUTH_CHOICE_PENDING", activateGuestMode() { activations++; auth.authChoiceState = "GUEST_ACTIVE"; setRuntimeGuestModeActive(true); } };
+  setRuntimeGuestModeActive(true);
   const state = flightState(), navigations = [];
   const Page = loadComponent("../flight/complete/page.tsx", {
     react: hooks.react,
-    "../../contexts/AuthContext": { useBalloonAuth: () => auth },
     "next/navigation": { useRouter: () => ({ push: (path) => navigations.push(path), replace: (path) => navigations.push(path) }), useSearchParams: () => new URLSearchParams("flightId=real") },
-    "../../hooks/useFlightCompletionState": { useFlightCompletionState: () => auth.authChoiceState === "GUEST_ACTIVE" ? state : { ...state, journalFlights: [] } },
+    "../../hooks/useFlightCompletionState": { useFlightCompletionState: () => state },
     "../../lib/flightCompletionStorage": { ...persistence, reconcileRecordedFlightJournalProjection: async () => ({ status: "SCOPE_UNAVAILABLE", flight: null }) },
   });
   const Content = Page().props.children.type;
   const render = () => hooks.render(Content);
   let tree = render(); await flush(); tree = render();
-  assert.equal(activations, 0);
-  find(tree, (node) => node.type === "button" && node.props.children === "Continuer en mode invité").props.onClick();
-  tree = render();
-  assert.equal(activations, 1);
   assert.equal(nodes(tree).some((node) => node.props?.children === "Vol enregistré"), true);
   assert.deepEqual(navigations, []);
 });

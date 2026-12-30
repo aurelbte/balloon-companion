@@ -38,20 +38,23 @@ export default function MorePage() {
     <header><p className={styles.eyebrow}>Balloon Companion</p><h1 className={styles.title}>Plus</h1></header>
     <section className={styles.accountCard} aria-label="Compte Balloon Companion" aria-busy={auth.state === "UNKNOWN"}>
       <h2>Compte Balloon Companion</h2>
+      {auth.flightProtected && <p role="status">Terminez ou récupérez le vol local avant de changer de profil.</p>}
       {auth.state === "UNKNOWN" ? (
         <p className={styles.authLoading}>Vérification de la session…</p>
       ) : auth.state === "SIGNED_OUT" ? (
         <div className={styles.accountActions}>
-          <Link href={AUTH_SIGN_UP_ROUTE}>Créer un compte</Link>
-          <Link href={AUTH_SIGN_IN_ROUTE}>Se connecter</Link>
-          <button type="button" onClick={auth.activateGuestMode}>Continuer sans compte</button>
+          {!auth.flightProtected && <>
+            <Link href={AUTH_SIGN_UP_ROUTE}>Créer un compte</Link>
+            <Link href={AUTH_SIGN_IN_ROUTE}>Se connecter</Link>
+            <button type="button" onClick={auth.activateGuestMode}>Continuer sans compte</button>
+          </>}
         </div>
       ) : (
         <div className={styles.accountIdentity}>
           {displayName && <strong>{displayName}</strong>}
           <span>{auth.user?.email}</span>
           <em>{auth.state === "OFFLINE_SESSION" ? "Hors ligne" : "Connecté"}</em>
-          <button type="button" disabled={signingOut} onClick={() => void handleSignOut()}>
+          <button type="button" disabled={signingOut || auth.flightProtected} onClick={() => void handleSignOut()}>
             {signingOut ? "Déconnexion…" : "Déconnexion"}
           </button>
         </div>

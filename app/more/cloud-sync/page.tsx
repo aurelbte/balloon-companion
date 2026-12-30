@@ -62,7 +62,7 @@ export default function CloudSyncPage() {
   const [qualificationCloudState, setQualificationCloudState] = useState<"IDLE" | "LOADING" | "AVAILABLE" | "UNAVAILABLE">("IDLE");
   const [preferenceChoice, setPreferenceChoice] = useState<Readonly<{ entityType: string; strategy: "LOCAL" | "CLOUD" }> | null>(null);
   const [orphanedChoice, setOrphanedChoice] = useState<Readonly<{ entityType: "flight" | "logbook-entry"; entityId: string; mutationIds: readonly string[]; execute: () => Promise<unknown>; cleanupDiagnostic?: () => Promise<unknown> }> | null>(null);
-  const scope = auth.user?.id ? `USER:${auth.user.id}` as const : null;
+  const scope = auth.state === "SIGNED_IN" && auth.user?.id ? `USER:${auth.user.id}` as const : null;
   const verdict = useCloudSyncVerdict(scope);
   const resolver = useMemo(() => scope && typeof window !== "undefined" ? createBrowserCrudConflictResolver({ client: createBrowserSupabaseClient(), storage: window.localStorage, scope }) : null, [scope]);
 

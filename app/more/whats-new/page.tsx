@@ -7,6 +7,11 @@ import styles from "../More.module.css";
 const releases = [
   {
     date: "2026-12-30",
+    title: "Retrouvez le mode invité après une actualisation",
+    text: "Si vous ouvrez directement Prépa, Vol ou le carnet, BC vous propose de vous connecter ou de continuer en invité. Votre choix invité est conservé quand vous actualisez la page dans le même onglet. Pendant un vol, BC garde le profil de départ jusqu’à l’enregistrement de la trace.",
+  },
+  {
+    date: "2026-12-30",
     title: "Repérez l’espace aérien sélectionné",
     text: "Dans Prépa et Vol, touchez un espace aérien pour voir sa surface et son contour en orange. Si plusieurs espaces se superposent, utilisez les flèches de la fiche pour passer de l’un à l’autre.",
   },

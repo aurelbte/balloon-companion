@@ -23,30 +23,8 @@ export default function CockpitPage() {
   const auth = useBalloonAuth();
   const completion = useFlightCompletionState();
   const profile = usePilotProfile();
-  const choicePending = auth.state === "SIGNED_OUT" && auth.authChoiceState === "AUTH_CHOICE_PENDING";
   const lastFlight = useMemo(() => latestRealJournalFlight(completion.journalFlights), [completion.journalFlights]);
   const firstName = auth.state === "SIGNED_IN" || auth.state === "OFFLINE_SESSION" ? auth.user?.firstName : profile.firstName;
-
-  if (choicePending) {
-    return <main className={styles.welcomeScreen}>
-      <section className={styles.welcomePanel}>
-        <Image
-          className={styles.welcomeLogo}
-          src="/branding/balloon-companion-logo-account.png"
-          alt="Balloon Companion"
-          width={1842}
-          height={854}
-          priority
-        />
-        <h1>Bienvenue</h1>
-        <div className={styles.welcomeActions}>
-          <Link href="/auth/sign-in">Se connecter</Link>
-          <Link href="/auth/sign-up">Créer un compte</Link>
-          <button type="button" onClick={auth.activateGuestMode}>Continuer en mode invité</button>
-        </div>
-      </section>
-    </main>;
-  }
 
   return (
     <main className={styles.screen}>

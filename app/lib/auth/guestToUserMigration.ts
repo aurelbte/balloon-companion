@@ -258,7 +258,7 @@ async function hasHistoricalEvidence(storage: Storage, factory: IDBFactory, mani
   return false;
 }
 
-export async function migrateGuestAndLegacyToUser(input: Readonly<{ userId: string; deviceId: string; storage: Storage; factory?: IDBFactory; outbox?: MigrationOutbox; signal?: AbortSignal }>): Promise<GuestToUserMigrationReport> {
+export async function migrateGuestAndLegacyToUser(input: Readonly<{ userId: string; deviceId: string; storage: Storage; factory?: IDBFactory; outbox?: MigrationOutbox; signal?: AbortSignal; requireGuestFlightApproval?: boolean }>): Promise<GuestToUserMigrationReport> {
   const scope = `USER:${input.userId}` as const, generation = getRuntimeDataScopeGeneration();
   const assertCurrent = () => {
     if (input.signal?.aborted || getRuntimeDataScope() !== scope || getRuntimeDataScopeGeneration() !== generation) throw new Error("IMPORT_OBSOLETE");
@@ -293,6 +293,13 @@ export async function migrateGuestAndLegacyToUser(input: Readonly<{ userId: stri
       }
       manifest = await makeGuestManifest(available); assertCurrent();
       const decision = getLocalDataMigrationDecision(input.storage, input.userId, input.deviceId, manifest.id);
+      const guestFlight = input.requireGuestFlightApproval && manifest.entries.some(entry =>
+        entry.source === "GUEST" && (entry.kind === "flight" || entry.kind === "journal" || entry.key === FLIGHT_SESSION_KEY)
+      );
+      if (guestFlight && decision?.decision !== "MIGRATION_DEFERRED" &&
+          (decision?.decision !== "MIGRATION_APPROVED" || decision.manifestId !== manifest.id)) {
+        return { ...report("REVIEW_REQUIRED"), manifestId: manifest.id };
+      }
       if (await hasHistoricalEvidence(input.storage, input.factory, manifest, inspection.names, claims, assertCurrent)) {
         if (decision?.decision === "MIGRATION_DEFERRED") return { ...report("DEFERRED"), manifestId: manifest.id };
         if (decision?.decision !== "MIGRATION_APPROVED") return { ...report("REVIEW_REQUIRED"), manifestId: manifest.id };

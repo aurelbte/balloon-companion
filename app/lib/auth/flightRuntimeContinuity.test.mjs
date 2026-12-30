@@ -12,7 +12,7 @@ const deferred = () => { let resolve; const promise = new Promise((done) => { re
 
 // Execute the real AuthProvider, including effect dependencies and migration gate.
 // Reconcile its keyed boundary on every render, including intermediate renders.
-function harness(t) {
+function harness(t, sessionStorage = new Map(), reuseWindow = false) {
   const slots = []; let cursor = 0, effects = [];
   const changed = (a, b) => !a || a.length !== b.length || a.some((v, i) => v !== b[i]);
   const memo = (fn, deps) => { const i = cursor++; if (changed(slots[i]?.deps, deps)) slots[i] = { value: fn(), deps }; return slots[i].value; };
@@ -22,20 +22,33 @@ function harness(t) {
     useMemo: memo, useCallback: (fn, deps) => memo(() => fn, deps),
     useEffect(fn, deps) { const i = cursor++; if (changed(slots[i]?.deps, deps)) { const previous = slots[i]; slots[i] = { deps, cleanup: previous?.cleanup }; effects.push(() => { previous?.cleanup?.(); slots[i].cleanup = fn(); }); } },
   };
-  t.after(() => slots.forEach((slot) => slot?.cleanup?.()));
-  const win = Object.assign(new EventTarget(), { localStorage: {}, indexedDB: {} });
-  for (const [name, value] of Object.entries({ window: win, document: new EventTarget(), navigator: { onLine: true } })) {
+  const unmount = () => {
+    slots.forEach(slot => slot?.cleanup?.());
+    slots.length = 0;
+  };
+  t.after(unmount);
+  const win = Object.assign(new EventTarget(), { localStorage: {}, indexedDB: {}, sessionStorage: {
+    getItem: key => sessionStorage.get(key) ?? null,
+    setItem: (key, value) => sessionStorage.set(key, value),
+    removeItem: key => sessionStorage.delete(key),
+  } });
+  if (!reuseWindow) for (const [name, value] of Object.entries({ window: win, document: new EventTarget(), navigator: { onLine: true } })) {
     const previous = Object.getOwnPropertyDescriptor(globalThis, name);
     Object.defineProperty(globalThis, name, { configurable: true, value });
     t.after(() => previous ? Object.defineProperty(globalThis, name, previous) : delete globalThis[name]);
   }
-  let pathname = "/flight", restored = signed(), signInUser = user();
+  let pathname = "/flight", restored = signed(), signInUser = user(), onAuthEvent;
+  const calls = [];
   const migrations = [], pendingMigrations = [], identityTransitions = [];
   const mocks = {
-    react, "next/navigation": { usePathname: () => pathname },
-    "../lib/auth/session.ts": { restoreAuthSnapshot: async () => ({ ...restored, user: restored.user && { ...restored.user } }), saveLocalAuthSession: () => {}, clearLocalAuthSession: () => {} },
-    "../lib/auth/supabaseAuthProvider.ts": { SupabaseAuthProvider: class { async signIn() { return signInUser; } async signOut() {} } },
-    "../lib/supabase/client.ts": { createBrowserSupabaseClient: () => null },
+    react, "../components/auth/ProfileChoice": { default: function ProfileChoice() {} }, "next/navigation": { usePathname: () => pathname },
+    "../lib/auth/session.ts": { restoreAuthSnapshot: async () => typeof restored === "function" ? restored() : ({ ...restored, user: restored.user && { ...restored.user } }),
+      saveLocalAuthSession: (_, user) => calls.push("save:" + user.id), clearLocalAuthSession: () => calls.push("clear") },
+    "../lib/auth/supabaseAuthProvider.ts": { SupabaseAuthProvider: class { async signIn() { calls.push("signIn"); return signInUser; } async signOut() { calls.push("signOut"); } } },
+    "../lib/supabase/client.ts": { createBrowserSupabaseClient: () => ({ auth: { onAuthStateChange(listener) {
+      onAuthEvent = listener;
+      return { data: { subscription: { unsubscribe() { onAuthEvent = null; } } } };
+    } } }) },
     "../lib/auth/deviceIdentity.ts": { getOrCreateDeviceIdentity: () => ({ deviceId: "device" }) },
     "../lib/auth/guestToUserMigration.ts": { migrateGuestAndLegacyToUser: (input) => { migrations.push(input.userId); const pending = deferred(); pendingMigrations.push(pending); return pending.promise; } },
     "../lib/auth/dataScopeRuntime.ts": { setRuntimeAuthSnapshot: snapshot => identityTransitions.push(snapshot.user?.id ?? snapshot.state), setRuntimeGuestModeActive: () => {}, DATA_SCOPE_CHANGED_EVENT: "scope" },
@@ -46,13 +59,15 @@ function harness(t) {
   const localRequire = (id) => Object.hasOwn(mocks, id) ? mocks[id] : id.startsWith(".") ? require(new URL(id, path).pathname) : require(id);
   new Function("require", "module", "exports", outputText)(localRequire, compiledModule, compiledModule.exports);
   const Provider = compiledModule.exports.BalloonAuthProvider;
-  let runtime = null, boundaryKey = null, auth;
+  let runtime = null, boundaryKey = null, auth, surface;
   const transitions = [];
   const render = () => {
     cursor = 0;
-    const tree = Provider({ children: "FlightRuntimeProvider" });
+    const connected = Provider({ children: "FlightRuntimeProvider", authChildren: "AuthPage" });
+    const tree = connected.type(connected.props);
     auth = tree.props.value;
-    const boundary = tree.props.children;
+    surface = tree.props.children;
+    const boundary = surface?.props?.children === "FlightRuntimeProvider" ? surface : null;
     if (!boundary || boundary.key !== boundaryKey) {
       transitions.push(boundary?.key ?? null);
       runtime = boundary ? { recording: false, points: [], gpsWatcher: {} } : null;
@@ -62,7 +77,7 @@ function harness(t) {
     return runtime;
   };
   return {
-    render, migrations, transitions, identityTransitions, get auth() { return auth; },
+    render, unmount, migrations, transitions, identityTransitions, calls, authEvent(event, session) { onAuthEvent(event, session); }, get auth() { return auth; }, get surface() { return surface; },
     restore(next, path) { restored = next; pathname = path; },
     setSignInUser(next) { signInUser = next; },
     finishMigration(index = pendingMigrations.length - 1, report = { collisions: [] }) { pendingMigrations[index].resolve(report); },
@@ -124,7 +139,8 @@ test("logout : runtime remplacé et migration tardive de l'ancien compte ignoré
   await h.auth.signOut();
   const loggedOut = h.render(); h.render();
   assert.notEqual(loggedOut, previous);
-  assert.equal(loggedOut.recording, false);
+  assert.equal(loggedOut, null);
+  assert.equal(h.surface.type.name, "ProfileChoice");
   assert.equal(h.auth.state, "SIGNED_OUT");
   assert.equal(h.auth.authChoiceState, "AUTH_CHOICE_PENDING");
   h.finishMigration(); await flush();
@@ -156,7 +172,8 @@ test("logout direct pendant un vol : frontière remplacée, invité ensuite sans
   await h.auth.signOut();
   const loggedOut = h.render();
   assert.notEqual(loggedOut, previous);
-  assert.equal(loggedOut.recording, false);
+  assert.equal(loggedOut, null);
+  assert.equal(h.surface.type.name, "ProfileChoice");
   assert.equal(h.auth.authChoiceState, "AUTH_CHOICE_PENDING");
   h.auth.activateGuestMode();
   const guest = h.render();
@@ -197,4 +214,206 @@ for (const state of ["REVIEW_REQUIRED", "DEFERRED"]) test(`${state} : accès com
   h.finishMigration(undefined, { state, collisions: [] }); await flush(); assert.ok(h.render());
   assert.equal(h.auth.localDataMigrationState, "MIGRATION_IMPORT_SKIPPED"); assert.equal(h.auth.localDataImportState, state);
   if (state === "REVIEW_REQUIRED") assert.match(h.auth.localDataImportNotice, /ne sont pas importées ni couvertes/);
+});
+
+const signedOut = { state: "SIGNED_OUT", user: null };
+
+for (const path of ["/prepare", "/map", "/flight", "/flight/complete", "/journal"]) {
+  test(path + " : choix explicite avant montage métier", async t => {
+    const h = harness(t);
+    h.restore(signedOut, path);
+    assert.equal(h.render(), null);
+    assert.equal(h.surface.props.children[0].props.children, "Vérification de la session…");
+    await flush();
+    assert.equal(h.render(), null);
+    assert.equal(h.surface.type.name, "ProfileChoice");
+    h.surface.props.activateGuestMode();
+    assert.ok(h.render());
+    assert.equal(h.auth.authChoiceState, "GUEST_ACTIVE");
+  });
+}
+
+test("actualisation invité : restaurer uniquement le choix de cet onglet après résolution", async t => {
+  const tab = new Map();
+  const first = harness(t, tab);
+  first.restore(signedOut, "/prepare");
+  first.render(); await flush(); first.render();
+  first.auth.activateGuestMode();
+  first.render();
+  assert.equal(tab.size, 1);
+  first.unmount();
+  const reloaded = harness(t, tab, true);
+  reloaded.restore(signedOut, "/flight");
+  assert.equal(reloaded.render(), null);
+  await flush();
+  const flight = reloaded.render();
+  assert.ok(flight);
+  flight.recording = true;
+  reloaded.restore(signedOut, "/journal");
+  reloaded.render(); await flush();
+  assert.equal(reloaded.render(), flight);
+  assert.equal(flight.recording, true);
+  await reloaded.auth.signIn({ email: "test", password: "test" });
+  assert.equal(tab.size, 0);
+  assert.equal(reloaded.render(), null);
+  reloaded.finishMigration(); await flush();
+  assert.notEqual(reloaded.render(), flight);
+  await reloaded.auth.signOut();
+  assert.equal(reloaded.render(), null);
+  assert.equal(reloaded.surface.type.name, "ProfileChoice");
+  reloaded.unmount();
+});
+
+test("une session hors ligne prévaut sur un ancien choix invité", async t => {
+  const tab = new Map([["balloon-companion-guest-choice-v1", "1"]]);
+  const h = harness(t, tab);
+  h.restore(signed("pilot-a", "OFFLINE_SESSION"), "/flight");
+  h.render(); await flush();
+  assert.equal(h.render(), null);
+  assert.equal(tab.size, 0);
+  h.finishMigration(); await flush();
+  assert.ok(h.render());
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
+});
+
+test("les pages d’authentification restent accessibles sans runtime métier", async t => {
+  const h = harness(t);
+  h.restore(signedOut, "/auth/sign-in");
+  h.render(); await flush();
+  assert.equal(h.render(), null);
+  assert.equal(h.surface, "AuthPage");
+});
+
+test("une restauration obsolète ne réactive pas un compte après déconnexion", async t => {
+  const h = harness(t); await h.start();
+  h.restore(signed("pilot-b"), "/journal");
+  h.render();
+  await h.auth.signOut();
+  await flush();
+  assert.equal(h.render(), null);
+  assert.equal(h.auth.state, "SIGNED_OUT");
+  assert.deepEqual(h.migrations, ["pilot-a"]);
+});
+
+test("vol actif : bloquer les changements volontaires et conserver le GPS après SIGNED_OUT", async t => {
+  const h = harness(t), flight = await h.start();
+  flight.recording = true;
+  flight.points.push("fix-A");
+  h.auth.setFlightProtected(true);
+  h.render();
+  await assert.rejects(h.auth.signOut(), /FLIGHT_PROFILE_LOCKED/);
+  await assert.rejects(h.auth.signIn({ email: "b", password: "test" }), /FLIGHT_PROFILE_LOCKED/);
+  assert.deepEqual(h.calls, ["save:pilot-a"]);
+  h.authEvent("SIGNED_OUT", null);
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
+  assert.equal(h.auth.user.id, "pilot-a");
+  assert.equal(flight.recording, true);
+  assert.deepEqual(flight.points, ["fix-A"]);
+  assert.deepEqual(h.calls, ["save:pilot-a"]);
+  flight.recording = false;
+  h.auth.setFlightProtected(false);
+  assert.equal(h.render(), null);
+  assert.equal(h.auth.state, "SIGNED_OUT");
+  assert.equal(h.surface.type.name, "ProfileChoice");
+  assert.deepEqual(h.calls, ["save:pilot-a", "clear"]);
+});
+
+test("A → B → A : la restauration du pilote d’origine annule la transition différée", async t => {
+  const h = harness(t), flight = await h.start();
+  h.auth.setFlightProtected(true); h.render();
+  h.restore(signed("pilot-b"), "/journal");
+  h.render(); await flush();
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
+  assert.equal(h.auth.user.id, "pilot-a");
+  h.restore(signed("pilot-a"), "/flight");
+  h.render(); await flush(); h.render();
+  h.auth.setFlightProtected(false);
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "SIGNED_IN");
+  assert.deepEqual(h.migrations, ["pilot-a"]);
+  assert.ok(!h.calls.includes("save:pilot-b"));
+});
+
+test("A → B : le nouveau compte attend la finalisation et reçoit un runtime vierge", async t => {
+  const h = harness(t), flight = await h.start();
+  flight.points.push("private-A");
+  h.auth.setFlightProtected(true); h.render();
+  h.restore(signed("pilot-b"), "/weather");
+  h.render(); await flush();
+  assert.equal(h.render(), flight);
+  assert.deepEqual(h.migrations, ["pilot-a"]);
+  h.auth.setFlightProtected(false);
+  assert.equal(h.render(), null);
+  assert.deepEqual(h.migrations, ["pilot-a", "pilot-b"]);
+  h.finishMigration(); await flush();
+  assert.deepEqual(h.render().points, []);
+  assert.equal(h.auth.user.id, "pilot-b");
+});
+
+test("une réponse tardive ne remplace pas le profil après nouvelle tentative", async t => {
+  const h = harness(t), late = deferred();
+  h.restore(() => late.promise, "/prepare");
+  h.render(); await flush();
+  h.restore({ state: "UNKNOWN", user: null }, "/journal");
+  h.render(); await flush(); h.render();
+  const retry = h.surface.props.children[1];
+  assert.equal(retry.props.children, "Réessayer");
+  h.restore(signedOut, "/journal");
+  retry.props.onClick();
+  h.render(); await flush(); h.render();
+  assert.equal(h.surface.type.name, "ProfileChoice");
+  late.resolve(signed("pilot-b"));
+  await flush(); h.render();
+  assert.equal(h.auth.state, "SIGNED_OUT");
+  assert.deepEqual(h.migrations, []);
+});
+
+test("une déconnexion reçue pendant une restauration invalide son résultat", async t => {
+  const h = harness(t), flight = await h.start(), late = deferred();
+  h.auth.setFlightProtected(true); h.render();
+  h.restore(() => late.promise, "/map");
+  h.render();
+  h.authEvent("SIGNED_OUT", null);
+  late.resolve(signed("pilot-b"));
+  await flush();
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
+  h.auth.setFlightProtected(false);
+  h.render();
+  assert.equal(h.auth.state, "SIGNED_OUT");
+});
+
+test("un accès direct à une confirmation pendant le vol ne démonte pas le runtime", async t => {
+  const h = harness(t), flight = await h.start();
+  h.auth.setFlightProtected(true); h.render();
+  h.restore(signed(), "/auth/confirmed");
+  assert.equal(h.render(), flight);
+  assert.equal(await h.auth.confirmEmail("code"), false);
+  await flush();
+  assert.equal(h.render(), flight);
+});
+
+test("le verrou précède le premier enregistrement durable et se libère si le départ échoue", async t => {
+  const h = harness(t), flight = await h.start();
+  const write = deferred();
+  const starting = h.auth.protectFlightStart(() => write.promise);
+  h.authEvent("SIGNED_OUT", null);
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
+  write.resolve(false);
+  assert.equal(await starting, false);
+  assert.equal(h.render(), null);
+  assert.equal(h.auth.state, "SIGNED_OUT");
+});
+
+test("une écriture initiale réussie maintient le verrou jusqu’à la fin du vol", async t => {
+  const h = harness(t), flight = await h.start();
+  assert.equal(await h.auth.protectFlightStart(async () => true), true);
+  h.authEvent("SIGNED_OUT", null);
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
+  h.auth.setFlightProtected(false);
+  assert.equal(h.render(), null);
 });

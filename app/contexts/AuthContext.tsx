@@ -1,5 +1,7 @@
 "use client";
 
+import ProfileChoice from "../components/auth/ProfileChoice";
+import { hasGuestChoice, rememberGuestChoice } from "../lib/auth/entry.ts";
 import { TERRAIN_LOCAL_PREVIEW } from "../lib/terrainLocalPreview.ts";
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -38,6 +40,9 @@ type AuthContextValue = AuthSnapshot & Readonly<{
   resolvePilotQualificationsConflict(conflictId: string, strategy: "DEVICE" | "CLOUD"): Promise<boolean>;
   authChoiceState: "AUTH_CHOICE_PENDING" | "GUEST_ACTIVE";
   activateGuestMode(): void;
+  flightProtected: boolean;
+  setFlightProtected(active: boolean): void;
+  protectFlightStart(start: () => Promise<boolean>): Promise<boolean>;
 }>;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -51,6 +56,9 @@ const guestPreviewAuth: AuthContextValue = {
   ...guestPreviewSnapshot,
   authChoiceState: "GUEST_ACTIVE",
   activateGuestMode: () => undefined,
+  flightProtected: false,
+  setFlightProtected: () => undefined,
+  protectFlightStart: start => start(),
   signIn: rejectPreviewAuth,
   signUp: rejectPreviewAuth,
   signOut: rejectPreviewAuth,
@@ -74,14 +82,17 @@ function GuestPreviewAuthProvider({ children }: Readonly<{ children: React.React
   return <AuthContext.Provider value={guestPreviewAuth}>{children}</AuthContext.Provider>;
 }
 
-export function BalloonAuthProvider({ children }: Readonly<{ children: React.ReactNode }>) {
+type ProviderProps = Readonly<{ children: React.ReactNode; authChildren?: React.ReactNode }>;
+
+export function BalloonAuthProvider({ children, authChildren }: ProviderProps) {
   if (TERRAIN_LOCAL_PREVIEW) return <GuestPreviewAuthProvider>{children}</GuestPreviewAuthProvider>;
   // Call the normal provider as a component so preview never initializes Supabase.
-  return <ConnectedAuthProvider>{children}</ConnectedAuthProvider>;
+  return <ConnectedAuthProvider authChildren={authChildren}>{children}</ConnectedAuthProvider>;
 }
 
-function ConnectedAuthProvider({ children }: Readonly<{ children: React.ReactNode }>) {
-  const provider = useMemo(() => new SupabaseAuthProvider(createBrowserSupabaseClient()), []);
+function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
+  const client = useMemo(() => createBrowserSupabaseClient(), []);
+  const provider = useMemo(() => new SupabaseAuthProvider(client), [client]);
   const pathname = usePathname();
   const [snapshot, setSnapshot] = useState<AuthSnapshot>(UNKNOWN_AUTH_SNAPSHOT);
   const [localDataImportState, setLocalDataImportState] = useState<GuestToUserMigrationReport["state"] | null>(null);
@@ -93,10 +104,19 @@ function ConnectedAuthProvider({ children }: Readonly<{ children: React.ReactNod
   const [localDataImportRetry, setLocalDataImportRetry] = useState(0);
   const [dataReadyUserId, setDataReadyUserId] = useState<string | null>(null);
   const [authChoiceState, setAuthChoiceState] = useState<"AUTH_CHOICE_PENDING" | "GUEST_ACTIVE">("AUTH_CHOICE_PENDING");
+  const authRevision = useRef(0);
+  const explicitAction = useRef<number | null>(null);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const [flightProtected, setFlightProtectedState] = useState(false);
+  const flightProtectedRef = useRef(false);
+  const deferredProfile = useRef<AuthSnapshot | null>(null);
+  const guestChoice = useRef(false);
   const snapshotRef = useRef(snapshot);
   const authRevalidationRef = useRef<Promise<void> | null>(null);
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
-  const isolatedAuthCallback = isIsolatedAuthCallbackPath(pathname);
+  const authPath = pathname === "/auth" || pathname.startsWith("/auth/");
+  const isolatedAuthCallback = !flightProtected && isIsolatedAuthCallbackPath(pathname);
   const effectiveSnapshot = isolatedAuthCallback ? UNKNOWN_AUTH_SNAPSHOT : snapshot;
   const migrationUserId = snapshot.state === "SIGNED_IN" || snapshot.state === "OFFLINE_SESSION" ? snapshot.user?.id ?? null : null;
   const localDataImportNotice = !isolatedAuthCallback && importNotice?.userId === migrationUserId ? importNotice.message : null;
@@ -105,27 +125,114 @@ function ConnectedAuthProvider({ children }: Readonly<{ children: React.ReactNod
 
   useEffect(() => { window.dispatchEvent(new Event(DATA_SCOPE_CHANGED_EVENT)); }, [snapshot, authChoiceState]);
 
-  useEffect(() => {
-    if (isolatedAuthCallback) return;
-    let active = true;
-    void restoreAuthSnapshot({ provider, storage: window.localStorage, online: navigator.onLine })
-      .then((restored) => { if (active) { setRuntimeAuthSnapshot(restored); setSnapshot(restored); } });
-    return () => { active = false; };
-  }, [isolatedAuthCallback, pathname, provider]);
+  const applyRestored = useCallback((restored: AuthSnapshot, resetGuest = false) => {
+    const current = snapshotRef.current;
+    if (restored.state === "UNKNOWN") {
+      if (current.user) restored = { state: "OFFLINE_SESSION", user: current.user };
+      else {
+        setRestoreFailed(true);
+        return;
+      }
+    }
+    const differentProfile = current.user?.id !== restored.user?.id;
+    if (flightProtectedRef.current && differentProfile) {
+      // Keep the original local namespace and stop authenticated cloud work.
+      deferredProfile.current = restored;
+      if (current.user) {
+        const offline: AuthSnapshot = { state: "OFFLINE_SESSION", user: current.user };
+        snapshotRef.current = offline;
+        setRuntimeAuthSnapshot(offline);
+        setSnapshot(offline);
+      }
+      return;
+    }
+    if (restored.state !== "OFFLINE_SESSION") deferredProfile.current = null;
+    setRestoreFailed(false);
+    if (resetGuest) {
+      guestChoice.current = false;
+      rememberGuestChoice(false);
+    }
+    const guest = restored.state === "SIGNED_OUT" && (guestChoice.current || hasGuestChoice());
+    guestChoice.current = guest;
+    if (restored.user) {
+      rememberGuestChoice(false);
+      if (restored.state === "SIGNED_IN") saveLocalAuthSession(window.localStorage, restored.user);
+    } else if (restored.state === "SIGNED_OUT") {
+      clearLocalAuthSession(window.localStorage);
+    }
+    setRuntimeGuestModeActive(guest);
+    setAuthChoiceState(guest ? "GUEST_ACTIVE" : "AUTH_CHOICE_PENDING");
+    snapshotRef.current = restored;
+    setRuntimeAuthSnapshot(restored);
+    setSnapshot(restored);
+  }, []);
+
+  const setFlightProtected = useCallback((active: boolean) => {
+    flightProtectedRef.current = active;
+    setFlightProtectedState(active);
+    if (!active && deferredProfile.current) {
+      authRevision.current++;
+      applyRestored(deferredProfile.current);
+    }
+  }, [applyRestored]);
+
+  const protectFlightStart = useCallback(async (start: () => Promise<boolean>) => {
+    if (flightProtectedRef.current || explicitAction.current !== null) return false;
+    setFlightProtected(true);
+    let started = false;
+    try {
+      started = await start();
+      return started;
+    } finally {
+      // After a successful local commit, FlightProfileGuard releases the lock on completion.
+      if (!started) setFlightProtected(false);
+    }
+  }, [setFlightProtected]);
+
+  const restore = useCallback(async (isMounted: () => boolean) => {
+    if (explicitAction.current !== null) return;
+    const revision = ++authRevision.current;
+    const isCurrent = () => isMounted() && revision === authRevision.current;
+    try {
+      const restored = await restoreAuthSnapshot({
+        provider, storage: window.localStorage, online: navigator.onLine, isCurrent,
+        timeoutMs: 8_000, persist: false,
+      });
+      if (isCurrent()) applyRestored(restored);
+    } catch {
+      if (isCurrent()) setRestoreFailed(true);
+    }
+  }, [provider, applyRestored]);
 
   useEffect(() => {
     if (isolatedAuthCallback) return;
+    let active = true;
+    void restore(() => active);
+    return () => { active = false; };
+  }, [isolatedAuthCallback, pathname, restore, restoreAttempt]);
+
+  useEffect(() => {
+    if (isolatedAuthCallback) return;
+    let active = true;
+    const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
+      if (!active || explicitAction.current !== null) return;
+      if (event === "SIGNED_OUT") {
+        authRevision.current++;
+        applyRestored({ state: "SIGNED_OUT", user: null });
+      } else if (event === "SIGNED_IN" && session &&
+        (session.user.id !== snapshotRef.current.user?.id || snapshotRef.current.state === "OFFLINE_SESSION")) {
+        // Do not call Supabase from inside its authentication callback.
+        const revision = ++authRevision.current;
+        if (snapshotRef.current.user) applyRestored({ state: "OFFLINE_SESSION", user: snapshotRef.current.user });
+        setTimeout(() => {
+          if (active && revision === authRevision.current) void restore(() => active);
+        }, 0);
+      }
+    });
     const revalidate = () => {
       const current = snapshotRef.current;
       if (current.state !== "OFFLINE_SESSION" || !current.user || !navigator.onLine || authRevalidationRef.current) return;
-      const expectedUserId = current.user.id;
-      const operation = restoreAuthSnapshot({ provider, storage: window.localStorage, online: true })
-        .then((restored) => {
-          const latest = snapshotRef.current;
-          if (latest.state !== "OFFLINE_SESSION" || latest.user?.id !== expectedUserId) return;
-          setRuntimeAuthSnapshot(restored);
-          setSnapshot(restored);
-        })
+      const operation = restore(() => active)
         .finally(() => { if (authRevalidationRef.current === operation) authRevalidationRef.current = null; });
       authRevalidationRef.current = operation;
     };
@@ -136,13 +243,15 @@ function ConnectedAuthProvider({ children }: Readonly<{ children: React.ReactNod
     window.addEventListener(CLOUD_SYNC_REPAIR_REQUESTED_EVENT, revalidate);
     document.addEventListener("visibilitychange", visible);
     return () => {
+      active = false;
+      subscription.unsubscribe();
       window.removeEventListener("online", revalidate);
       window.removeEventListener("pageshow", revalidate);
       window.removeEventListener("focus", revalidate);
       window.removeEventListener(CLOUD_SYNC_REPAIR_REQUESTED_EVENT, revalidate);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [isolatedAuthCallback, provider]);
+  }, [isolatedAuthCallback, client, restore, applyRestored]);
 
   useEffect(() => {
     if (isolatedAuthCallback) {
@@ -155,7 +264,7 @@ function ConnectedAuthProvider({ children }: Readonly<{ children: React.ReactNod
     const controller = new AbortController();
     setDataReadyUserId(null); setLocalDataMigrationState("MIGRATION_COPYING");
     const deviceId = getOrCreateDeviceIdentity(window.localStorage).deviceId;
-    void migrateGuestAndLegacyToUser({ userId, deviceId, storage: window.localStorage, factory: window.indexedDB, signal: controller.signal })
+    void migrateGuestAndLegacyToUser({ userId, deviceId, storage: window.localStorage, factory: window.indexedDB, signal: controller.signal, requireGuestFlightApproval: true })
       .then((report) => {
         if (!active) return;
         if (report.state === "OBSOLETE") return;
@@ -191,7 +300,7 @@ function ConnectedAuthProvider({ children }: Readonly<{ children: React.ReactNod
 
   const decideReviewedLocalDataImport = useCallback((decision: LocalDataMigrationDecision): boolean => {
     const review = reviewedLocalDataImport;
-    if ((snapshot.state !== "SIGNED_IN" && snapshot.state !== "OFFLINE_SESSION") || !review || snapshot.user?.id !== review.userId) return false;
+    if (snapshot.state !== "SIGNED_IN" || !review || snapshot.user?.id !== review.userId) return false;
     try {
       saveLocalDataMigrationDecision(window.localStorage, { ...review, decision });
       setReviewedLocalDataImport(null);
@@ -213,7 +322,7 @@ function ConnectedAuthProvider({ children }: Readonly<{ children: React.ReactNod
   }, [pendingLocalDataMigration, snapshot]);
 
   const resolvePilotQualificationsConflict = useCallback(async (conflictId: string, strategy: "DEVICE" | "CLOUD"): Promise<boolean> => {
-    if ((snapshot.state !== "SIGNED_IN" && snapshot.state !== "OFFLINE_SESSION") || !snapshot.user) return false;
+    if (snapshot.state !== "SIGNED_IN" || !snapshot.user) return false;
     const userId = snapshot.user.id;
     try {
       const remaining = await resolvePilotQualificationsProfileConflict({
@@ -221,66 +330,99 @@ function ConnectedAuthProvider({ children }: Readonly<{ children: React.ReactNod
         readCloudQualifications: () => readPilotQualificationsProfileFromCloud({ client: createBrowserSupabaseClient(), userId }),
         persistChoice: (conflict, selectedStrategy) => persistPilotQualificationsB6Choice({ scope: `USER:${userId}`, storage: window.localStorage, strategy: selectedStrategy, deviceProfile: conflict.deviceProfile, cloud: conflict.cloud, issues: new BrowserCloudSyncIssueRepository(window.localStorage, `USER:${userId}`) }),
       });
-      if (snapshot.user.id !== userId) return false;
+      if (snapshotRef.current.state !== "SIGNED_IN" || snapshotRef.current.user?.id !== userId) return false;
       setLocalDataMigrationCollisions(remaining);
       setLocalDataImportState(remaining.length ? "COMPLETE_WITH_COLLISIONS" : "COMPLETE");
       return true;
     } catch { return false; }
   }, [snapshot]);
 
+  const assertProfileChangeAllowed = useCallback(() => {
+    if (flightProtectedRef.current) throw new Error("FLIGHT_PROFILE_LOCKED");
+  }, []);
+
   const signUp = useCallback(async (input: SignUpInput) => {
+    assertProfileChangeAllowed();
     await provider.signUp(input);
-  }, [provider]);
+  }, [provider, assertProfileChangeAllowed]);
+
+  const changeSession = useCallback(async (action: () => Promise<AuthSnapshot>) => {
+    assertProfileChangeAllowed();
+    const revision = ++authRevision.current;
+    explicitAction.current = revision;
+    try {
+      const next = await action();
+      if (revision !== authRevision.current) return false;
+      applyRestored(next, true);
+      return next.state === "SIGNED_IN";
+    } finally {
+      if (explicitAction.current === revision) explicitAction.current = null;
+    }
+  }, [applyRestored, assertProfileChangeAllowed]);
 
   const signIn = useCallback(async (input: AuthCredentials) => {
-    const user = await provider.signIn(input);
-    saveLocalAuthSession(window.localStorage, user);
-    setAuthChoiceState("AUTH_CHOICE_PENDING");
-    setRuntimeAuthSnapshot({ state: "SIGNED_IN", user });
-    setSnapshot({ state: "SIGNED_IN", user });
-  }, [provider]);
+    await changeSession(async () => ({ state: "SIGNED_IN", user: await provider.signIn(input) }));
+  }, [provider, changeSession]);
 
   const signOut = useCallback(async () => {
-    await provider.signOut();
-    clearLocalAuthSession(window.localStorage);
-    setAuthChoiceState("AUTH_CHOICE_PENDING");
-    setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-    setSnapshot({ state: "SIGNED_OUT", user: null });
-  }, [provider]);
+    await changeSession(async () => {
+      await provider.signOut();
+      return { state: "SIGNED_OUT", user: null };
+    });
+  }, [provider, changeSession]);
 
   const activateGuestMode = useCallback(() => {
-    if (snapshot.state !== "SIGNED_OUT") return;
+    if (snapshot.state !== "SIGNED_OUT" || flightProtectedRef.current || explicitAction.current !== null) return;
+    authRevision.current++;
+    guestChoice.current = true;
+    rememberGuestChoice(true);
     setAuthChoiceState("GUEST_ACTIVE");
     setRuntimeGuestModeActive(true);
     window.dispatchEvent(new Event(DATA_SCOPE_CHANGED_EVENT));
   }, [snapshot.state]);
 
   const confirmEmail = useCallback(async (code?: string) => {
-    try {
-      const user = await provider.confirmEmail(code);
-      if (!user) {
-        setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-        setSnapshot({ state: "SIGNED_OUT", user: null });
-        return false;
+    if (flightProtectedRef.current) return false;
+    return changeSession(async () => {
+      try {
+        const user = await provider.confirmEmail(code);
+        if (user) return { state: "SIGNED_IN", user };
+      } catch {
+        // Keep the existing confirmation failure path.
       }
-      saveLocalAuthSession(window.localStorage, user);
-      setRuntimeAuthSnapshot({ state: "SIGNED_IN", user });
-      setSnapshot({ state: "SIGNED_IN", user });
-      return true;
-    } catch {
-      setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-      setSnapshot({ state: "SIGNED_OUT", user: null });
-      return false;
-    }
-  }, [provider]);
+      return { state: "SIGNED_OUT", user: null };
+    });
+  }, [provider, changeSession]);
 
-  const requestPasswordReset = useCallback((email: string) => provider.requestPasswordReset(email), [provider]);
-  const recoverPassword = useCallback((code: string, password: string) => provider.recoverPassword(code, password), [provider]);
+  const requestPasswordReset = useCallback((email: string) => {
+    assertProfileChangeAllowed();
+    return provider.requestPasswordReset(email);
+  }, [provider, assertProfileChangeAllowed]);
+  const recoverPassword = useCallback((code: string, password: string) => {
+    assertProfileChangeAllowed();
+    return provider.recoverPassword(code, password);
+  }, [provider, assertProfileChangeAllowed]);
 
   const runtimeKey = effectiveSnapshot.state === "SIGNED_IN" || effectiveSnapshot.state === "OFFLINE_SESSION" ? `USER:${effectiveSnapshot.user?.id}` : `${effectiveSnapshot.state}:${authChoiceState}`;
   const userWaitingForMigration = !isolatedAuthCallback && (snapshot.state === "SIGNED_IN" || snapshot.state === "OFFLINE_SESSION") && snapshot.user && dataReadyUserId !== snapshot.user.id;
-  const runtimeChildren = (effectiveSnapshot.state === "UNKNOWN" && !isolatedAuthCallback) || userWaitingForMigration ? null : <Fragment key={runtimeKey}>{children}</Fragment>;
-  return <AuthContext.Provider value={{ ...effectiveSnapshot, signUp, signIn, signOut, confirmEmail, requestPasswordReset, recoverPassword, pendingLocalDataMigration, localDataImportNotice, localDataImportState, localDataImportReviewPending: reviewedLocalDataImport !== null, decideReviewedLocalDataImport, decideLocalDataMigration, localDataMigrationState, localDataMigrationCollisions, resolvePilotQualificationsConflict, authChoiceState, activateGuestMode }}>{runtimeChildren}</AuthContext.Provider>;
+  const choicePending = effectiveSnapshot.state === "SIGNED_OUT" && authChoiceState === "AUTH_CHOICE_PENDING";
+  let runtimeChildren: React.ReactNode = null;
+  if (authPath && (isolatedAuthCallback || choicePending || userWaitingForMigration)) {
+    runtimeChildren = authChildren;
+  } else if (effectiveSnapshot.state === "UNKNOWN") {
+    runtimeChildren = <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
+      <p role="status">{restoreFailed ? "Impossible de vérifier la session." : "Vérification de la session…"}</p>
+      {restoreFailed && <button type="button" className="rounded-full border px-6 py-3" onClick={() => {
+        setRestoreFailed(false);
+        setRestoreAttempt(value => value + 1);
+      }}>Réessayer</button>}
+    </main>;
+  } else if (choicePending) {
+    runtimeChildren = <ProfileChoice activateGuestMode={activateGuestMode} />;
+  } else if (!userWaitingForMigration) {
+    runtimeChildren = <Fragment key={runtimeKey}>{children}</Fragment>;
+  }
+  return <AuthContext.Provider value={{ ...effectiveSnapshot, signUp, signIn, signOut, confirmEmail, requestPasswordReset, recoverPassword, pendingLocalDataMigration, localDataImportNotice, localDataImportState, localDataImportReviewPending: reviewedLocalDataImport !== null, decideReviewedLocalDataImport, decideLocalDataMigration, localDataMigrationState, localDataMigrationCollisions, resolvePilotQualificationsConflict, authChoiceState, activateGuestMode, flightProtected, setFlightProtected, protectFlightStart }}>{runtimeChildren}</AuthContext.Provider>;
 }
 
 export function useBalloonAuth(): AuthContextValue {

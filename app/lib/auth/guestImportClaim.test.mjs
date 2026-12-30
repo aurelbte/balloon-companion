@@ -321,3 +321,17 @@ test('valid GPS session imports unchanged with finite numbers and unavailable nu
  assert.deepEqual(JSON.parse(env.storage.getItem(accountKey('A', FLIGHT_SESSION_KEY))), session);
  assert.equal(claims(env).length, 1); assert.equal((await run(env)).imported, 0);
 });
+
+test("une trace invitée exige la validation du lot avant import dans un compte", async () => {
+ const env = setup();
+ const source = env.factory.db(scopedIndexedDbName("GUEST", RECORDED_FLIGHT_DB_NAME));
+ const flight = { id: "guest-flight", points: [{ latitude: 48, longitude: 2, timestamp: 1 }] };
+ source.seed(RECORDED_FLIGHTS_STORE, flight);
+ const outbox = queue();
+ const result = await migrateGuestAndLegacyToUser({ ...env, userId: "A", deviceId: "D", outbox, requireGuestFlightApproval: true });
+ assert.equal(result.state, "REVIEW_REQUIRED");
+ assert.equal(outbox.values.length, 0);
+ assert.equal(claims(env).length, 0);
+ assert.deepEqual(source.rows(RECORDED_FLIGHTS_STORE), [flight]);
+ assert.ok(!(await env.factory.databases()).some(db => db.name === scopedIndexedDbName("USER:A", RECORDED_FLIGHT_DB_NAME)));
+});

@@ -29,6 +29,10 @@ export async function restoreAuthSnapshot(input: Readonly<{
   provider: AuthProvider;
   storage: KeyValueStorage;
   online: boolean;
+  isCurrent?: () => boolean;
+  // Le fournisseur peut différer la transition tant qu’un vol est actif.
+  persist?: boolean;
+  timeoutMs?: number;
 }>): Promise<AuthSnapshot> {
   const localUser = parseLocalUser(input.storage.getItem(LOCAL_AUTH_SESSION_STORAGE_KEY));
   if (!input.online) {
@@ -36,18 +40,28 @@ export async function restoreAuthSnapshot(input: Readonly<{
       ? { state: "OFFLINE_SESSION", user: localUser }
       : { state: "SIGNED_OUT", user: null };
   }
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const user = await input.provider.restoreSession();
+    const restoration = input.provider.restoreSession();
+    const user = input.timeoutMs === undefined ? await restoration : await Promise.race([
+      restoration,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("AUTH_RESTORE_TIMEOUT")), input.timeoutMs);
+      }),
+    ]);
+    if (input.isCurrent?.() === false) return { state: "UNKNOWN", user: null };
     if (!user) {
-      clearLocalAuthSession(input.storage);
+      if (input.persist !== false) clearLocalAuthSession(input.storage);
       return { state: "SIGNED_OUT", user: null };
     }
-    saveLocalAuthSession(input.storage, user);
+    if (input.persist !== false) saveLocalAuthSession(input.storage, user);
     return { state: "SIGNED_IN", user };
   } catch {
     return localUser
       ? { state: "OFFLINE_SESSION", user: localUser }
-      : { state: "SIGNED_OUT", user: null };
+      : { state: "UNKNOWN", user: null };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

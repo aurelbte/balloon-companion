@@ -25,12 +25,13 @@ test("SIGNED_IN et OFFLINE_SESSION affichent l'identité et la déconnexion", ()
 
 test("UNKNOWN reste neutre pendant restoreSession et évite le flash SIGNED_OUT", () => {
   assert.match(context, /useState<AuthSnapshot>\(UNKNOWN_AUTH_SNAPSHOT\)/);
-  assert.match(context, /restoreAuthSnapshot\([\s\S]*\.then\(\(restored\) => \{ if \(active\) \{ setRuntimeAuthSnapshot\(restored\); setSnapshot\(restored\); \} \}\)/);
+  assert.match(context, /await restoreAuthSnapshot\([\s\S]*if \(isCurrent\(\)\) applyRestored\(restored\);/);
   assert.match(menu, /auth\.state === "UNKNOWN" \? \([\s\S]*Vérification de la session/);
   assert.match(account, /auth\.state === "UNKNOWN" \? \([\s\S]*Vérification de la session/);
 });
 
 test("signOut passe à SIGNED_OUT sans API de suppression métier", () => {
-  assert.match(context, /await provider\.signOut\(\);[\s\S]*clearLocalAuthSession\(window\.localStorage\);[\s\S]*setSnapshot\(\{ state: "SIGNED_OUT", user: null \}\)/);
+  assert.match(context, /await provider\.signOut\(\);[\s\S]*return \{ state: "SIGNED_OUT", user: null \}/);
+  assert.match(context, /restored\.state === "SIGNED_OUT"\) \{\s*clearLocalAuthSession\(window\.localStorage\)/);
   assert.doesNotMatch(context, /localStorage\.clear|indexedDB\.deleteDatabase|clearFlights|clearBalloons|clearDocuments|clearPreferences|clearDeviceIdentity/i);
 });
