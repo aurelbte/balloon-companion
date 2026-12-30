@@ -21,7 +21,7 @@ import RenameFlightDialog from "./RenameFlightDialog";
 import styles from "../../journal/Journal.module.css";
 import { deleteRecordedJournalFlight, migrateCompletedRecordedFlightsToJournal, persistJournalFlightCustomTitle } from "../../lib/flightCompletionStorage";
 import { compareJournalFlightsMostRecentFirst, journalFlightsForMode } from "../../lib/realFlightJournal";
-import { buildFactualFlightLabel, getJournalFlightDisplayTitle } from "../../lib/journalFlightTitle";
+import { automaticLabel, buildFactualFlightLabel, getJournalFlightDisplayTitle } from "../../lib/journalFlightTitle";
 import { useJournalCardSwipe } from "../../hooks/useJournalCardSwipe";
 import { useUnitPreferences } from "../../contexts/UnitPreferencesContext";
 import { formatFlightDistance, kilometresToNauticalMiles } from "../../lib/unitPreferences";
@@ -207,7 +207,7 @@ function InteractiveFlightCard({
           <div className={styles.thumbnail}>
           <JournalTraceThumbnail
             flight={flight}
-            label={`Miniature de la trace ${flight.departure} vers ${flight.arrival}`}
+            label={`Miniature de la trace ${automaticLabel(flight.departure)} vers ${automaticLabel(flight.arrival)}`}
           />
           </div>
         </div>
@@ -290,11 +290,11 @@ export default function JournalFlightList() {
     [allFlights, demoState.deletedFlightIds],
   );
   const departureTerrains = useMemo(
-    () => [...new Set(availableFlights.map((flight) => flight.departure))].sort(),
+    () => [...new Set(availableFlights.map((flight) => automaticLabel(flight.departure)))].sort(),
     [availableFlights],
   );
   const arrivalTerrains = useMemo(
-    () => [...new Set(availableFlights.map((flight) => flight.arrival))].sort(),
+    () => [...new Set(availableFlights.map((flight) => automaticLabel(flight.arrival)))].sort(),
     [availableFlights],
   );
   const balloons = useMemo(
@@ -321,7 +321,7 @@ export default function JournalFlightList() {
       const displayName =
         demoState.customNames[flight.id] ?? getJournalFlightDisplayTitle(flight);
       const searchable = normalizeSearch(
-        [displayName, flight.departure, flight.arrival, flight.date, flight.balloonRegistration].join(" "),
+        [displayName, automaticLabel(flight.departure), automaticLabel(flight.arrival), flight.date, flight.balloonRegistration].join(" "),
       );
       return !normalizedQuery || searchable.includes(normalizedQuery);
     })
@@ -332,8 +332,8 @@ export default function JournalFlightList() {
       if (terrain === "all") return true;
       const [direction, value] = terrain.split(":");
       return direction === "departure"
-        ? flight.departure === value
-        : flight.arrival === value;
+        ? automaticLabel(flight.departure) === value
+        : automaticLabel(flight.arrival) === value;
     })
     .filter((flight) => balloon === "all" || flight.balloonRegistration === balloon)
     .filter((flight) => matchesDuration(flight.durationMinutes, duration))

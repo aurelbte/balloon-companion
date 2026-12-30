@@ -143,8 +143,8 @@ test("Un vol invité de trois secondes déclenche GeoNames et la reprise locale 
     });
   t.mock.method(searchLocalities, "nearest", lookup.nearest);
   const result = await resolveRecordedFlightLocations(flight);
-  assert.equal(result.startLocationLabel, "Proximité de Wasquehal");
-  assert.equal(result.endLocationLabel, "Proximité de Wasquehal");
+  assert.equal(result.startLocationLabel, "Wasquehal");
+  assert.equal(result.endLocationLabel, "Wasquehal");
   assert.deepEqual(result.points, flight.points);
   assert.match(read("../layout.tsx"), /<FlightLocationRetry \/>[\s\S]*!TERRAIN_LOCAL_PREVIEW.*CloudSyncRuntime/);
 });

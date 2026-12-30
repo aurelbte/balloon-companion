@@ -33,7 +33,7 @@ export async function resolveRecordedFlightLocations(
         nearest(point, () => active),
         new Promise<undefined>(done => { timer = setTimeout(() => done(undefined), timeoutMs); }),
       ]);
-      return name ? "Proximité de " + name : label;
+      return name || label;
     } catch { return label; }
     finally { active = false; clearTimeout(timer); }
   }

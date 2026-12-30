@@ -17,7 +17,7 @@ function recorded() {
 test("Proximité locale et persistance du titre, sans modifier la trace", async () => {
   const original = recorded();
   const resolved = await resolveRecordedFlightLocations(original, "Boeschepe", async () => "Houtkerque");
-  assert.equal(resolved.generatedTitle, "Boeschepe → Proximité de Houtkerque");
+  assert.equal(resolved.generatedTitle, "Boeschepe → Houtkerque");
   assert.deepEqual(resolved.points, original.points);
   const storage = new MemoryRecordedFlightStorage();
   await storage.completeFlight(resolved);
@@ -67,7 +67,7 @@ test("retry : seul le lieu inconnu est demandé, le terrain préparé reste cons
   });
   assert.deepEqual(requested, [recorded().points[1]]);
   assert.equal(result.startLocationLabel, "Bondues");
-  assert.equal(result.endLocationLabel, "Proximité de Mérignies");
+  assert.equal(result.endLocationLabel, "Mérignies");
   await resolveRecordedFlightLocations(result, undefined, async () => assert.fail("Aucun lieu inconnu"));
 });
 

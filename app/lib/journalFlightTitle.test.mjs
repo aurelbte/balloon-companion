@@ -55,3 +55,11 @@ test("Les deux champs reprennent les lieux sans découper un ancien titre libre"
   assert.deepEqual(editableFlightLocations(flight, title), { departure: "Bondues", arrival: "Croix", legacyTitle: undefined });
   assert.equal(getJournalFlightDisplayTitle(withoutCustomFlightTitle({ ...flight, customTitle: title })), "LFQQ → Mérignies");
 });
+
+test("les anciens libellés automatiques sont raccourcis sans toucher au titre personnalisé", () => {
+  const old = { ...flight, departure: "Proximité de Lille", arrival: "Proximité de Croix",
+    generatedTitle: "Proximité de Lille → Proximité de Croix" };
+  assert.equal(buildGeneratedFlightTitle(old), "Lille → Croix");
+  assert.equal(getJournalFlightDisplayTitle(old), "Lille → Croix");
+  assert.equal(getJournalFlightDisplayTitle({ ...old, customTitle: old.generatedTitle }), old.generatedTitle);
+});
