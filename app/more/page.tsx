@@ -61,6 +61,13 @@ export default function MorePage() {
     <Link href="/more/friends" className={styles.card}><Users size={20} aria-hidden="true" /><div className={styles.cardContent}><h2>Amis</h2><p>Demandes et contacts Balloon Companion</p></div><ChevronRight size={18} aria-hidden="true" /></Link>
     <Link href="/more/profile/balloons" className={styles.card}><div><h2>Mes ballons</h2><p>Matériel utilisé dans Balloon Companion</p></div><ChevronRight size={18} aria-hidden="true" /></Link>
     <Link href="/more/settings" className={styles.card}><div><h2>Réglages</h2><p>Comportement de l’application</p></div><ChevronRight size={18} aria-hidden="true" /></Link>
+    <Link href="/more/whats-new" className={styles.card}>
+      <div className={styles.cardContent}>
+        <h2>Nouveautés</h2>
+        <p>Les dernières améliorations de Balloon Companion</p>
+      </div>
+      <ChevronRight size={18} aria-hidden="true" />
+    </Link>
     <section className={styles.syncNow} aria-live="polite">
       <button type="button" disabled={verdict.state === "SYNCING" || auth.state !== "SIGNED_IN"} onClick={() => void handleSynchronizeNow()}>
         <RefreshCw size={19} aria-hidden="true" className={verdict.state === "SYNCING" ? styles.syncingIcon : undefined} />
