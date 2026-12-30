@@ -285,6 +285,12 @@ export default function FlightPage() {
   });
   const airspaces = airspaceCoverage.airspaces;
 
+  useEffect(() => {
+    if (selectedAirspace && !airspaces.features.some(({ properties }) =>
+      properties.airspaceId === selectedAirspace.airspaceId
+    )) closeSelection();
+  }, [airspaces, selectedAirspace, closeSelection]);
+
   // Suivi du vol
   const {
     isTracking,

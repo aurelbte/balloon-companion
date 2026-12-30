@@ -17,6 +17,7 @@ import {
   resolveRenderedAirspaces,
   type RenderedAirspaceFeature,
 } from "../lib/airspaceSelection";
+import { bindAirspaceHighlight } from "../lib/airspaceHighlight";
 import { sortAirspacesForMapClick } from "../lib/airspaceMapSelection";
 import type {
   AirspaceFeatureCollection,
@@ -78,6 +79,7 @@ interface PreparationMapProps {
   showRelief?: boolean;
   showObstacles?: boolean;
   airspaces?: AirspaceFeatureCollection;
+  selectedAirspaceId?: string | null;
   recenterToken?: number;
   onAirspacesSelected?: (airspaces: AirspaceGeoJsonProperties[]) => void;
   onMapPress?: () => void;
@@ -232,6 +234,7 @@ export default function PreparationMap({
   showRelief = false,
   showObstacles = false,
   airspaces = EMPTY_AIRSPACES,
+  selectedAirspaceId = null,
   recenterToken = 0,
   onAirspacesSelected,
   onMapPress,
@@ -775,6 +778,11 @@ export default function PreparationMap({
       map.off("load", sync);
     };
   }, [airspaces, layers.aeronauticalMap, layers.airspaces]);
+
+  useEffect(() => {
+    if (!mapRef.current) return;
+    return bindAirspaceHighlight(mapRef.current, AIRSPACE_SOURCE, "analysis-trajectory-halo", selectedAirspaceId, layers.airspaces);
+  }, [initialLatitude, initialLongitude, mapTilerKey, selectedAirspaceId, layers.airspaces]);
 
   useEffect(() => {
     const element = container.current;

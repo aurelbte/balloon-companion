@@ -501,6 +501,12 @@ export default function MapPage() {
     viewport,
     explorationEnabled: viewport !== null,
   });
+  useEffect(() => {
+    if (selectedAirspace && !airspaceCoverage.airspaces.features.some(({ properties }) =>
+      properties.airspaceId === selectedAirspace.airspaceId
+    )) closeSelection();
+  }, [airspaceCoverage.airspaces, selectedAirspace, closeSelection]);
+
   const displayedTraces = useMemo(
     () =>
       traces.filter(
@@ -838,6 +844,7 @@ export default function MapPage() {
             showObstacles={showObstacles}
             recenterToken={recenterToken}
             airspaces={airspaceCoverage.airspaces}
+            selectedAirspaceId={selectedAirspace?.airspaceId ?? null}
             onAirspacesSelected={selectAirspaces}
             onMapPress={handleMapPress}
             onViewportChange={setViewport}

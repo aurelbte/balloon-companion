@@ -20,7 +20,6 @@ import type {
   AirspaceGeoJsonProperties,
 } from "../../lib/openaip";
 import {
-  AIRSPACE_MAP_PALETTE,
   AIRSPACE_RENDER_ORDER,
   getAirspaceCategoryStyle,
   getAirspaceVisualCategory,
@@ -28,6 +27,7 @@ import {
   prepareAirspacesForMap,
   type AirspaceVisualCategory,
 } from "../../lib/airspaceMapStyle";
+import { bindAirspaceHighlight } from "../../lib/airspaceHighlight";
 import { sortAirspacesForMapClick } from "../../lib/airspaceMapSelection";
 import {
   CURRENT_POSITION_MARKER_STYLE,
@@ -82,13 +82,10 @@ const SATELLITE_SOURCE_ID = "maptiler-satellite-source";
 const SATELLITE_LAYER_ID = "maptiler-satellite-layer";
 const PLAN_LAYER_ID = "osm-tiles";
 const AIRSPACES_SOURCE_ID = "airspaces-source";
-const AIRSPACES_SELECTED_FILL_LAYER_ID = "airspaces-selected-fill";
-const AIRSPACES_SELECTED_OUTLINE_LAYER_ID = "airspaces-selected-outline";
 const POWER_LINES_SOURCE_ID = "osm-power-lines-source";
 const POWER_LINES_CASING_LAYER_ID = "osm-power-lines-casing-layer";
 const POWER_LINES_LAYER_ID = "osm-power-lines-layer";
 const PLANNED_TRAJECTORIES_SOURCE_ID = "planned-trajectories-source";
-const NO_SELECTED_AIRSPACE_ID = "__no_selected_airspace__";
 const SATELLITE_FAILURE_MESSAGE = "Satellite indisponible — fond Plan restauré";
 const SATELLITE_ERROR_WINDOW_MS = 10_000;
 const SATELLITE_LOAD_TIMEOUT_MS = 12_000;
@@ -366,7 +363,6 @@ export default function FlightMap({
       ]),
     ),
   );
-  const selectedAirspaceIdRef = useRef(selectedAirspaceId);
   const showAirspacesRef = useRef(showAirspaces);
   const showPowerLinesRef = useRef(showPowerLines);
   const showObstaclesRef = useRef(showObstacles);
@@ -475,10 +471,6 @@ export default function FlightMap({
       );
     }
   }, [airspaces]);
-
-  useEffect(() => {
-    selectedAirspaceIdRef.current = selectedAirspaceId;
-  }, [selectedAirspaceId]);
 
   useEffect(() => {
     showAirspacesRef.current = showAirspaces;
@@ -832,47 +824,6 @@ export default function FlightMap({
             },
           });
         }
-      }
-
-      if (!map.current.getLayer(AIRSPACES_SELECTED_FILL_LAYER_ID)) {
-        map.current.addLayer({
-          id: AIRSPACES_SELECTED_FILL_LAYER_ID,
-          type: "fill",
-          source: AIRSPACES_SOURCE_ID,
-          filter: [
-            "==",
-            ["get", "airspaceId"],
-            selectedAirspaceIdRef.current ?? NO_SELECTED_AIRSPACE_ID,
-          ],
-          layout: {
-            visibility: showAirspacesRef.current ? "visible" : "none",
-          },
-          paint: {
-            "fill-color": AIRSPACE_MAP_PALETTE.SELECTED,
-            "fill-opacity": 0.2,
-          },
-        });
-      }
-
-      if (!map.current.getLayer(AIRSPACES_SELECTED_OUTLINE_LAYER_ID)) {
-        map.current.addLayer({
-          id: AIRSPACES_SELECTED_OUTLINE_LAYER_ID,
-          type: "line",
-          source: AIRSPACES_SOURCE_ID,
-          filter: [
-            "==",
-            ["get", "airspaceId"],
-            selectedAirspaceIdRef.current ?? NO_SELECTED_AIRSPACE_ID,
-          ],
-          layout: {
-            visibility: showAirspacesRef.current ? "visible" : "none",
-          },
-          paint: {
-            "line-color": AIRSPACE_MAP_PALETTE.SELECTED,
-            "line-width": 3.2,
-            "line-opacity": 1,
-          },
-        });
       }
 
       addBourrousFlightZone(map.current);
@@ -1262,8 +1213,6 @@ export default function FlightMap({
 
     for (const layerId of [
       ...AIRSPACE_BASE_LAYER_IDS,
-      AIRSPACES_SELECTED_FILL_LAYER_ID,
-      AIRSPACES_SELECTED_OUTLINE_LAYER_ID,
     ]) {
       if (map.current.getLayer(layerId)) {
         map.current.setLayoutProperty(
@@ -1276,23 +1225,9 @@ export default function FlightMap({
   }, [styledAirspaces, showAirspaces]);
 
   useEffect(() => {
-    if (!map.current || !sourceRef.current) return;
-
-    const filter: maplibregl.FilterSpecification = [
-      "==",
-      ["get", "airspaceId"],
-      selectedAirspaceId ?? NO_SELECTED_AIRSPACE_ID,
-    ];
-
-    for (const layerId of [
-      AIRSPACES_SELECTED_FILL_LAYER_ID,
-      AIRSPACES_SELECTED_OUTLINE_LAYER_ID,
-    ]) {
-      if (map.current.getLayer(layerId)) {
-        map.current.setFilter(layerId, filter);
-      }
-    }
-  }, [selectedAirspaceId]);
+    if (!map.current) return;
+    return bindAirspaceHighlight(map.current, AIRSPACES_SOURCE_ID, POWER_LINES_CASING_LAYER_ID, selectedAirspaceId, showAirspaces);
+  }, [mapTilerKey, selectedAirspaceId, showAirspaces]);
 
   // Mettre à jour la position du marqueur et centrer la carte
   useEffect(() => {
