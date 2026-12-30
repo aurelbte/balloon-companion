@@ -18,7 +18,7 @@ const releases = [
   {
     date: "2026-12-30",
     title: "Un repère pour les arrivées inconnues",
-    text: "Après le vol, le carnet peut indiquer « Proximité de » suivi du nom d’une localité proche. Vos titres personnalisés et les lieux déjà renseignés sont conservés.",
+    text: "Après le vol, le carnet peut afficher directement le nom d’une localité proche du départ ou de l’arrivée. Ces indications sont approximatives. Vos titres personnalisés et les lieux déjà renseignés sont conservés.",
   },
   {
     date: "2026-12-28",

@@ -40,13 +40,17 @@ export function formatJournalTakeoffTime(startedAt: number, timeZone?: string): 
   }).format(startedAt);
 }
 
+export function automaticLabel(value: string) {
+  return value.replace(/^Proximité de /, "");
+}
+
 export function buildGeneratedFlightTitle({
   departure,
   arrival,
 }: Pick<JournalFlight, "departure" | "arrival">): string {
   const from = clean(departure) ?? UNKNOWN_DEPARTURE;
   const to = clean(arrival) ?? UNKNOWN_ARRIVAL;
-  return `${from} → ${to}`;
+  return `${automaticLabel(from)} → ${automaticLabel(to)}`;
 }
 
 export function buildFactualFlightLabel(flight: Pick<JournalFlight, "departure" | "arrival" | "takeoffTime">): string {
@@ -54,7 +58,9 @@ export function buildFactualFlightLabel(flight: Pick<JournalFlight, "departure" 
 }
 
 export function getJournalFlightDisplayTitle(flight: JournalFlight): string {
-  return clean(flight.customTitle) ?? clean(flight.generatedTitle) ?? buildGeneratedFlightTitle(flight);
+  const generated = clean(flight.generatedTitle);
+  return clean(flight.customTitle) ??
+    (generated ? generated.split(" → ").map(automaticLabel).join(" → ") : buildGeneratedFlightTitle(flight));
 }
 
 export function withoutCustomFlightTitle<T extends JournalFlight>(flight: T): T {
@@ -69,5 +75,5 @@ export function editableFlightLocations(flight: Pick<JournalFlight, "departure" 
   if (parts.length === 2 && parts.every(Boolean)) {
     return { departure: parts[0], arrival: parts[1], legacyTitle: undefined };
   }
-  return { departure: flight.departure, arrival: flight.arrival, legacyTitle: title };
+  return { departure: automaticLabel(flight.departure), arrival: automaticLabel(flight.arrival), legacyTitle: title };
 }

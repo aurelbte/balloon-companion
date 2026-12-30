@@ -35,7 +35,7 @@ for (const failed of ["start", "end"]) test(`Échec ${failed}, l’autre nom est
     return place === "start" ? "Bondues" : "Mérignies";
   });
   assert.equal(resolved[failed === "start" ? "endLocationLabel" : "startLocationLabel"],
-    failed === "start" ? "Proximité de Mérignies" : "Proximité de Bondues");
+    failed === "start" ? "Mérignies" : "Bondues");
 });
 
 test("retry après offline : noms persistés, tous les champs Journal alignés, notes conservées", async t => {
@@ -47,9 +47,9 @@ test("retry après offline : noms persistés, tous les champs Journal alignés, 
   t.mock.method(searchLocalities, "nearest", async point => point.latitude === 50 ? "Bondues" : "Mérignies");
   await enrichRecordedFlightLocations(original, storage);
   const saved = await storage.getFlight(original.id), journal = loadFlightCompletionState().journalFlights[0];
-  assert.equal(saved.startLocationLabel, "Proximité de Bondues"); assert.equal(saved.endLocationLabel, "Proximité de Mérignies");
-  assert.equal(journal.departure, "Proximité de Bondues"); assert.equal(journal.startLocationLabel, "Proximité de Bondues");
-  assert.equal(journal.arrival, "Proximité de Mérignies"); assert.equal(journal.endLocationLabel, "Proximité de Mérignies");
+  assert.equal(saved.startLocationLabel, "Bondues"); assert.equal(saved.endLocationLabel, "Mérignies");
+  assert.equal(journal.departure, "Bondues"); assert.equal(journal.startLocationLabel, "Bondues");
+  assert.equal(journal.arrival, "Mérignies"); assert.equal(journal.endLocationLabel, "Mérignies");
   assert.equal(journal.notes, "Note pilote"); assert.equal(journal.customTitle, "Mon titre");
 });
 
@@ -59,11 +59,11 @@ test("échec de sauvegarde Journal remonté ; nouvelle tentative sans refaire le
   t.mock.method(searchLocalities, "nearest", async point => point.latitude === 50 ? "Bondues" : "Mérignies");
   b.fail(true);
   await assert.rejects(enrichRecordedFlightLocations(original, storage), /sauvegarde dans le Journal/);
-  assert.equal((await storage.getFlight(original.id)).endLocationLabel, "Proximité de Mérignies");
+  assert.equal((await storage.getFlight(original.id)).endLocationLabel, "Mérignies");
   b.fail(false);
   t.mock.method(searchLocalities, "nearest", async () => assert.fail("Pas de nouvelle requête pour les lieux connus"));
   await enrichRecordedFlightLocations(original, storage);
-  assert.equal(loadFlightCompletionState().journalFlights[0].endLocationLabel, "Proximité de Mérignies");
+  assert.equal(loadFlightCompletionState().journalFlights[0].endLocationLabel, "Mérignies");
 });
 
 test("tentatives concurrentes : un seul enrichissement ; changement de compte : aucune écriture tardive", async t => {
@@ -103,7 +103,7 @@ test("retour réseau : scan des vols terminés, un seul passage et seulement l'a
   assert.equal(one, two);
   await one;
   assert.equal(scans, 1); assert.equal(calls, 1);
-  assert.equal(loadFlightCompletionState().journalFlights[0].arrival, "Proximité de Mérignies");
+  assert.equal(loadFlightCompletionState().journalFlights[0].arrival, "Mérignies");
 });
 
 test("le composant déclenche la reprise à l'ouverture, online et retour visible, puis nettoie ses listeners", async t => {

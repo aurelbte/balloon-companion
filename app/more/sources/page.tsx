@@ -17,6 +17,7 @@ export default function SourcesPage() {
           {" "}(cities500, France, Belgique, Maroc et découpages administratifs).
         </p>
         <p>Balloon Companion a filtré les lieux, normalisé les noms, sélectionné des alias et réparti les données par zone de recherche.</p>
+        <p>Dans le carnet, les lieux de départ et d’arrivée identifiés automatiquement sont approximatifs. Ils indiquent une localité proche du point GPS, sans garantir la commune exacte.</p>
         <h2>Aérodromes</h2>
         <p>
           <a href="https://ourairports.com/data/">OurAirports</a>, données du domaine public.

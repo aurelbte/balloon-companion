@@ -9,7 +9,7 @@ import type { JournalFlight } from "../../lib/journalMockData";
 import styles from "../../journal/Journal.module.css";
 import JournalFlightMap from "./JournalFlightMap";
 import JournalFlightTitle from "./JournalFlightTitle";
-import { buildFactualFlightLabel } from "../../lib/journalFlightTitle";
+import { buildFactualFlightLabel, buildGeneratedFlightTitle } from "../../lib/journalFlightTitle";
 import { exportBcFlight } from "../../lib/bcFlightExport";
 import { IndexedDbRecordedFlightStorage } from "../../lib/recordedFlightStorage";
 import { persistJournalFlightNotes } from "../../lib/flightCompletionStorage";
@@ -41,7 +41,7 @@ export default function JournalFlightDetail({ flightId, initialFlight }: { fligh
   const ids = [...new Set([...state.journalFlights.map(({ id }) => id), flight.id])];
   const completionFlight = state.journalFlights.find(({ id }) => id === flight.id);
   const linkedAscension = state.officialAscensions.find(({ sourceFlightId }) => sourceFlightId === flight.id);
-  const routeName = `${flight.departure} → ${flight.arrival}`;
+  const routeName = buildGeneratedFlightTitle(flight);
   const factualName = buildFactualFlightLabel(flight);
   const loadExportFlight = async () => {
     const sourceFlightId = (flight as JournalFlight & { sourceFlightId?: string }).sourceFlightId ?? flight.id;
