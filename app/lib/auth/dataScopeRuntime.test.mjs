@@ -8,7 +8,7 @@ import {
   scopedBusinessStorageKey,
   scopedIndexedDbName,
   setRuntimeAuthSnapshot,
-  setRuntimeGuestModeActive,
+  setIsolatedPreviewScopeActive,
   writeScopedBusinessValue,
 } from "./dataScopeRuntime.ts";
 
@@ -21,7 +21,7 @@ function storage(entries = {}) {
 test("GUEST utilise son stockage propre et laisse le legacy intact", () => {
   const local = storage({ journal: "legacy" });
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   assert.equal(getRuntimeDataScope(), "GUEST");
   assert.equal(readScopedBusinessValue(local, "journal"), null);
   writeScopedBusinessValue(local, "journal", "guest-update");
@@ -36,7 +36,7 @@ test("GUEST utilise son stockage propre et laisse le legacy intact", () => {
 test("SIGNED_OUT reste sans scope avant le choix explicite du mode invité", () => {
   const local = storage({ journal: "legacy-secret" });
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   assert.equal(getRuntimeDataScope(), null);
   assert.equal(readScopedBusinessValue(local, "journal"), null);
   assert.equal(writeScopedBusinessValue(local, "journal", "interdit"), false);

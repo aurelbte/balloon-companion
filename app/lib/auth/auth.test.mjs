@@ -104,3 +104,12 @@ test("délai de restauration : priorité au compte local et aucune activation im
   await Promise.resolve();
   assert.deepEqual(JSON.parse(storage.getItem(LOCAL_AUTH_SESSION_STORAGE_KEY)), user);
 });
+
+test("un fournisseur sans session conserve le dernier compte connu pour la récupération locale", async () => {
+  const storage = memoryStorage();
+  saveLocalAuthSession(storage, user);
+  assert.deepEqual(await restoreAuthSnapshot({ provider: provider(null), storage, online: true }), { state: "OFFLINE_SESSION", user });
+  assert.deepEqual(await restoreAuthSnapshot({ provider: provider(null), storage, online: false }), { state: "OFFLINE_SESSION", user });
+  clearLocalAuthSession(storage);
+  assert.deepEqual(await restoreAuthSnapshot({ provider: provider(null), storage, online: false }), { state: "SIGNED_OUT", user: null });
+});

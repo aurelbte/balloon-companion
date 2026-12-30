@@ -7,7 +7,7 @@ import {
   savePreparationDraft,
 } from "./preparationDraftStorage.ts";
 import { PREPARATION_STORAGE_VERSION } from "./flightStorage.ts";
-import { guestBusinessStorageKey, scopedBusinessStorageKey, setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { guestBusinessStorageKey, scopedBusinessStorageKey, setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 
 function memoryStorage() {
   const values = new Map();
@@ -34,7 +34,7 @@ function validDraft(overrides = {}) {
 }
 
 const user = { id: "pilot-prepa", email: "pilot@example.com", firstName: "", lastName: "" };
-function activateGuest() { setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setRuntimeGuestModeActive(true); }
+function activateGuest() { setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setIsolatedPreviewScopeActive(true); }
 
 test("conserve un brouillon validé dans la session puis le supprime", () => {
   const sessionStorage = memoryStorage();
@@ -97,7 +97,7 @@ test("ignore un brouillon invalide", () => {
 test("USER avec LFQO puis GUEST neuf ne partage jamais le brouillon Prépa", () => {
   const sessionStorage = memoryStorage();
   globalThis.window = { sessionStorage };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user });
   const userDraft = validDraft();
   assert.equal(savePreparationDraft(userDraft), true);
@@ -110,7 +110,7 @@ test("USER avec LFQO puis GUEST neuf ne partage jamais le brouillon Prépa", () 
   assert.equal(savePreparationDraft(guestDraft), true);
   assert.equal(loadPreparationDraft()?.launchSite?.name, "Terrain invité");
 
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user });
   assert.deepEqual(loadPreparationDraft(), userDraft);
   assert.ok(sessionStorage.getItem(scopedBusinessStorageKey("USER:pilot-prepa", PREPARATION_DRAFT_STORAGE_KEY)));

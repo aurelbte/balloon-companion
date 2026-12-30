@@ -11,7 +11,7 @@ import {
 import { recordedFlightToJournalFlight } from "./realFlightJournal.ts";
 import {
   setRuntimeAuthSnapshot,
-  setRuntimeGuestModeActive,
+  setIsolatedPreviewScopeActive,
 } from "./auth/dataScopeRuntime.ts";
 
 function memoryStorage() {
@@ -25,7 +25,7 @@ function memoryStorage() {
 test("reconstruction exacte et idempotente d'une projection Journal manquante", async () => {
   globalThis.window = { localStorage: memoryStorage(), dispatchEvent: () => true };
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   const recorded = finalizeRecordedFlight(createRecordedFlight({ id: "flight-to-reconcile", startedAt: 1_000 }), 61_000);
   let reads = 0;
   const storage = { getFlight: async (id) => { reads += 1; return id === recorded.id ? recorded : null; } };
@@ -43,11 +43,11 @@ test("reconstruction exacte et idempotente d'une projection Journal manquante", 
 test("la reconstruction respecte les namespaces USER et GUEST", async () => {
   globalThis.window = { localStorage: memoryStorage(), dispatchEvent: () => true };
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   const recorded = finalizeRecordedFlight(createRecordedFlight({ id: "guest-flight", startedAt: 1_000 }), 61_000);
   await reconcileRecordedFlightJournalProjection(recorded.id, { getFlight: async () => recorded });
 
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "user-b", email: "b@example.test", firstName: "", lastName: "" } });
   const result = await reconcileRecordedFlightJournalProjection(recorded.id, { getFlight: async () => null });
 
@@ -65,7 +65,7 @@ test("l'ordre du tableau ne change jamais le vol résolu par son ID", () => {
 
 test("un scope indisponible ou changé pendant la lecture n'écrit aucune projection", async () => {
   globalThis.window = { localStorage: memoryStorage(), dispatchEvent: () => true };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "UNKNOWN", user: null });
   assert.equal((await reconcileRecordedFlightJournalProjection("flight", { getFlight: async () => null })).status, "SCOPE_UNAVAILABLE");
 
@@ -86,7 +86,7 @@ test("un scope indisponible ou changé pendant la lecture n'écrit aucune projec
 test("enrichissement des lieux préserve les décisions de complétion et les notes", async () => {
   globalThis.window = { localStorage: memoryStorage(), dispatchEvent: () => true };
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   const recorded = finalizeRecordedFlight(createRecordedFlight({ id: "enriched", startedAt: 1_000 }), 61_000);
   await reconcileRecordedFlightJournalProjection(recorded.id, { getFlight: async () => recorded });
   const state = loadFlightCompletionState();

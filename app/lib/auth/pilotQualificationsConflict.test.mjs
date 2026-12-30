@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { memoryFactory, memoryStorage } from "./guestImportTestHarness.mjs";
+import { memoryFactory, memoryStorage, approveReviewedImport } from "./guestImportTestHarness.mjs";
 import { guestBusinessStorageKey, scopedBusinessStorageKey, setRuntimeAuthSnapshot } from "./dataScopeRuntime.ts";
 import {
   GUEST_TO_USER_MIGRATION_KEY,
@@ -38,7 +38,7 @@ async function setup() {
   const manifest = await makeGuestManifest((await inspectGuestSources(storage, factory, () => {})).entries);
   await acquireGuestImportClaim(factory, manifest, "A", "D", () => {});
   storage.setItem(accountKey, JSON.stringify(state("CLOUD", [existingEvent])));
-  const report = await migrateGuestAndLegacyToUser({ userId: "A", deviceId: "D", storage, factory, outbox: { getScope: () => scope, enqueue: async value => ({ ...value, mutationId: "m" }) } });
+  const report = await approveReviewedImport({ userId: "A", deviceId: "D", storage, factory, outbox: { getScope: () => scope, enqueue: async value => ({ ...value, mutationId: "m" }) } }, migrateGuestAndLegacyToUser);
   assert.equal(report.state, "COMPLETE_WITH_COLLISIONS");
   const cloudSnapshot = cloud();
   const readCloudQualifications = async () => cloudSnapshot;

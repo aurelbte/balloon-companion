@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./dataScopeRuntime.ts";
 import { loadFlightCompletionState } from "../flightCompletionStorage.ts";
 import { loadBalloonRegistry } from "../balloonStorage.ts";
 import { loadFavoriteLaunchSites } from "../favoriteLaunchSites.ts";
@@ -20,7 +20,7 @@ test("GUEST neuf ignore toutes les données legacy et démarre réellement vide"
   });
   globalThis.window = { localStorage };
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
 
   const completion = loadFlightCompletionState();
   assert.deepEqual(completion.openingBalance, { confirmed: true, ascensions: 0, officialDurationMinutes: 0 });

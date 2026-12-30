@@ -7,8 +7,8 @@ import styles from "../More.module.css";
 const releases = [
   {
     date: "2026-12-30",
-    title: "Retrouvez le mode invité après une actualisation",
-    text: "Si vous ouvrez directement Prépa, Vol ou le carnet, BC vous propose de vous connecter ou de continuer en invité. Votre choix invité est conservé quand vous actualisez la page dans le même onglet. Pendant un vol, BC garde le profil de départ jusqu’à l’enregistrement de la trace.",
+    title: "Votre compte pilote protège vos vols",
+    text: "Connectez-vous une première fois sur cet appareil. En vol, BC continue d’enregistrer votre trace localement si la connexion se coupe. Vos anciennes données restent sur l’appareil et leur import nécessite votre accord.",
   },
   {
     date: "2026-12-30",

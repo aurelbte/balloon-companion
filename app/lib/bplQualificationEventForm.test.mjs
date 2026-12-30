@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 import { emptyBplEventDraft, linkBplEventToAscension, updateLinkedBplEventProof, upsertHistoricalBplEvent, upsertInitialBplIssuance } from "./bplQualificationEventForm.ts";
 import { defaultOfficialAscensionInput } from "./flightCompletion.ts";
 import { createEmptyQualificationProfile } from "./pilotQualifications.ts";
@@ -65,7 +65,7 @@ test("modifier une preuve liée conserve UUID, lien, date du vol et marqueur de 
 test("GUEST conserve et modifie un événement historique après rechargement", () => {
   const local = storage();
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   const created = upsertHistoricalBplEvent([], "PROFICIENCY_CHECK_BPL", { dateIso: "2025-07-01", personName: "FE Un", notes: "", classId: "HOT_AIR_BALLOON", groupId: "A" }, undefined, options);
   assert.equal(created.ok, true);
   const profile = { ...createEmptyQualificationProfile(), configured: true, licenceType: "BPL" };
@@ -80,7 +80,7 @@ test("GUEST conserve et modifie un événement historique après rechargement", 
 
 test("USER conserve localement une preuve BPL", () => {
   const local = storage();
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "phase-7b", email: "pilot@example.com", firstName: "", lastName: "" } });
   const created = upsertHistoricalBplEvent([], "TRAINING_FLIGHT_BPL", { dateIso: "2025-06-12", personName: "FI Local", notes: "", classId: "HOT_AIR_BALLOON", groupId: "C" }, undefined, options);
   assert.equal(created.ok, true);

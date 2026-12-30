@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import ts from "typescript";
 import * as persistence from "./flightCompletionStorage.ts";
 import { createEmptyFlightCompletionState, createDemoCompletionJournalFlight, defaultOfficialAscensionInput } from "./flightCompletion.ts";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 const require = createRequire(import.meta.url);
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 
@@ -19,11 +19,11 @@ function browser(t) {
   const win = new EventTarget();
   Object.assign(win, { localStorage, sessionStorage, location: { search: "" }, setTimeout: (...args) => setTimeout(...args), clearTimeout: (...args) => clearTimeout(...args) });
   globalThis.window = win;
-  t.after(() => { delete globalThis.window; setRuntimeGuestModeActive(false); });
+  t.after(() => { delete globalThis.window; setIsolatedPreviewScopeActive(false); });
   const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: true } });
   t.after(() => previousNavigator ? Object.defineProperty(globalThis, "navigator", previousNavigator) : delete globalThis.navigator);
-  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setRuntimeGuestModeActive(true);
+  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setIsolatedPreviewScopeActive(true);
   return { localStorage, sessionStorage };
 }
 const flightState = () => ({ ...createEmptyFlightCompletionState(), journalFlights: [{ ...createDemoCompletionJournalFlight(), id: "real", sourceFlightId: "real", logbookStatus: "CARNET_PENDING" }], officialAscensions: [] });
@@ -203,7 +203,7 @@ test("projection Journal non persistée à l'ouverture : erreur réessayable, au
 
 test("finalisation après rechargement invité : vol local accessible après restauration du profil", async (t) => {
   const hooks = dispatcher(); t.after(() => hooks.unmount()); browser(t);
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   const state = flightState(), navigations = [];
   const Page = loadComponent("../flight/complete/page.tsx", {
     react: hooks.react,

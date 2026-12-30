@@ -18,6 +18,9 @@ export type GuestToUserMigrationCollision = Readonly<{ domain: string; entityId:
 export type GuestToUserMigrationReport = Readonly<{
   state: "COMPLETE" | "COMPLETE_WITH_COLLISIONS" | "CLAIMED_OTHER" | "REVIEW_REQUIRED" | "IMPORT_BLOCKED" | "OBSOLETE" | "SOURCE_CHANGED" | "DEFERRED";
   manifestId?: string;
+  entryCount?: number;
+  activeFlights?: number;
+  retainedSources?: number;
   imported: number;
   collisions: readonly GuestToUserMigrationCollision[];
   completedDomains: readonly string[];
@@ -258,7 +261,7 @@ async function hasHistoricalEvidence(storage: Storage, factory: IDBFactory, mani
   return false;
 }
 
-export async function migrateGuestAndLegacyToUser(input: Readonly<{ userId: string; deviceId: string; storage: Storage; factory?: IDBFactory; outbox?: MigrationOutbox; signal?: AbortSignal; requireGuestFlightApproval?: boolean }>): Promise<GuestToUserMigrationReport> {
+export async function migrateGuestAndLegacyToUser(input: Readonly<{ userId: string; deviceId: string; storage: Storage; factory?: IDBFactory; outbox?: MigrationOutbox; signal?: AbortSignal; approvedManifestId?: string }>): Promise<GuestToUserMigrationReport> {
   const scope = `USER:${input.userId}` as const, generation = getRuntimeDataScopeGeneration();
   const assertCurrent = () => {
     if (input.signal?.aborted || getRuntimeDataScope() !== scope || getRuntimeDataScopeGeneration() !== generation) throw new Error("IMPORT_OBSOLETE");
@@ -268,6 +271,7 @@ export async function migrateGuestAndLegacyToUser(input: Readonly<{ userId: stri
     imported: 0, collisions: [], completedDomains: [],
   });
   let manifest: GuestImportManifest;
+  let retainedSources = 0;
   let accountCollisions: GuestToUserMigrationCollision[] = [];
   try {
     assertCurrent();
@@ -276,10 +280,15 @@ export async function migrateGuestAndLegacyToUser(input: Readonly<{ userId: stri
     const stored = markers(input.storage);
     accountCollisions = Object.values(stored).filter(marker => marker.userId === input.userId && claims.some(claim => claim.userId === input.userId && claim.id === marker.manifestId)).flatMap(marker => marker.collisions);
     accountCollisions = accountCollisions.filter((collision, index, all) => all.findIndex(item => item.domain === collision.domain && item.entityId === collision.entityId && item.source === collision.source) === index);
+    const inspection = await inspectGuestSources(input.storage, input.factory, assertCurrent);
+    retainedSources = inspection.retainedSources;
+    if (inspection.activeFlights) return { ...report("REVIEW_REQUIRED"), activeFlights: inspection.activeFlights };
     const resumable = claims.find(claim => claim.userId === input.userId && !stored[markerId(input.userId, input.deviceId, claim.id)]?.completedAt);
-    if (resumable) manifest = resumable.manifest;
-    else {
-      const inspection = await inspectGuestSources(input.storage, input.factory, assertCurrent);
+    if (resumable) {
+      manifest = resumable.manifest;
+      if (resumable.deviceId !== input.deviceId) return report("IMPORT_BLOCKED");
+      // A partial import resumes only the frozen, previously claimed values after new consent.
+    } else {
       const occupied = new Set(claims.flatMap(claim => claim.manifest.entries.map(e => e.identity)));
       const available = inspection.entries.filter(e => !occupied.has(e.identity));
       if (!available.length) {
@@ -289,22 +298,20 @@ export async function migrateGuestAndLegacyToUser(input: Readonly<{ userId: stri
           const previous = stored[markerId(input.userId, input.deviceId, completedClaim.id)];
           return previous ? { state: accountCollisions.length ? "COMPLETE_WITH_COLLISIONS" : "COMPLETE", imported: 0, collisions: accountCollisions, completedDomains: previous.completedDomains, manifestId: completedClaim.id } : report("COMPLETE");
         }
-        return report(inspection.state === "EMPTY_VALID" ? "COMPLETE" : "CLAIMED_OTHER");
+        return { ...report(inspection.state === "EMPTY_VALID" ? "COMPLETE" : "CLAIMED_OTHER"), retainedSources };
       }
       manifest = await makeGuestManifest(available); assertCurrent();
-      const decision = getLocalDataMigrationDecision(input.storage, input.userId, input.deviceId, manifest.id);
-      const guestFlight = input.requireGuestFlightApproval && manifest.entries.some(entry =>
-        entry.source === "GUEST" && (entry.kind === "flight" || entry.kind === "journal" || entry.key === FLIGHT_SESSION_KEY)
-      );
-      if (guestFlight && decision?.decision !== "MIGRATION_DEFERRED" &&
-          (decision?.decision !== "MIGRATION_APPROVED" || decision.manifestId !== manifest.id)) {
-        return { ...report("REVIEW_REQUIRED"), manifestId: manifest.id };
-      }
-      if (await hasHistoricalEvidence(input.storage, input.factory, manifest, inspection.names, claims, assertCurrent)) {
-        if (decision?.decision === "MIGRATION_DEFERRED") return { ...report("DEFERRED"), manifestId: manifest.id };
-        if (decision?.decision !== "MIGRATION_APPROVED") return { ...report("REVIEW_REQUIRED"), manifestId: manifest.id };
-      }
-      if (decision?.decision === "MIGRATION_DEFERRED") return { ...report(decision.manifestId === manifest.id ? "DEFERRED" : "REVIEW_REQUIRED"), manifestId: manifest.id };
+    }
+    const decision = getLocalDataMigrationDecision(input.storage, input.userId, input.deviceId, manifest.id);
+    if (decision?.decision === "MIGRATION_DEFERRED" && decision.manifestId === manifest.id) return { ...report("DEFERRED"), manifestId: manifest.id, entryCount: manifest.entries.length, retainedSources };
+    if (input.approvedManifestId && input.approvedManifestId !== manifest.id) return report("SOURCE_CHANGED");
+    if (input.approvedManifestId !== manifest.id || decision?.decision !== "MIGRATION_APPROVED" ||
+          decision.manifestId !== manifest.id) {
+      return { ...report("REVIEW_REQUIRED"), manifestId: manifest.id, entryCount: manifest.entries.length, retainedSources };
+    }
+    if (!resumable) {
+      // Preserve the existing cross-account history checks even after explicit consent.
+      await hasHistoricalEvidence(input.storage, input.factory, manifest, inspection.names, claims, assertCurrent);
       const verified = await inspectGuestSources(input.storage, input.factory, assertCurrent);
       if (verified.signature !== inspection.signature) return report("SOURCE_CHANGED");
       const acquired = await acquireGuestImportClaim(input.factory, manifest, input.userId, input.deviceId, assertCurrent);
@@ -315,8 +322,10 @@ export async function migrateGuestAndLegacyToUser(input: Readonly<{ userId: stri
       if (final.signature !== inspection.signature) return report("SOURCE_CHANGED");
     }
     assertCurrent();
-    const decision = getLocalDataMigrationDecision(input.storage, input.userId, input.deviceId, manifest.id);
-    if (decision?.decision === "MIGRATION_DEFERRED") return { ...report(decision.manifestId === manifest.id ? "DEFERRED" : "REVIEW_REQUIRED"), manifestId: manifest.id };
+    const approved = getLocalDataMigrationDecision(input.storage, input.userId, input.deviceId, manifest.id);
+    if (approved?.decision !== "MIGRATION_APPROVED" || approved.manifestId !== manifest.id) {
+      return { ...report("REVIEW_REQUIRED"), manifestId: manifest.id };
+    }
   } catch (error) { return report(error instanceof Error && error.message === "IMPORT_OBSOLETE" ? "OBSOLETE" : error instanceof Error && error.message === "SOURCE_OWNERSHIP_UNVERIFIABLE" ? "REVIEW_REQUIRED" : "IMPORT_BLOCKED"); }
   const outbox = input.outbox ?? new IndexedDbSyncOutboxStorage(scope);
   if (outbox.getScope && outbox.getScope() !== scope) return report("IMPORT_BLOCKED");
@@ -413,7 +422,7 @@ export async function migrateGuestAndLegacyToUser(input: Readonly<{ userId: stri
     assertCurrent();
     const marker = { manifestId: manifest.id, userId: input.userId, deviceId: input.deviceId, completedDomains: [...completed], collisions, ...(collisions.some(c => c.reason === "DUPLICATE_REGISTRATION") ? {} : { completedAt: new Date().toISOString() }) };
     saveMarker(input.storage, marker);
-    return { state: collisions.some(c => c.reason === "DUPLICATE_REGISTRATION") ? "REVIEW_REQUIRED" : collisions.length ? "COMPLETE_WITH_COLLISIONS" : "COMPLETE", imported, collisions, completedDomains: marker.completedDomains, manifestId: manifest.id };
+    return { state: collisions.some(c => c.reason === "DUPLICATE_REGISTRATION") ? "REVIEW_REQUIRED" : collisions.length ? "COMPLETE_WITH_COLLISIONS" : "COMPLETE", imported, collisions, completedDomains: marker.completedDomains, manifestId: manifest.id, retainedSources };
   } catch (error) {
     if (error instanceof Error && error.message === "IMPORT_OBSOLETE") return report("OBSOLETE");
     throw error;

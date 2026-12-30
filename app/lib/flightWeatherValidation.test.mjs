@@ -7,7 +7,7 @@ import { WEATHER_MODEL_REGISTRY } from "./weather/models.ts";
 import { saveWeatherAnalysis, saveFlightWeatherSnapshot, saveExportedPlannedTrajectories, DEFAULT_ANALYSIS_LAYERS } from "./trajectory/weatherAnalysisStorage.ts";
 import { saveTrajectoryAnalysisRequest } from "./trajectory/projectionStorage.ts";
 import { savePreparationDraft } from "./preparationDraftStorage.ts";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 
 function fixture() {
   const model = WEATHER_MODEL_REGISTRY.find(({ id }) => id === "arome");
@@ -129,8 +129,8 @@ test("Prépa → Carte → Vol avant départ : export chargé offline, ancienne 
   const localStorage = storage(), sessionStorage = storage();
   globalThis.window = { localStorage, sessionStorage };
   globalThis.localStorage = localStorage;
-  t.after(() => { delete globalThis.window; delete globalThis.localStorage; setRuntimeGuestModeActive(false); });
-  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setRuntimeGuestModeActive(true);
+  t.after(() => { delete globalThis.window; delete globalThis.localStorage; setIsolatedPreviewScopeActive(false); });
+  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setIsolatedPreviewScopeActive(true);
   t.mock.method(globalThis, "fetch", () => { throw new Error("No network must be used"); });
   const input = { ...fixture(), now: Date.parse("2026-09-10T05:15:00Z") };
   assert.ok(saveTrajectoryAnalysisRequest(input.request)); assert.ok(savePreparationDraft(input.preparation));
@@ -168,8 +168,8 @@ test("offline exact sans export : l'analyse suffit, un ancien snapshot ou un exp
   const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
   globalThis.window = { localStorage: storage, sessionStorage: storage };
   globalThis.localStorage = storage;
-  t.after(() => { delete globalThis.window; delete globalThis.localStorage; setRuntimeGuestModeActive(false); });
-  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setRuntimeGuestModeActive(true);
+  t.after(() => { delete globalThis.window; delete globalThis.localStorage; setIsolatedPreviewScopeActive(false); });
+  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setIsolatedPreviewScopeActive(true);
   t.mock.method(globalThis, "fetch", () => { throw new Error("Offline: aucun accès réseau"); });
   const input = fixture();
   assert.ok(saveTrajectoryAnalysisRequest(input.request));
@@ -221,9 +221,9 @@ function storedPreparationSession(t) {
   const storage = { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
   globalThis.window = { localStorage: storage, sessionStorage: storage };
   globalThis.localStorage = storage;
-  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setRuntimeGuestModeActive(true);
+  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setIsolatedPreviewScopeActive(true);
   startNewPreparationSession();
-  t.after(() => { startNewPreparationSession(); delete globalThis.window; delete globalThis.localStorage; setRuntimeGuestModeActive(false); });
+  t.after(() => { startNewPreparationSession(); delete globalThis.window; delete globalThis.localStorage; setIsolatedPreviewScopeActive(false); });
   const input = fixture();
   assert.ok(savePreparationDraft(input.preparation));
   assert.ok(saveTrajectoryAnalysisRequest(input.request));

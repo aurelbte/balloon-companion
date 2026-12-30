@@ -1,19 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import LegacyFlightRecovery from "../components/auth/LegacyFlightRecovery";
 import { useState } from "react";
 import { useBalloonAuth } from "../contexts/AuthContext";
 import {
-  AUTH_CONTINUE_ROUTE,
   AUTH_SIGN_IN_ROUTE,
   AUTH_SIGN_UP_ROUTE,
-  continueWithoutAccount,
 } from "../lib/auth/entry.ts";
 import styles from "./Auth.module.css";
 
 export default function AuthEntryPage() {
-  const router = useRouter();
   const auth = useBalloonAuth();
   const [signingOut, setSigningOut] = useState(false);
   const displayName = [auth.user?.firstName, auth.user?.lastName].filter(Boolean).join(" ");
@@ -42,17 +39,8 @@ export default function AuthEntryPage() {
           <div className={styles.actions}>
             <Link className={styles.primaryAction} href={AUTH_SIGN_UP_ROUTE}>Créer un compte</Link>
             <Link className={styles.secondaryAction} href={AUTH_SIGN_IN_ROUTE}>Se connecter</Link>
-            <button
-              className={styles.continueAction}
-              type="button"
-              onClick={() => {
-                continueWithoutAccount();
-                auth.activateGuestMode();
-                router.replace(AUTH_CONTINUE_ROUTE);
-              }}
-            >
-              Continuer sans compte
-            </button>
+            <Link href="/auth/forgot-password">Mot de passe oublié ?</Link>
+            <LegacyFlightRecovery />
           </div>
         ) : (
           <div className={styles.signedInAccount}>

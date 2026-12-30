@@ -6,7 +6,7 @@ import { useState } from "react";
 import NavigationBar from "../components/NavigationBar";
 import { synchronizeCloudNowThroughRuntimeController } from "../components/cloud/CloudSyncRuntime";
 import { useBalloonAuth } from "../contexts/AuthContext";
-import { AUTH_SIGN_IN_ROUTE, AUTH_SIGN_UP_ROUTE } from "../lib/auth/entry";
+import { AUTH_SIGN_IN_ROUTE } from "../lib/auth/entry";
 import { useCloudSyncVerdict } from "../lib/useCloudSyncVerdict.ts";
 import { CLOUD_SYNC_VERDICT_LABELS } from "../lib/cloudSyncVerdict.ts";
 import styles from "./More.module.css";
@@ -41,19 +41,12 @@ export default function MorePage() {
       {auth.flightProtected && <p role="status">Terminez ou récupérez le vol local avant de changer de profil.</p>}
       {auth.state === "UNKNOWN" ? (
         <p className={styles.authLoading}>Vérification de la session…</p>
-      ) : auth.state === "SIGNED_OUT" ? (
-        <div className={styles.accountActions}>
-          {!auth.flightProtected && <>
-            <Link href={AUTH_SIGN_UP_ROUTE}>Créer un compte</Link>
-            <Link href={AUTH_SIGN_IN_ROUTE}>Se connecter</Link>
-            <button type="button" onClick={auth.activateGuestMode}>Continuer sans compte</button>
-          </>}
-        </div>
       ) : (
         <div className={styles.accountIdentity}>
           {displayName && <strong>{displayName}</strong>}
           <span>{auth.user?.email}</span>
-          <em>{auth.state === "OFFLINE_SESSION" ? "Hors ligne" : "Connecté"}</em>
+          <em>{auth.state === "OFFLINE_SESSION" ? "Accès local · synchronisation suspendue" : "Connecté"}</em>
+          {auth.state === "OFFLINE_SESSION" && !auth.flightProtected && <Link href={AUTH_SIGN_IN_ROUTE}>Se reconnecter</Link>}
           <button type="button" disabled={signingOut || auth.flightProtected} onClick={() => void handleSignOut()}>
             {signingOut ? "Déconnexion…" : "Déconnexion"}
           </button>
@@ -78,6 +71,9 @@ export default function MorePage() {
       </div>
       <ChevronRight size={18} aria-hidden="true" />
     </Link>
+    {auth.localDataImportNotice && <Link href="/more/cloud-sync" className={styles.card}>
+      <div><h2>Données historiques sur cet appareil</h2><p>{auth.localDataImportNotice}</p></div>
+    </Link>}
     <section className={styles.syncNow} aria-live="polite">
       <button type="button" disabled={verdict.state === "SYNCING" || auth.state !== "SIGNED_IN"} onClick={() => void handleSynchronizeNow()}>
         <RefreshCw size={19} aria-hidden="true" className={verdict.state === "SYNCING" ? styles.syncingIcon : undefined} />

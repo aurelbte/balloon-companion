@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 import { loadWeatherPreferences, saveWeatherPreferences } from "./weatherPreferencesStorage.ts";
 
 const user = (id) => ({ id, email: `${id}@example.com`, firstName: "", lastName: "" });
@@ -14,7 +14,7 @@ test("persiste et restaure les préférences séparément pour USER et GUEST", (
   saveWeatherPreferences({ favoriteWeatherLocationId: "site-a", weatherModel: "arome_seamless" });
   assert.deepEqual(loadWeatherPreferences(), { favoriteWeatherLocationId: "site-a", weatherModel: "arome_seamless" });
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   assert.deepEqual(loadWeatherPreferences(), { favoriteWeatherLocationId: null, weatherModel: null });
   saveWeatherPreferences({ favoriteWeatherLocationId: "guest-site", weatherModel: "gfs_seamless" });
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("A") });

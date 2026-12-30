@@ -8,14 +8,21 @@ const USER_STORAGE_PREFIX = "balloon-companion-user-data-v1";
 // Il reste physiquement intact mais ne doit jamais être importé dans un nouveau GUEST.
 const GUEST_STORAGE_PREFIX = "balloon-companion-guest-data-v2";
 let activeSnapshot: AuthSnapshot = { state: "UNKNOWN", user: null };
-let guestModeActive = false;
+let isolatedPreviewActive = false;
 let scopeGeneration = 0;
 export function getRuntimeDataScopeGeneration(): number { return scopeGeneration; }
 
 export function setRuntimeAuthSnapshot(snapshot: AuthSnapshot): void { const previous = getRuntimeDataScope(); activeSnapshot = snapshot; if (previous !== getRuntimeDataScope()) { scopeGeneration += 1; invalidateCloudSyncVerdict(false, true); } }
-export function setRuntimeGuestModeActive(active: boolean): void { const previous = getRuntimeDataScope(); guestModeActive = active; if (previous !== getRuntimeDataScope()) { scopeGeneration += 1; invalidateCloudSyncVerdict(false, true); } }
+// Technical previews only. Historical data is read directly, never by activating this scope.
+export function setIsolatedPreviewScopeActive(active: boolean): void { const previous = getRuntimeDataScope(); isolatedPreviewActive = active; if (previous !== getRuntimeDataScope()) { scopeGeneration += 1; invalidateCloudSyncVerdict(false, true); } }
 export function getRuntimeAuthState(): AuthSnapshot["state"] { return activeSnapshot.state; }
-export function getRuntimeDataScope(): LocalDataScope | null { if (activeSnapshot.state === "UNKNOWN" || (activeSnapshot.state === "SIGNED_OUT" && !guestModeActive)) return null; return getCurrentDataScope(activeSnapshot); }
+export function getRuntimeDataScope(): LocalDataScope | null { if (activeSnapshot.state === "UNKNOWN") return null;
+  if (activeSnapshot.state === "SIGNED_OUT") return isolatedPreviewActive ? "GUEST" : null;
+  return getCurrentDataScope(activeSnapshot); }
+export function getRuntimeCloudScope(): `USER:${string}` | null {
+  return activeSnapshot.state === "SIGNED_IN" ? getCurrentDataScope(activeSnapshot) : null;
+}
+
 export function scopedBusinessStorageKey(scope: `USER:${string}`, legacyKey: string): string { return `${USER_STORAGE_PREFIX}:${encodeURIComponent(scope.slice(5))}:${legacyKey}`; }
 export function guestBusinessStorageKey(legacyKey: string): string { return `${GUEST_STORAGE_PREFIX}:${legacyKey}`; }
 export function scopedIndexedDbName(scope: LocalDataScope, legacyName: string): string { return scope === "GUEST" ? `${legacyName}:guest` : `${legacyName}:user:${encodeURIComponent(scope.slice(5))}`; }

@@ -142,3 +142,24 @@ test("USER switch et logout empêchent retrait/exécution sous un autre scope", 
   assert.equal(calls, 0);
   assert.equal((await storage.list()).length, 1);
 });
+
+test("une session locale expirée conserve la file sans transport jusqu’à réauthentification", async () => {
+  signedIn();
+  const storage = new MemoryFlightTrackQueueStorage();
+  await enqueueFlightTrackJob(storage, { scope, flightId: "offline-track", operation: "UPLOAD" });
+  const sent = [];
+  const input = { scope, storage, online: () => true, transport: {
+    upload: async id => { sent.push(id); }, download: async () => {}, cleanup: async () => {},
+  } };
+  setRuntimeAuthSnapshot({ state: "OFFLINE_SESSION", user: { id: "user-a" } });
+  await drainFlightTrackQueue(input);
+  assert.deepEqual(sent, []);
+  assert.equal((await storage.list()).length, 1);
+  signedIn("user-b");
+  await drainFlightTrackQueue(input);
+  assert.deepEqual(sent, []);
+  signedIn();
+  await drainFlightTrackQueue(input);
+  assert.deepEqual(sent, ["offline-track"]);
+  assert.equal((await storage.list()).length, 0);
+});

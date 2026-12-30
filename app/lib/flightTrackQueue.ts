@@ -1,6 +1,6 @@
 import { invalidateCloudSyncVerdict, invalidateCloudSyncObservation } from "./cloudSyncVerdict.ts";
 import type { LocalDataScope } from "./auth/dataScope.ts";
-import { getRuntimeDataScope, scopedIndexedDbName } from "./auth/dataScopeRuntime.ts";
+import { getRuntimeDataScope, getRuntimeCloudScope, scopedIndexedDbName } from "./auth/dataScopeRuntime.ts";
 
 export const FLIGHT_TRACK_QUEUE_DB_NAME = "balloon-companion-flight-track-queue-v1";
 export const FLIGHT_TRACK_QUEUE_STORE = "jobs";
@@ -167,7 +167,7 @@ export function drainFlightTrackQueue(input: Readonly<{
   const active = () => token.active && !input.signal?.aborted;
   const work = (async () => {
     const result = { state: "COMPLETED" as const, processed: 0, succeeded: 0, failed: 0, stoppedForUserSwitch: false };
-    const getScope = input.getScope ?? getRuntimeDataScope;
+    const getScope = input.getScope ?? getRuntimeCloudScope;
     const now = input.now ?? (() => new Date());
     if (getScope() !== input.scope || !(input.online ?? (() => navigator.onLine))()) return { ...result, stoppedForUserSwitch: getScope() !== input.scope };
     for (const job of await input.storage.list()) {

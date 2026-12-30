@@ -9,7 +9,7 @@ function parseLocalUser(raw: string | null): BalloonUser | null {
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== "object") return null;
     const user = value as Partial<BalloonUser>;
-    if (![user.id, user.email, user.firstName, user.lastName].every((field) => typeof field === "string")) return null;
+    if (![user.id, user.email, user.firstName, user.lastName].every((field) => typeof field === "string") || !user.id?.trim()) return null;
     return user as BalloonUser;
   } catch {
     return null;
@@ -51,8 +51,8 @@ export async function restoreAuthSnapshot(input: Readonly<{
     ]);
     if (input.isCurrent?.() === false) return { state: "UNKNOWN", user: null };
     if (!user) {
-      if (input.persist !== false) clearLocalAuthSession(input.storage);
-      return { state: "SIGNED_OUT", user: null };
+      // An expired cloud session is not an explicit local logout.
+      return localUser ? { state: "OFFLINE_SESSION", user: localUser } : { state: "SIGNED_OUT", user: null };
     }
     if (input.persist !== false) saveLocalAuthSession(input.storage, user);
     return { state: "SIGNED_IN", user };

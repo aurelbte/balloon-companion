@@ -6,12 +6,12 @@ import { GUEST_TO_USER_MIGRATION_KEY, migrateGuestAndLegacyToUser as protectedMi
 
 import { inspectGuestSources, makeGuestManifest } from "./guestImportManifest.ts";
 import { acquireGuestImportClaim } from "./guestImportClaim.ts";
-import { memoryFactory } from "./guestImportTestHarness.mjs";
+import { memoryFactory, approveReviewedImport } from "./guestImportTestHarness.mjs";
 const factories = new WeakMap();
 function migrateGuestAndLegacyToUser(input) {
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: input.userId } });
   if (!factories.has(input.storage)) factories.set(input.storage, memoryFactory());
-  return protectedMigration({ ...input, factory: factories.get(input.storage) });
+  return approveReviewedImport({ ...input, factory: factories.get(input.storage) }, protectedMigration);
 }
 
 function memoryStorage(entries = {}) { const values = new Map(Object.entries(entries)); return { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key), snapshot: () => Object.fromEntries(values) }; }
@@ -20,7 +20,7 @@ const scope = "USER:user-1";
 const key = (legacy) => scopedBusinessStorageKey(scope, legacy);
 const guest = (legacy) => guestBusinessStorageKey(legacy);
 
-test("premier login importe profil, préférences, ballons, Journal et ascensions sans supprimer GUEST", async () => {
+test("après consentement, importe profil, préférences, ballons, Journal et ascensions sans supprimer GUEST", async () => {
   const entries = {
     [guest("balloon-companion-pilot-profile")]: JSON.stringify({ firstName: "Ada", licenseNumber: "BPL" }),
     [guest("balloon-companion-weather-preferences-v1")]: JSON.stringify({ favoriteWeatherLocationId: "w1", weatherModel: "gfs" }),

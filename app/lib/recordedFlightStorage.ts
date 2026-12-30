@@ -72,7 +72,7 @@ export async function deleteRecordedFlightWithCloudMutation({
   throw new Error("Mutation flight DELETE non persistée");
 }
 
-function isRecordedFlight(value: unknown): value is RecordedFlight {
+export function isRecordedFlight(value: unknown): value is RecordedFlight {
   if (!value || typeof value !== "object" || isLocalSyncDeleted(value)) return false;
   const flight = value as Partial<RecordedFlight>;
   return (

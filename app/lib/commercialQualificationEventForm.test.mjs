@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 import { emptyCommercialEventDraft, upsertCommercialQualificationEvent } from "./commercialQualificationEventForm.ts";
 import { createEmptyQualificationProfile, createQualificationEvent } from "./pilotQualifications.ts";
 import { removeQualificationEvent } from "./qualificationEventForm.ts";
@@ -33,7 +33,7 @@ test("la remise à niveau refuse un vol FI(B) absent ou d’une autre classe", (
 
 test("GUEST ajoute, modifie, supprime et recharge une délivrance professionnelle", () => {
   const local = storage();
-  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setRuntimeGuestModeActive(true);
+  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setIsolatedPreviewScopeActive(true);
   const created = upsertCommercialQualificationEvent([], "INITIAL_COMMERCIAL_ISSUANCE", { ...emptyCommercialEventDraft(), dateIso: "2025-01-01", classId: hotAir, groupId: "A" }, undefined, options());
   assert.equal(created.ok, true);
   const profile = { ...createEmptyQualificationProfile(), configured: true, commercialOperationsEnabled: true, commercialBalloonClasses: [hotAir], commercialHotAirBalloonGroupPrivilege: "A" };
@@ -50,7 +50,7 @@ test("GUEST ajoute, modifie, supprime et recharge une délivrance professionnell
 });
 
 test("USER conserve les événements professionnels dans son scope", () => {
-  const local = storage(); setRuntimeGuestModeActive(false);
+  const local = storage(); setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "phase-7c", email: "pilot@example.com", firstName: "", lastName: "" } });
   const created = upsertCommercialQualificationEvent([], "COMMERCIAL_PROFICIENCY_CHECK", { ...emptyCommercialEventDraft(), dateIso: "2026-01-01", classId: hotAir, groupId: "D", personName: "FE Test" }, undefined, options());
   assert.equal(created.ok, true);

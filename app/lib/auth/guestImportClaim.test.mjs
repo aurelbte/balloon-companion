@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import ts from 'typescript';
 import { readFileSync } from 'node:fs';
-import { memoryFactory, memoryStorage } from './guestImportTestHarness.mjs';
+import { memoryFactory, memoryStorage, approveReviewedImport } from './guestImportTestHarness.mjs';
 import { acquireGuestImportClaim, GUEST_IMPORT_CLAIM_DB, GUEST_IMPORT_CLAIM_STORE } from './guestImportClaim.ts';
 import { inspectGuestSources, makeGuestManifest, fingerprint, FLIGHT_SESSION_KEY } from './guestImportManifest.ts';
 import { migrateGuestAndLegacyToUser, GUEST_TO_USER_MIGRATION_KEY } from './guestToUserMigration.ts';
@@ -17,7 +17,8 @@ const signed = id => setRuntimeAuthSnapshot(id ? { state: 'SIGNED_IN', user: { i
 const accountKey = (id, key = profile) => scopedBusinessStorageKey(`USER:${id}`, key);
 function setup() { signed('A'); const storage = memoryStorage({ [guestBusinessStorageKey(profile)]: JSON.stringify({ firstName: 'Guest' }) }), factory = memoryFactory(); return { storage, factory }; }
 function queue(user = 'A', hook = async () => {}) { const values = []; return { values, getScope: () => `USER:${user}`, async enqueue(value) { await hook(value); values.push(value); return { ...value, mutationId: `m${values.length}` }; } }; }
-const run = (env, user = 'A', outbox = queue(user)) => migrateGuestAndLegacyToUser({ ...env, userId: user, deviceId: 'D', outbox });
+const reviewOnly = (env, user = 'A', outbox = queue(user)) => migrateGuestAndLegacyToUser({ ...env, userId: user, deviceId: 'D', outbox });
+const run = (env, user = 'A', outbox = queue(user)) => approveReviewedImport({ ...env, userId: user, deviceId: 'D', outbox }, migrateGuestAndLegacyToUser);
 const claims = env => env.factory.peek(GUEST_IMPORT_CLAIM_DB)?.rows(GUEST_IMPORT_CLAIM_STORE) ?? [];
 
 test('guest -> A claim and import; logout -> B refused; A -> A no duplicates', async () => {
@@ -61,22 +62,22 @@ test('unavailable, unreadable claim, failed discovery and invalid history block 
  }
 });
 test('empty lot does not acquire claim or write migration marker', async () => {
- signed('A'); const env = { storage: memoryStorage(), factory: memoryFactory() }; assert.equal((await run(env)).state, 'COMPLETE'); assert.deepEqual(await env.factory.databases(), []); assert.equal(env.storage.getItem(GUEST_TO_USER_MIGRATION_KEY), null);
+ signed('A'); const env = { storage: memoryStorage(), factory: memoryFactory() }; assert.equal((await reviewOnly(env)).state, 'COMPLETE'); assert.deepEqual(await env.factory.databases(), []); assert.equal(env.storage.getItem(GUEST_TO_USER_MIGRATION_KEY), null);
 });
 for (const owners of [['A'], ['A', 'B']]) test(`historical ${owners.join('+')} markers require review; no invented owner`, async () => {
  const env = setup(); env.storage.setItem(GUEST_TO_USER_MIGRATION_KEY, JSON.stringify(Object.fromEntries(owners.map(userId => [`${userId}:D`, { userId, deviceId: 'D', completedDomains: [profile], collisions: [], completedAt: 'old' }]))));
- assert.equal((await run(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0); assert.equal(env.storage.getItem(accountKey('A')), null);
+ assert.equal((await reviewOnly(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0); assert.equal(env.storage.getItem(accountKey('A')), null);
 });
-test('copy without historical checkpoint is ambiguous', async () => { const env = setup(); env.storage.setItem(accountKey('B'), env.storage.getItem(guestBusinessStorageKey(profile))); assert.equal((await run(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0); });
+test('copy without historical checkpoint is ambiguous', async () => { const env = setup(); env.storage.setItem(accountKey('B'), env.storage.getItem(guestBusinessStorageKey(profile))); assert.equal((await reviewOnly(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0); });
 test('explicit manifest-bound approval claims and imports historical local data', async () => {
  const { saveLocalDataMigrationDecision } = await import('./localDataMigrationDecision.ts'); const env = setup(); env.storage.setItem(accountKey('B'), env.storage.getItem(guestBusinessStorageKey(profile)));
- const review = await run(env); assert.equal(review.state, 'REVIEW_REQUIRED'); assert.ok(review.manifestId); assert.equal(claims(env).length, 0);
+ const review = await reviewOnly(env); assert.equal(review.state, 'REVIEW_REQUIRED'); assert.ok(review.manifestId); assert.equal(claims(env).length, 0);
  saveLocalDataMigrationDecision(env.storage, { userId: 'A', deviceId: 'D', manifestId: review.manifestId, decision: 'MIGRATION_APPROVED' });
  const outbox = queue(); const imported = await run(env, 'A', outbox); assert.equal(imported.state, 'COMPLETE'); assert.equal(imported.manifestId, review.manifestId); assert.equal(claims(env)[0].userId, 'A'); assert.equal(JSON.parse(env.storage.getItem(accountKey('A'))).firstName, 'Guest');
 });
 test('explicit refusal keeps historical local data unclaimed and unimported', async () => {
  const { saveLocalDataMigrationDecision } = await import('./localDataMigrationDecision.ts'); const env = setup(); env.storage.setItem(accountKey('B'), env.storage.getItem(guestBusinessStorageKey(profile)));
- const review = await run(env); saveLocalDataMigrationDecision(env.storage, { userId: 'A', deviceId: 'D', manifestId: review.manifestId, decision: 'MIGRATION_DEFERRED' });
+ const review = await reviewOnly(env); saveLocalDataMigrationDecision(env.storage, { userId: 'A', deviceId: 'D', manifestId: review.manifestId, decision: 'MIGRATION_DEFERRED' });
  const outbox = queue(); assert.equal((await run(env, 'A', outbox)).state, 'DEFERRED'); assert.equal(claims(env).length, 0); assert.equal(outbox.values.length, 0); assert.equal(env.storage.getItem(accountKey('A')), null);
 });
 test('recorded flights preserve GPS points; restart resumes and B gets no flights', async () => {
@@ -93,7 +94,7 @@ test('documents preserve metadata and binary file; B receives neither', async ()
 });
 test('legacy IndexedDB copied before marker requires review', async () => {
  const env = setup(); const flight = { id: 'f1', points: [{ latitude: 48, longitude: 2, timestamp: 1 }] }; env.factory.db(RECORDED_FLIGHT_DB_NAME).seed(RECORDED_FLIGHTS_STORE, flight); env.factory.db(scopedIndexedDbName('USER:B', RECORDED_FLIGHT_DB_NAME)).seed(RECORDED_FLIGHTS_STORE, flight);
- assert.equal((await run(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0);
+ assert.equal((await reviewOnly(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0);
 });
 test('outbox with wrong scope cannot receive imported mutations', async () => { const env = setup(), b = queue('B'); assert.equal((await run(env, 'A', b)).state, 'IMPORT_BLOCKED'); assert.equal(b.values.length, 0); });
 test('legacy importer is closed before any repository read/write', async () => {
@@ -118,7 +119,7 @@ test('unscoped legacy source uses the same exclusive claim', async () => {
 });
 test('historical legacy importer marker also prevents automatic ownership', async () => {
  const env = setup(); env.storage.setItem('balloon-companion-auth-legacy-migration-completions-v1', JSON.stringify({ 'B:D': { userId: 'B' } }));
- assert.equal((await run(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0);
+ assert.equal((await reviewOnly(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0);
 });
 test('AbortSignal stops import after durable claim without releasing it', async () => {
  const env = setup(), controller = new AbortController();
@@ -180,7 +181,7 @@ test('manifest-linked DEFERRED prevents claim/import; unrelated decision not reu
 });
 test('unbound historical DEFERRED is review-required, preserved after new service/reload', async () => {
  const { saveLocalDataMigrationDecision } = await import('./localDataMigrationDecision.ts'); const env = setup(); saveLocalDataMigrationDecision(env.storage, { userId: 'A', deviceId: 'D', decision: 'MIGRATION_DEFERRED' });
- for (let i = 0; i < 2; i++) { assert.equal((await run(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0); }
+ for (let i = 0; i < 2; i++) { assert.equal((await reviewOnly(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0); }
 });
 test('canonical digest does not depend on object property insertion order', async () => {
  const { fingerprint } = await import('./guestImportManifest.ts'); assert.equal(await fingerprint({ a: 1, b: 2 }), await fingerprint({ b: 2, a: 1 }));
@@ -204,7 +205,7 @@ test('real nested unit preferences and empty default qualifications are handled 
 });
 test('source intents/tombstones of unknown ownership are never transported', async () => {
  const env = setup(); env.storage.setItem(guestBusinessStorageKey(profile), JSON.stringify({ firstName: 'A', __balloonPendingSync: [{ mutationId: 'A-intent', entityType: 'pilot-profile', entityId: 'singleton', operation: 'UPSERT' }] }));
- const b = queue('B'); signed('B'); assert.equal((await run(env, 'B', b)).state, 'REVIEW_REQUIRED'); assert.equal(b.values.length, 0); assert.equal(claims(env).length, 0);
+ const b = queue('B'); signed('B'); assert.equal((await reviewOnly(env, 'B', b)).state, 'REVIEW_REQUIRED'); assert.equal(b.values.length, 0); assert.equal(claims(env).length, 0);
 });
 test('manifest reader/canonical construction does not modify any source/business storage', async () => {
  const env = setup(), before = env.storage.snapshot(); const inspection = await inspectGuestSources(env.storage, env.factory, () => {}); await makeGuestManifest(inspection.entries);
@@ -229,7 +230,7 @@ test('blocked claim database fails safe with no permissive fallback', async () =
 });
 test('review remains explicit and stable after reconstructed service/reconnection', async () => {
  const env = setup(); env.storage.setItem(GUEST_TO_USER_MIGRATION_KEY, JSON.stringify({ 'A:D': { userId: 'A', deviceId: 'D', completedDomains: [profile], collisions: [], completedAt: 'old' } }));
- for (let i = 0; i < 2; i++) { signed(null); signed('B'); const b = queue('B'); assert.equal((await run(env, 'B', b)).state, 'REVIEW_REQUIRED'); assert.equal(b.values.length, 0); }
+ for (let i = 0; i < 2; i++) { signed(null); signed('B'); const b = queue('B'); assert.equal((await reviewOnly(env, 'B', b)).state, 'REVIEW_REQUIRED'); assert.equal(b.values.length, 0); }
  assert.equal(claims(env).length, 0);
 });
 
@@ -247,7 +248,7 @@ test('actual runtime gate enables account bootstrap after REVIEW/DEFER without i
 });
 
 test('old unmarked singleton copy subsequently edited stays review-required', async () => {
- const env = setup(); env.storage.setItem(accountKey('B'), JSON.stringify({ firstName: 'Edited after old copy' })); assert.equal((await run(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0);
+ const env = setup(); env.storage.setItem(accountKey('B'), JSON.stringify({ firstName: 'Edited after old copy' })); assert.equal((await reviewOnly(env)).state, 'REVIEW_REQUIRED'); assert.equal(claims(env).length, 0);
 });
 test('new singleton fingerprint stays independent of a known A manifest and edited A account data', async () => {
  const env = setup(); await run(env); env.storage.setItem(accountKey('A'), JSON.stringify({ firstName: 'A scoped edit' })); env.storage.setItem(guestBusinessStorageKey(profile), JSON.stringify({ firstName: 'G2 new guest' }));
@@ -328,7 +329,7 @@ test("une trace invitée exige la validation du lot avant import dans un compte"
  const flight = { id: "guest-flight", points: [{ latitude: 48, longitude: 2, timestamp: 1 }] };
  source.seed(RECORDED_FLIGHTS_STORE, flight);
  const outbox = queue();
- const result = await migrateGuestAndLegacyToUser({ ...env, userId: "A", deviceId: "D", outbox, requireGuestFlightApproval: true });
+ const result = await migrateGuestAndLegacyToUser({ ...env, userId: "A", deviceId: "D", outbox });
  assert.equal(result.state, "REVIEW_REQUIRED");
  assert.equal(outbox.values.length, 0);
  assert.equal(claims(env).length, 0);

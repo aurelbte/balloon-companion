@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 import { createEmptyQualificationProfile } from "./pilotQualifications.ts";
 import { emptyQualificationEventDraft, removeQualificationEvent, upsertQualificationEvent } from "./qualificationEventForm.ts";
 import { loadPilotQualifications, savePilotQualifications } from "./pilotQualificationsStorage.ts";
@@ -22,7 +22,7 @@ const options = () => ({ uuid: () => ids[idIndex++], now: () => new Date(`2026-0
 test("GUEST ajoute médical, PSC1 et incendie puis les retrouve hors ligne", () => {
   const storage = memoryStorage();
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   idIndex = 0;
   let events = [];
   for (const [type, draft] of [
@@ -65,7 +65,7 @@ test("un nouvel événement médical complet devient prioritaire sans supprimer 
 
 test("USER utilise le même stockage local et aucune validité de formation n’est inventée", () => {
   const storage = memoryStorage();
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "phase-7a", email: "pilot@example.com", firstName: "", lastName: "" } });
   idIndex = 1;
   const added = upsertQualificationEvent([], "FIRST_AID", { ...emptyQualificationEventDraft(), dateIso: "2026-07-01" }, undefined, options());

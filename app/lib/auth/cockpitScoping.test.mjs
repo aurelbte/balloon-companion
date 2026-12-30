@@ -9,7 +9,7 @@ const authEntry = readFileSync(new URL("../../auth/page.tsx", import.meta.url), 
 const welcome = readFileSync(new URL("../../components/auth/ProfileChoice.tsx", import.meta.url), "utf8");
 
 test("SIGNED_OUT sans choix affiche un écran neutre avant le cockpit", () => {
-  assert.match(context, /effectiveSnapshot\.state === "SIGNED_OUT" && authChoiceState === "AUTH_CHOICE_PENDING"/);
+  assert.match(context, /effectiveSnapshot\.state === "SIGNED_OUT"/);
   assert.match(context, /if \(choicePending\)[\s\S]*<ProfileChoice/);
   assert.match(welcome, /welcomeLogo[\s\S]*Bienvenue/);
   assert.doesNotMatch(welcome, /CockpitHeroRing|PilotStatusCard|LastFlightCard|MyBalloonsCard|Aurélien|MOCK_COCKPIT_DATA/);
@@ -17,21 +17,18 @@ test("SIGNED_OUT sans choix affiche un écran neutre avant le cockpit", () => {
 });
 
 test("la welcome screen expose directement les trois actions sans navigation métier", () => {
-  for (const label of ["Se connecter", "Créer un compte", "Continuer en mode invité"]) assert.match(welcome, new RegExp(label));
+  for (const label of ["Se connecter", "Créer un compte", "Mot de passe oublié"]) assert.match(welcome, new RegExp(label));
   assert.doesNotMatch(welcome, /NavigationBar|Votre cockpit est prêt|Choisir comment continuer|Balloon-Companion/);
 });
 
-test("Continuer sans compte active explicitement GUEST", () => {
-  assert.match(authEntry, /Continuer sans compte[\s\S]*|auth\.activateGuestMode\(\)/);
-  assert.match(context, /activateGuestMode[\s\S]*setAuthChoiceState\("GUEST_ACTIVE"\)/);
+test("aucune activation d’un profil invité depuis l’accueil ou Auth", () => {
+  assert.doesNotMatch(context + welcome + authEntry, /activateGuestMode|GUEST_ACTIVE|Continuer sans compte/);
 });
 
-test("logout revient à AUTH_CHOICE_PENDING et ne relance aucune migration", () => {
+test("seule la déconnexion volontaire efface l’identité locale", () => {
   assert.match(context, /const signOut[\s\S]*await changeSession[\s\S]*return \{ state: "SIGNED_OUT", user: null \}/);
-  assert.match(context, /applyRestored\(next, true\)/);
-  assert.match(context, /if \(resetGuest\) \{[\s\S]*rememberGuestChoice\(false\)/);
-  const signOut = context.slice(context.indexOf("const signOut"), context.indexOf("const activateGuestMode"));
-  assert.doesNotMatch(signOut, /migrateApprovedLegacyData|inspectLegacyLocalData|startApprovedMigration/);
+  assert.match(context, /applyRestored\(next, voluntaryLogout\)/);
+  assert.match(context, /if \(voluntaryLogout\) \{[\s\S]*clearLocalAuthSession/);
 });
 
 test("le dernier vol du cockpit vient du carnet scoped et non du mock", () => {

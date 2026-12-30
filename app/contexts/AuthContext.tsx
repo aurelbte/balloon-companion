@@ -1,7 +1,6 @@
 "use client";
 
 import ProfileChoice from "../components/auth/ProfileChoice";
-import { hasGuestChoice, rememberGuestChoice } from "../lib/auth/entry.ts";
 import { TERRAIN_LOCAL_PREVIEW } from "../lib/terrainLocalPreview.ts";
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
@@ -15,7 +14,7 @@ import { getOrCreateDeviceIdentity } from "../lib/auth/deviceIdentity.ts";
 import { saveLocalDataMigrationDecision, type LocalDataMigrationDecision } from "../lib/auth/localDataMigrationDecision.ts";
 import type { LocalDataMigrationState } from "../lib/auth/localDataMigration.ts";
 import { migrateGuestAndLegacyToUser, resolvePilotQualificationsProfileConflict, type GuestToUserMigrationCollision, type GuestToUserMigrationReport } from "../lib/auth/guestToUserMigration.ts";
-import { DATA_SCOPE_CHANGED_EVENT, setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "../lib/auth/dataScopeRuntime.ts";
+import { DATA_SCOPE_CHANGED_EVENT, setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "../lib/auth/dataScopeRuntime.ts";
 import { isIsolatedAuthCallbackPath } from "../lib/auth/authCallbackPath.ts";
 import { readPilotQualificationsProfileFromCloud } from "../lib/pilotQualificationsCloudReader.ts";
 import { persistPilotQualificationsB6Choice } from "../lib/pilotQualificationsB6Persistence.ts";
@@ -38,8 +37,7 @@ type AuthContextValue = AuthSnapshot & Readonly<{
   localDataMigrationState: LocalDataMigrationState | null;
   localDataMigrationCollisions: readonly GuestToUserMigrationCollision[];
   resolvePilotQualificationsConflict(conflictId: string, strategy: "DEVICE" | "CLOUD"): Promise<boolean>;
-  authChoiceState: "AUTH_CHOICE_PENDING" | "GUEST_ACTIVE";
-  activateGuestMode(): void;
+  refreshHistoricalInventory(): void;
   flightProtected: boolean;
   setFlightProtected(active: boolean): void;
   protectFlightStart(start: () => Promise<boolean>): Promise<boolean>;
@@ -54,8 +52,7 @@ const rejectPreviewAuth = async (): Promise<never> => {
 
 const guestPreviewAuth: AuthContextValue = {
   ...guestPreviewSnapshot,
-  authChoiceState: "GUEST_ACTIVE",
-  activateGuestMode: () => undefined,
+  refreshHistoricalInventory: () => undefined,
   flightProtected: false,
   setFlightProtected: () => undefined,
   protectFlightStart: start => start(),
@@ -78,7 +75,7 @@ const guestPreviewAuth: AuthContextValue = {
 
 function GuestPreviewAuthProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   setRuntimeAuthSnapshot(guestPreviewSnapshot);
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   return <AuthContext.Provider value={guestPreviewAuth}>{children}</AuthContext.Provider>;
 }
 
@@ -103,15 +100,15 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
   const [reviewedLocalDataImport, setReviewedLocalDataImport] = useState<Readonly<{ userId: string; deviceId: string; manifestId: string }> | null>(null);
   const [localDataImportRetry, setLocalDataImportRetry] = useState(0);
   const [dataReadyUserId, setDataReadyUserId] = useState<string | null>(null);
-  const [authChoiceState, setAuthChoiceState] = useState<"AUTH_CHOICE_PENDING" | "GUEST_ACTIVE">("AUTH_CHOICE_PENDING");
+  const approvedImport = useRef<{ userId: string; manifestId: string } | null>(null);
   const authRevision = useRef(0);
+  const [profileRevision, setProfileRevision] = useState(0);
   const explicitAction = useRef<number | null>(null);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [flightProtected, setFlightProtectedState] = useState(false);
   const flightProtectedRef = useRef(false);
   const deferredProfile = useRef<AuthSnapshot | null>(null);
-  const guestChoice = useRef(false);
   const snapshotRef = useRef(snapshot);
   const authRevalidationRef = useRef<Promise<void> | null>(null);
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
@@ -121,11 +118,10 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
   const migrationUserId = snapshot.state === "SIGNED_IN" || snapshot.state === "OFFLINE_SESSION" ? snapshot.user?.id ?? null : null;
   const localDataImportNotice = !isolatedAuthCallback && importNotice?.userId === migrationUserId ? importNotice.message : null;
   setRuntimeAuthSnapshot(effectiveSnapshot);
-  setRuntimeGuestModeActive(authChoiceState === "GUEST_ACTIVE");
 
-  useEffect(() => { window.dispatchEvent(new Event(DATA_SCOPE_CHANGED_EVENT)); }, [snapshot, authChoiceState]);
+  useEffect(() => { window.dispatchEvent(new Event(DATA_SCOPE_CHANGED_EVENT)); }, [snapshot]);
 
-  const applyRestored = useCallback((restored: AuthSnapshot, resetGuest = false) => {
+  const applyRestored = useCallback((restored: AuthSnapshot, voluntaryLogout = false) => {
     const current = snapshotRef.current;
     if (restored.state === "UNKNOWN") {
       if (current.user) restored = { state: "OFFLINE_SESSION", user: current.user };
@@ -133,6 +129,10 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
         setRestoreFailed(true);
         return;
       }
+    }
+    if (restored.state === "SIGNED_OUT" && !voluntaryLogout && current.user) {
+      deferredProfile.current = null;
+      restored = { state: "OFFLINE_SESSION", user: current.user };
     }
     const differentProfile = current.user?.id !== restored.user?.id;
     if (flightProtectedRef.current && differentProfile) {
@@ -148,20 +148,18 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
     }
     if (restored.state !== "OFFLINE_SESSION") deferredProfile.current = null;
     setRestoreFailed(false);
-    if (resetGuest) {
-      guestChoice.current = false;
-      rememberGuestChoice(false);
+    if (differentProfile) {
+      setProfileRevision(value => value + 1);
+      approvedImport.current = null;
+      setReviewedLocalDataImport(null);
+      setLocalDataImportState(null);
+      setDataReadyUserId(null);
     }
-    const guest = restored.state === "SIGNED_OUT" && (guestChoice.current || hasGuestChoice());
-    guestChoice.current = guest;
-    if (restored.user) {
-      rememberGuestChoice(false);
-      if (restored.state === "SIGNED_IN") saveLocalAuthSession(window.localStorage, restored.user);
-    } else if (restored.state === "SIGNED_OUT") {
+    if (restored.state === "SIGNED_IN" && restored.user) {
+      saveLocalAuthSession(window.localStorage, restored.user);
+    } else if (voluntaryLogout) {
       clearLocalAuthSession(window.localStorage);
     }
-    setRuntimeGuestModeActive(guest);
-    setAuthChoiceState(guest ? "GUEST_ACTIVE" : "AUTH_CHOICE_PENDING");
     snapshotRef.current = restored;
     setRuntimeAuthSnapshot(restored);
     setSnapshot(restored);
@@ -236,7 +234,14 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
         .finally(() => { if (authRevalidationRef.current === operation) authRevalidationRef.current = null; });
       authRevalidationRef.current = operation;
     };
+    const offline = () => {
+      const current = snapshotRef.current;
+      if (!current.user) return;
+      authRevision.current++;
+      applyRestored({ state: "OFFLINE_SESSION", user: current.user });
+    };
     const visible = () => { if (document.visibilityState === "visible") revalidate(); };
+    window.addEventListener("offline", offline);
     window.addEventListener("online", revalidate);
     window.addEventListener("pageshow", revalidate);
     window.addEventListener("focus", revalidate);
@@ -245,6 +250,7 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
     return () => {
       active = false;
       subscription.unsubscribe();
+      window.removeEventListener("offline", offline);
       window.removeEventListener("online", revalidate);
       window.removeEventListener("pageshow", revalidate);
       window.removeEventListener("focus", revalidate);
@@ -262,20 +268,39 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
     }
     let active = true; const userId = migrationUserId;
     const controller = new AbortController();
-    setDataReadyUserId(null); setLocalDataMigrationState("MIGRATION_COPYING");
-    const deviceId = getOrCreateDeviceIdentity(window.localStorage).deviceId;
-    void migrateGuestAndLegacyToUser({ userId, deviceId, storage: window.localStorage, factory: window.indexedDB, signal: controller.signal, requireGuestFlightApproval: true })
+    setLocalDataMigrationState("MIGRATION_COPYING");
+    const approvedManifestId = approvedImport.current?.userId === userId ? approvedImport.current.manifestId : undefined;
+    approvedImport.current = null;
+    setDataReadyUserId(null);
+    let deviceId: string;
+    try {
+      deviceId = getOrCreateDeviceIdentity(window.localStorage).deviceId;
+    } catch {
+      setImportNotice({ userId, message: "Inventaire local indisponible. Les données originales restent sur cet appareil." });
+      setLocalDataMigrationState({ state: "MIGRATION_FAILED", collection: "preferences", id: "GUEST_OR_LEGACY", reason: "COPY_FAILED" });
+      setDataReadyUserId(userId);
+      return;
+    }
+    // A stalled read-only inventory must never block local flight recovery.
+    const inventoryTimer = approvedManifestId ? undefined : setTimeout(() => {
+      if (!active) return;
+      setDataReadyUserId(userId);
+      setImportNotice({ userId, message: "Vérification des anciennes données locales en cours. Aucun import sans votre accord." });
+    }, 3_000);
+    void migrateGuestAndLegacyToUser({ userId, deviceId, storage: window.localStorage, factory: window.indexedDB, signal: controller.signal, approvedManifestId })
       .then((report) => {
-        if (!active) return;
+        if (!active || snapshotRef.current.user?.id !== userId) return;
         if (report.state === "OBSOLETE") return;
         setLocalDataImportState(report.state);
         if (report.state === "REVIEW_REQUIRED" || report.state === "DEFERRED" || report.state === "CLAIMED_OTHER") {
-          const message = report.collisions.some(c => c.reason === "DUPLICATE_REGISTRATION") ? "Import de ballons suspendu : une immatriculation existe plusieurs fois. Les données invité sont conservées pour résolution. La synchronisation du compte reste disponible." : report.state === "REVIEW_REQUIRED" ? "Import local suspendu : propriété ou consentement des anciennes données à vérifier. Ces données ne sont pas importées ni couvertes par la synchronisation du compte."
+          const message = report.activeFlights ? "Un ancien vol local reste à finaliser avant tout import. Les données originales sont conservées."
+            : report.collisions.some(c => c.reason === "DUPLICATE_REGISTRATION") ? "Import de ballons suspendu : une immatriculation existe plusieurs fois. Les données invité sont conservées pour résolution. La synchronisation du compte reste disponible." : report.state === "REVIEW_REQUIRED" ? `Lot historique de ${report.entryCount ?? 0} éléments. Vérifiez le compte et confirmez avant tout import. Les originaux restent sur cet appareil.`
             : report.state === "DEFERRED" ? "Import des données locales reporté. La synchronisation des données du compte reste disponible."
               : "Les données invité déjà revendiquées par un autre compte ne sont pas importées.";
-          setImportNotice({ userId, message });
+          setImportNotice({ userId, message: report.retainedSources ?
+            message + " Certaines sources historiques restent sur cet appareil sans import." : message });
           setLocalDataMigrationCollisions(report.collisions);
-          setReviewedLocalDataImport(report.state === "REVIEW_REQUIRED" && report.manifestId && report.collisions.length === 0 ? { userId, deviceId, manifestId: report.manifestId } : null);
+          setReviewedLocalDataImport((report.state === "REVIEW_REQUIRED" || report.state === "DEFERRED") && report.manifestId && report.collisions.length === 0 ? { userId, deviceId, manifestId: report.manifestId } : null);
           setLocalDataMigrationState("MIGRATION_IMPORT_SKIPPED");
           setDataReadyUserId(userId); window.dispatchEvent(new Event(DATA_SCOPE_CHANGED_EVENT)); return;
         }
@@ -285,30 +310,41 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
           setLocalDataMigrationState({ state: "MIGRATION_FAILED", collection: "preferences", id: "GUEST_IMPORT_CLAIM", reason: "VERIFY_FAILED" });
           setDataReadyUserId(userId); return;
         }
-        setImportNotice(null);
+        setImportNotice(report.retainedSources ? {
+          userId, message: "Des données locales historiques non compatibles restent sur cet appareil. Elles n’ont pas été importées.",
+        } : null);
         setReviewedLocalDataImport(null);
         setLocalDataMigrationCollisions(report.collisions); setLocalDataMigrationState("MIGRATION_COMPLETE");
         setDataReadyUserId(userId); window.dispatchEvent(new Event(DATA_SCOPE_CHANGED_EVENT));
       })
       .catch(() => {
         if (!active) return;
+        setImportNotice({ userId, message: "Import interrompu. Les originaux restent disponibles. Vérifiez le lot avant une nouvelle tentative." });
         setLocalDataMigrationState({ state: "MIGRATION_FAILED", collection: "preferences", id: "GUEST_OR_LEGACY", reason: "COPY_FAILED" });
         setDataReadyUserId(userId);
-      });
-    return () => { active = false; controller.abort(); };
-  }, [isolatedAuthCallback, migrationUserId, localDataImportRetry]);
+      })
+      .finally(() => clearTimeout(inventoryTimer));
+    return () => { active = false; clearTimeout(inventoryTimer); controller.abort(); };
+  }, [isolatedAuthCallback, migrationUserId, localDataImportRetry, profileRevision]);
+
+  const refreshHistoricalInventory = useCallback(() => {
+    if (flightProtectedRef.current || snapshotRef.current.state !== "SIGNED_IN") return;
+    approvedImport.current = null;
+    setLocalDataImportRetry(value => value + 1);
+  }, []);
 
   const decideReviewedLocalDataImport = useCallback((decision: LocalDataMigrationDecision): boolean => {
     const review = reviewedLocalDataImport;
-    if (snapshot.state !== "SIGNED_IN" || !review || snapshot.user?.id !== review.userId) return false;
+    if (flightProtectedRef.current || snapshotRef.current.state !== "SIGNED_IN" || !review || snapshotRef.current.user?.id !== review.userId) return false;
     try {
       saveLocalDataMigrationDecision(window.localStorage, { ...review, decision });
+      approvedImport.current = decision === "MIGRATION_APPROVED" ? review : null;
       setReviewedLocalDataImport(null);
       setLocalDataMigrationState("MIGRATION_COPYING");
       setLocalDataImportRetry(value => value + 1);
       return true;
     } catch { return false; }
-  }, [reviewedLocalDataImport, snapshot]);
+  }, [reviewedLocalDataImport]);
 
   const decideLocalDataMigration = useCallback((decision: LocalDataMigrationDecision) => {
     const migration = pendingLocalDataMigration;
@@ -346,14 +382,14 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
     await provider.signUp(input);
   }, [provider, assertProfileChangeAllowed]);
 
-  const changeSession = useCallback(async (action: () => Promise<AuthSnapshot>) => {
+  const changeSession = useCallback(async (action: () => Promise<AuthSnapshot>, voluntaryLogout = false) => {
     assertProfileChangeAllowed();
     const revision = ++authRevision.current;
     explicitAction.current = revision;
     try {
       const next = await action();
       if (revision !== authRevision.current) return false;
-      applyRestored(next, true);
+      applyRestored(next, voluntaryLogout);
       return next.state === "SIGNED_IN";
     } finally {
       if (explicitAction.current === revision) explicitAction.current = null;
@@ -368,18 +404,8 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
     await changeSession(async () => {
       await provider.signOut();
       return { state: "SIGNED_OUT", user: null };
-    });
+    }, true);
   }, [provider, changeSession]);
-
-  const activateGuestMode = useCallback(() => {
-    if (snapshot.state !== "SIGNED_OUT" || flightProtectedRef.current || explicitAction.current !== null) return;
-    authRevision.current++;
-    guestChoice.current = true;
-    rememberGuestChoice(true);
-    setAuthChoiceState("GUEST_ACTIVE");
-    setRuntimeGuestModeActive(true);
-    window.dispatchEvent(new Event(DATA_SCOPE_CHANGED_EVENT));
-  }, [snapshot.state]);
 
   const confirmEmail = useCallback(async (code?: string) => {
     if (flightProtectedRef.current) return false;
@@ -403,9 +429,9 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
     return provider.recoverPassword(code, password);
   }, [provider, assertProfileChangeAllowed]);
 
-  const runtimeKey = effectiveSnapshot.state === "SIGNED_IN" || effectiveSnapshot.state === "OFFLINE_SESSION" ? `USER:${effectiveSnapshot.user?.id}` : `${effectiveSnapshot.state}:${authChoiceState}`;
+  const runtimeKey = effectiveSnapshot.state === "SIGNED_IN" || effectiveSnapshot.state === "OFFLINE_SESSION" ? `USER:${effectiveSnapshot.user?.id}` : effectiveSnapshot.state;
   const userWaitingForMigration = !isolatedAuthCallback && (snapshot.state === "SIGNED_IN" || snapshot.state === "OFFLINE_SESSION") && snapshot.user && dataReadyUserId !== snapshot.user.id;
-  const choicePending = effectiveSnapshot.state === "SIGNED_OUT" && authChoiceState === "AUTH_CHOICE_PENDING";
+  const choicePending = effectiveSnapshot.state === "SIGNED_OUT";
   let runtimeChildren: React.ReactNode = null;
   if (authPath && (isolatedAuthCallback || choicePending || userWaitingForMigration)) {
     runtimeChildren = authChildren;
@@ -417,12 +443,16 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
         setRestoreAttempt(value => value + 1);
       }}>Réessayer</button>}
     </main>;
+  } else if (userWaitingForMigration) {
+    runtimeChildren = <main className="flex min-h-dvh items-center justify-center p-6 text-center">
+      <p role="status">Préparation des données locales…</p>
+    </main>;
   } else if (choicePending) {
-    runtimeChildren = <ProfileChoice activateGuestMode={activateGuestMode} />;
-  } else if (!userWaitingForMigration) {
+    runtimeChildren = <ProfileChoice />;
+  } else {
     runtimeChildren = <Fragment key={runtimeKey}>{children}</Fragment>;
   }
-  return <AuthContext.Provider value={{ ...effectiveSnapshot, signUp, signIn, signOut, confirmEmail, requestPasswordReset, recoverPassword, pendingLocalDataMigration, localDataImportNotice, localDataImportState, localDataImportReviewPending: reviewedLocalDataImport !== null, decideReviewedLocalDataImport, decideLocalDataMigration, localDataMigrationState, localDataMigrationCollisions, resolvePilotQualificationsConflict, authChoiceState, activateGuestMode, flightProtected, setFlightProtected, protectFlightStart }}>{runtimeChildren}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ ...effectiveSnapshot, signUp, signIn, signOut, confirmEmail, requestPasswordReset, recoverPassword, pendingLocalDataMigration, localDataImportNotice, localDataImportState, localDataImportReviewPending: reviewedLocalDataImport !== null, decideReviewedLocalDataImport, decideLocalDataMigration, localDataMigrationState, localDataMigrationCollisions, resolvePilotQualificationsConflict, refreshHistoricalInventory, flightProtected, setFlightProtected, protectFlightStart }}>{runtimeChildren}</AuthContext.Provider>;
 }
 
 export function useBalloonAuth(): AuthContextValue {

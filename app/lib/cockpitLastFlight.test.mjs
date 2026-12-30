@@ -3,14 +3,14 @@ import test from "node:test";
 import { createDemoCompletionJournalFlight, createEmptyFlightCompletionState } from "./flightCompletion.ts";
 import { loadFlightCompletionState, saveFlightCompletionState } from "./flightCompletionStorage.ts";
 import { latestRealJournalFlight } from "./realFlightJournal.ts";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 
 const user = { id: "cockpit-user", email: "pilot@example.com", firstName: "", lastName: "" };
 function storage() { const values = new Map(); return { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) }; }
 
 test("le Cockpit ignore le faux vol et conserve le dernier vrai vol par scope", () => {
   globalThis.window = { localStorage: storage(), dispatchEvent() {} };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user });
   const demo = createDemoCompletionJournalFlight();
   saveFlightCompletionState({ ...createEmptyFlightCompletionState(), journalFlights: [demo] });
@@ -21,10 +21,10 @@ test("le Cockpit ignore le faux vol et conserve le dernier vrai vol par scope", 
   assert.equal(latestRealJournalFlight(loadFlightCompletionState().journalFlights)?.id, real.id);
 
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   assert.equal(latestRealJournalFlight(loadFlightCompletionState().journalFlights), null);
 
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user });
   assert.equal(latestRealJournalFlight(loadFlightCompletionState().journalFlights)?.id, real.id);
   delete globalThis.window;

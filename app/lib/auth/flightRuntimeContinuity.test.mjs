@@ -51,7 +51,7 @@ function harness(t, sessionStorage = new Map(), reuseWindow = false) {
     } } }) },
     "../lib/auth/deviceIdentity.ts": { getOrCreateDeviceIdentity: () => ({ deviceId: "device" }) },
     "../lib/auth/guestToUserMigration.ts": { migrateGuestAndLegacyToUser: (input) => { migrations.push(input.userId); const pending = deferred(); pendingMigrations.push(pending); return pending.promise; } },
-    "../lib/auth/dataScopeRuntime.ts": { setRuntimeAuthSnapshot: snapshot => identityTransitions.push(snapshot.user?.id ?? snapshot.state), setRuntimeGuestModeActive: () => {}, DATA_SCOPE_CHANGED_EVENT: "scope" },
+    "../lib/auth/dataScopeRuntime.ts": { setRuntimeAuthSnapshot: snapshot => identityTransitions.push(snapshot.user?.id ?? snapshot.state), setIsolatedPreviewScopeActive: () => {}, DATA_SCOPE_CHANGED_EVENT: "scope" },
   };
   const path = new URL("../../contexts/AuthContext.tsx", import.meta.url);
   const { outputText } = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } });
@@ -142,7 +142,6 @@ test("logout : runtime remplacé et migration tardive de l'ancien compte ignoré
   assert.equal(loggedOut, null);
   assert.equal(h.surface.type.name, "ProfileChoice");
   assert.equal(h.auth.state, "SIGNED_OUT");
-  assert.equal(h.auth.authChoiceState, "AUTH_CHOICE_PENDING");
   h.finishMigration(); await flush();
   assert.equal(h.render(), loggedOut);
   assert.equal(h.auth.user, null);
@@ -166,22 +165,15 @@ test("restauration du même user pendant la migration initiale : aucune relance 
   assert.ok(h.render());
 });
 
-test("logout direct pendant un vol : frontière remplacée, invité ensuite sans ancien runtime", async (t) => {
+test("logout volontaire hors vol : le profil métier est démonté sans remplacement invité", async (t) => {
   const h = harness(t), previous = await h.start();
-  previous.recording = true; previous.points.push("private-fix");
+  previous.points.push("private-fix");
   await h.auth.signOut();
-  const loggedOut = h.render();
-  assert.notEqual(loggedOut, previous);
-  assert.equal(loggedOut, null);
+  assert.equal(h.render(), null);
   assert.equal(h.surface.type.name, "ProfileChoice");
-  assert.equal(h.auth.authChoiceState, "AUTH_CHOICE_PENDING");
-  h.auth.activateGuestMode();
-  const guest = h.render();
-  assert.notEqual(guest, previous);
-  assert.deepEqual(guest.points, []);
-  assert.deepEqual(h.migrations, ["pilot-a"]);
+  assert.equal(h.auth.state, "SIGNED_OUT");
+  assert.equal(h.auth.activateGuestMode, undefined);
 });
-
 
 test("lot revendiqué par A : B accède à ses données avec gate bootstrap SKIPPED", async (t) => {
   const h = harness(t); await h.start();
@@ -199,6 +191,10 @@ test("A->B->A avant rerender : les transitions runtime sont publiées immédiate
   h.setSignInUser(user("pilot-b")); await h.auth.signIn({ email: "b", password: "test" });
   h.setSignInUser(user("pilot-a")); await h.auth.signIn({ email: "a", password: "test" });
   assert.deepEqual(h.identityTransitions.slice(before), ["pilot-b", "pilot-a"]);
+  assert.equal(h.render(), null);
+  h.finishMigration(); await flush();
+  assert.ok(h.render());
+  assert.equal(h.auth.user.id, "pilot-a");
 });
 
 
@@ -207,13 +203,13 @@ for (const state of ["REVIEW_REQUIRED", "DEFERRED"]) test(`${state} : accès com
   h.restore(signed("pilot-b"), "/weather"); h.render(); await flush(); h.render();
   h.finishMigration(undefined, { state, collisions: [] }); await flush(); assert.ok(h.render());
   assert.equal(h.auth.localDataMigrationState, "MIGRATION_IMPORT_SKIPPED"); assert.equal(h.auth.localDataImportState, state);
-  if (state === "REVIEW_REQUIRED") assert.match(h.auth.localDataImportNotice, /ne sont pas importées ni couvertes/);
+  if (state === "REVIEW_REQUIRED") assert.match(h.auth.localDataImportNotice, /Lot historique/);
   assert.equal(h.auth.localDataMigrationCollisions.length, 0);
   await h.auth.signOut(); h.render(); h.render();
   h.setSignInUser(user("pilot-b")); await h.auth.signIn({ email: "b", password: "test" }); h.render();
   h.finishMigration(undefined, { state, collisions: [] }); await flush(); assert.ok(h.render());
   assert.equal(h.auth.localDataMigrationState, "MIGRATION_IMPORT_SKIPPED"); assert.equal(h.auth.localDataImportState, state);
-  if (state === "REVIEW_REQUIRED") assert.match(h.auth.localDataImportNotice, /ne sont pas importées ni couvertes/);
+  if (state === "REVIEW_REQUIRED") assert.match(h.auth.localDataImportNotice, /Lot historique/);
 });
 
 const signedOut = { state: "SIGNED_OUT", user: null };
@@ -227,41 +223,17 @@ for (const path of ["/prepare", "/map", "/flight", "/flight/complete", "/journal
     await flush();
     assert.equal(h.render(), null);
     assert.equal(h.surface.type.name, "ProfileChoice");
-    h.surface.props.activateGuestMode();
-    assert.ok(h.render());
-    assert.equal(h.auth.authChoiceState, "GUEST_ACTIVE");
+    assert.equal(h.surface.props.activateGuestMode, undefined);
+    assert.equal(h.render(), null);
   });
 }
 
-test("actualisation invité : restaurer uniquement le choix de cet onglet après résolution", async t => {
-  const tab = new Map();
-  const first = harness(t, tab);
-  first.restore(signedOut, "/prepare");
-  first.render(); await flush(); first.render();
-  first.auth.activateGuestMode();
-  first.render();
-  assert.equal(tab.size, 1);
-  first.unmount();
-  const reloaded = harness(t, tab, true);
-  reloaded.restore(signedOut, "/flight");
-  assert.equal(reloaded.render(), null);
-  await flush();
-  const flight = reloaded.render();
-  assert.ok(flight);
-  flight.recording = true;
-  reloaded.restore(signedOut, "/journal");
-  reloaded.render(); await flush();
-  assert.equal(reloaded.render(), flight);
-  assert.equal(flight.recording, true);
-  await reloaded.auth.signIn({ email: "test", password: "test" });
-  assert.equal(tab.size, 0);
-  assert.equal(reloaded.render(), null);
-  reloaded.finishMigration(); await flush();
-  assert.notEqual(reloaded.render(), flight);
-  await reloaded.auth.signOut();
-  assert.equal(reloaded.render(), null);
-  assert.equal(reloaded.surface.type.name, "ProfileChoice");
-  reloaded.unmount();
+test("un ancien choix invité ne donne aucun accès après rechargement", async t => {
+  const h = harness(t, new Map([["balloon-companion-guest-choice-v1", "1"]]));
+  h.restore(signedOut, "/flight");
+  h.render(); await flush();
+  assert.equal(h.render(), null);
+  assert.equal(h.surface.type.name, "ProfileChoice");
 });
 
 test("une session hors ligne prévaut sur un ancien choix invité", async t => {
@@ -270,7 +242,6 @@ test("une session hors ligne prévaut sur un ancien choix invité", async t => {
   h.restore(signed("pilot-a", "OFFLINE_SESSION"), "/flight");
   h.render(); await flush();
   assert.equal(h.render(), null);
-  assert.equal(tab.size, 0);
   h.finishMigration(); await flush();
   assert.ok(h.render());
   assert.equal(h.auth.state, "OFFLINE_SESSION");
@@ -313,10 +284,9 @@ test("vol actif : bloquer les changements volontaires et conserver le GPS après
   assert.deepEqual(h.calls, ["save:pilot-a"]);
   flight.recording = false;
   h.auth.setFlightProtected(false);
-  assert.equal(h.render(), null);
-  assert.equal(h.auth.state, "SIGNED_OUT");
-  assert.equal(h.surface.type.name, "ProfileChoice");
-  assert.deepEqual(h.calls, ["save:pilot-a", "clear"]);
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
+  assert.deepEqual(h.calls, ["save:pilot-a"]);
 });
 
 test("A → B → A : la restauration du pilote d’origine annule la transition différée", async t => {
@@ -382,7 +352,7 @@ test("une déconnexion reçue pendant une restauration invalide son résultat", 
   assert.equal(h.auth.state, "OFFLINE_SESSION");
   h.auth.setFlightProtected(false);
   h.render();
-  assert.equal(h.auth.state, "SIGNED_OUT");
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
 });
 
 test("un accès direct à une confirmation pendant le vol ne démonte pas le runtime", async t => {
@@ -404,8 +374,8 @@ test("le verrou précède le premier enregistrement durable et se libère si le 
   assert.equal(h.auth.state, "OFFLINE_SESSION");
   write.resolve(false);
   assert.equal(await starting, false);
-  assert.equal(h.render(), null);
-  assert.equal(h.auth.state, "SIGNED_OUT");
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
 });
 
 test("une écriture initiale réussie maintient le verrou jusqu’à la fin du vol", async t => {
@@ -415,5 +385,31 @@ test("une écriture initiale réussie maintient le verrou jusqu’à la fin du v
   assert.equal(h.render(), flight);
   assert.equal(h.auth.state, "OFFLINE_SESSION");
   h.auth.setFlightProtected(false);
-  assert.equal(h.render(), null);
+  assert.equal(h.render(), flight);
+});
+
+test("une perte réseau pendant le vol conserve le profil et exige la même identité avant reprise", async t => {
+  const h = harness(t), flight = await h.start();
+  h.auth.setFlightProtected(true); h.render();
+  window.dispatchEvent(new Event("offline"));
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
+  window.dispatchEvent(new Event("online"));
+  await flush();
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "SIGNED_IN");
+  assert.deepEqual(h.migrations, ["pilot-a"]);
+});
+
+test("une autorisation cloud expirée ne supprime pas l’identité locale au terme du vol", async t => {
+  const h = harness(t), flight = await h.start();
+  h.auth.setFlightProtected(true); h.render();
+  h.restore(signedOut, "/flight/complete");
+  h.render(); await flush();
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.state, "OFFLINE_SESSION");
+  h.auth.setFlightProtected(false);
+  assert.equal(h.render(), flight);
+  assert.equal(h.auth.user.id, "pilot-a");
+  assert.ok(!h.calls.includes("clear"));
 });
