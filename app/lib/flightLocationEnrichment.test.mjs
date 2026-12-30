@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { POST } from "../api/geocoding/reverse/route.ts";
 import { resolveRecordedFlightLocations } from "./flightLocationResolver.ts";
-import { REVERSE_GEOCODING_GAP_MS, REVERSE_GEOCODING_TIMEOUT_MS } from "./reverseGeocoding.ts";
+import { searchLocalities } from "./geoNames.ts";
 import { enrichRecordedFlightLocations, retryIncompleteFlightLocations } from "./flightLocationEnrichment.ts";
 import { IndexedDbRecordedFlightStorage, MemoryRecordedFlightStorage } from "./recordedFlightStorage.ts";
 import { createRecordedFlight } from "./recordedFlight.ts";
@@ -24,61 +24,46 @@ function browser(t) {
   return { fail: value => { fail = value; } };
 }
 
-for (const failed of ["start", "end"]) test(`API : échec ${failed}, l'autre nom est conservé`, async t => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  let calls = 0;
-  t.mock.method(globalThis, "fetch", async () => {
-    const place = ++calls === 1 ? "start" : "end";
-    if (place === failed) throw new Error("Geocoder failure");
-    return Response.json({ address: { city: place === "start" ? "Bondues" : "Mérignies" } });
-  });
-  const result = POST(new Request("https://bc.test/api/geocoding/reverse", { method: "POST", body: JSON.stringify({ start: { latitude: 50, longitude: 3 }, end: { latitude: 51, longitude: 4 } }) }));
-  await flush(); t.mock.timers.tick(REVERSE_GEOCODING_GAP_MS); await flush();
-  const response = await result;
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body[failed === "start" ? "endLocationLabel" : "startLocationLabel"], failed === "start" ? "Mérignies" : "Bondues");
-  assert.equal(calls, 2);
+test("La route historique refuse les anciens clients sans fournisseur", () => {
+  assert.equal(POST().status, 410);
 });
 
-test("timeout serveur sur l'arrivée : le client reçoit encore le départ réussi", async t => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  let calls = 0;
-  t.mock.method(globalThis, "fetch", async () => ++calls === 1 ? Response.json({ address: { city: "Bondues" } }) : new Promise(() => {}));
-  const resolving = resolveRecordedFlightLocations(flight(), undefined, (_url, options) => POST(new Request("https://bc.test/api/geocoding/reverse", options)));
-  await flush(); t.mock.timers.tick(REVERSE_GEOCODING_GAP_MS); await flush();
-  t.mock.timers.tick(REVERSE_GEOCODING_TIMEOUT_MS); await flush();
-  const result = await resolving;
-  assert.equal(result.startLocationLabel, "Bondues");
-  assert.equal(result.endLocationLabel, "Arrivée inconnue");
+for (const failed of ["start", "end"]) test(`Échec ${failed}, l’autre nom est conservé`, async () => {
+  const resolved = await resolveRecordedFlightLocations(flight(), undefined, async point => {
+    const place = point.latitude === 50 ? "start" : "end";
+    if (place === failed) throw Error("offline");
+    return place === "start" ? "Bondues" : "Mérignies";
+  });
+  assert.equal(resolved[failed === "start" ? "endLocationLabel" : "startLocationLabel"],
+    failed === "start" ? "Proximité de Mérignies" : "Proximité de Bondues");
 });
 
 test("retry après offline : noms persistés, tous les champs Journal alignés, notes conservées", async t => {
   browser(t); const storage = new MemoryRecordedFlightStorage(); const original = flight();
   await storage.completeFlight(original); persistRecordedFlightInJournal(original);
   const before = loadFlightCompletionState(); before.journalFlights[0].notes = "Note pilote"; before.journalFlights[0].customTitle = "Mon titre"; saveFlightCompletionState(before);
-  t.mock.method(globalThis, "fetch", async () => { throw new Error("offline"); });
+  t.mock.method(searchLocalities, "nearest", async () => { throw new Error("offline"); });
   await enrichRecordedFlightLocations(original, storage);
-  t.mock.method(globalThis, "fetch", async () => Response.json({ startLocationLabel: "Bondues", endLocationLabel: "Mérignies" }));
+  t.mock.method(searchLocalities, "nearest", async point => point.latitude === 50 ? "Bondues" : "Mérignies");
   await enrichRecordedFlightLocations(original, storage);
   const saved = await storage.getFlight(original.id), journal = loadFlightCompletionState().journalFlights[0];
-  assert.equal(saved.startLocationLabel, "Bondues"); assert.equal(saved.endLocationLabel, "Mérignies");
-  assert.equal(journal.departure, "Bondues"); assert.equal(journal.startLocationLabel, "Bondues");
-  assert.equal(journal.arrival, "Mérignies"); assert.equal(journal.endLocationLabel, "Mérignies");
+  assert.equal(saved.startLocationLabel, "Proximité de Bondues"); assert.equal(saved.endLocationLabel, "Proximité de Mérignies");
+  assert.equal(journal.departure, "Proximité de Bondues"); assert.equal(journal.startLocationLabel, "Proximité de Bondues");
+  assert.equal(journal.arrival, "Proximité de Mérignies"); assert.equal(journal.endLocationLabel, "Proximité de Mérignies");
   assert.equal(journal.notes, "Note pilote"); assert.equal(journal.customTitle, "Mon titre");
 });
 
 test("échec de sauvegarde Journal remonté ; nouvelle tentative sans refaire le geocoding", async t => {
   const b = browser(t), storage = new MemoryRecordedFlightStorage(), original = flight();
   await storage.completeFlight(original); persistRecordedFlightInJournal(original);
-  t.mock.method(globalThis, "fetch", async () => Response.json({ startLocationLabel: "Bondues", endLocationLabel: "Mérignies" }));
+  t.mock.method(searchLocalities, "nearest", async point => point.latitude === 50 ? "Bondues" : "Mérignies");
   b.fail(true);
   await assert.rejects(enrichRecordedFlightLocations(original, storage), /sauvegarde dans le Journal/);
-  assert.equal((await storage.getFlight(original.id)).endLocationLabel, "Mérignies");
+  assert.equal((await storage.getFlight(original.id)).endLocationLabel, "Proximité de Mérignies");
   b.fail(false);
-  t.mock.method(globalThis, "fetch", async () => assert.fail("Pas de nouvelle requête pour les lieux connus"));
+  t.mock.method(searchLocalities, "nearest", async () => assert.fail("Pas de nouvelle requête pour les lieux connus"));
   await enrichRecordedFlightLocations(original, storage);
-  assert.equal(loadFlightCompletionState().journalFlights[0].endLocationLabel, "Mérignies");
+  assert.equal(loadFlightCompletionState().journalFlights[0].endLocationLabel, "Proximité de Mérignies");
 });
 
 test("tentatives concurrentes : un seul enrichissement ; changement de compte : aucune écriture tardive", async t => {
@@ -108,17 +93,17 @@ test("retour réseau : scan des vols terminés, un seul passage et seulement l'a
   t.mock.method(IndexedDbRecordedFlightStorage.prototype, "listFlights", async () => { scans++; return [original, { ...original, id: "active", status: "RECORDING" }]; });
   t.mock.method(IndexedDbRecordedFlightStorage.prototype, "getFlight", id => memory.getFlight(id));
   t.mock.method(IndexedDbRecordedFlightStorage.prototype, "updateFlightLocations", (id, labels) => memory.updateFlightLocations(id, labels));
-  t.mock.method(globalThis, "fetch", async (_url, options) => {
-    calls++; assert.equal(JSON.parse(options.body).start, undefined);
-    return Response.json({ endLocationLabel: "Mérignies" });
+  t.mock.method(searchLocalities, "nearest", async point => {
+    calls++; assert.equal(point.latitude, 51);
+    return "Mérignies";
   });
   await retryIncompleteFlightLocations(); assert.equal(scans, 0);
   connection.onLine = true;
   const one = retryIncompleteFlightLocations(), two = retryIncompleteFlightLocations();
   assert.equal(one, two);
-  await flush(); t.mock.timers.tick(REVERSE_GEOCODING_GAP_MS); await flush(); await one;
+  await one;
   assert.equal(scans, 1); assert.equal(calls, 1);
-  assert.equal(loadFlightCompletionState().journalFlights[0].arrival, "Mérignies");
+  assert.equal(loadFlightCompletionState().journalFlights[0].arrival, "Proximité de Mérignies");
 });
 
 test("le composant déclenche la reprise à l'ouverture, online et retour visible, puis nettoie ses listeners", async t => {

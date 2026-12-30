@@ -7,8 +7,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 test("les recherches utilisateur demandent le clavier et l'action de recherche", () => {
   const sources = [
     read("../components/prepare/TerrainSelector.tsx"),
-    read("../components/weather/FavoriteWeatherPlaceDialog.tsx"),
-    read("../components/weather/WeatherFavoriteManager.tsx"),
+    read("../components/weather/WeatherPlaceSearch.tsx"),
     read("../weather/page.tsx"),
     read("../components/journal/AscensionLog.tsx"),
     read("../components/journal/JournalFlightList.tsx"),

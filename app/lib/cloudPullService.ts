@@ -10,7 +10,7 @@ type PullDomain = typeof FAVORITE_WEATHER_PLACE_PULL_DOMAIN | typeof FAVORITE_LA
 
 export type CloudPullRow = Readonly<{ id: string; entityId: string; userId: string; revision: number; createdAt: string; updatedAt: string; deletedAt: string | null; value?: unknown }>;
 export type FavoriteWeatherPlaceCloudRow = Readonly<{ id: string; userId: string; syncId: string | null; name: string; latitude: number; longitude: number; revision: number; createdAt: string; updatedAt: string; deletedAt: string | null }>;
-export type FavoriteLaunchSiteCloudRow = Readonly<{ id: string; entityId: string; userId: string; syncId: string | null; name: string; sourceName: string | null; latitude: number; longitude: number; icaoCode: string | null; altitudeAmslM: number | null; revision: number; createdAt: string; updatedAt: string; deletedAt: string | null }>;
+export type FavoriteLaunchSiteCloudRow = Readonly<{ id: string; entityId: string; userId: string; syncId: string | null; name: string; sourceId?: string | null; sourceName: string | null; latitude: number; longitude: number; icaoCode: string | null; altitudeAmslM: number | null; revision: number; createdAt: string; updatedAt: string; deletedAt: string | null }>;
 export type PreferenceCloudRow = CloudPullRow & Readonly<{ value: unknown }>;
 export type PilotProfileCloudRow = CloudPullRow & Readonly<{ value: unknown }>;
 export type BalloonCloudRow = CloudPullRow & Readonly<{ value: unknown }>;

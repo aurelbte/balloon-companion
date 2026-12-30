@@ -31,7 +31,7 @@ import {
 
 const DOMAIN = {
   "favorite-weather-place": ["favorite_weather_places", "id,user_id,sync_id,name,latitude,longitude,revision,created_at,updated_at,deleted_at", parseFavoriteWeatherPlaceCloudRow],
-  "favorite-launch-site": ["favorite_launch_sites", "id,user_id,sync_id,name,source_name,latitude,longitude,icao_code,altitude_amsl_m,revision,created_at,updated_at,deleted_at", parseFavoriteLaunchSiteCloudRow],
+  "favorite-launch-site": ["favorite_launch_sites", "id,user_id,sync_id,name,source_name,source_id,latitude,longitude,icao_code,altitude_amsl_m,revision,created_at,updated_at,deleted_at", parseFavoriteLaunchSiteCloudRow],
   balloon: ["balloons", "id,user_id,revision,created_at,updated_at,deleted_at,registration,display_name,manufacturer,model,category,volume_m3,applicable_mtom_kg,configuration_limits_confirmed,color,weights,is_favorite,last_used_at", parseBalloonCloudRow],
   flight: ["flights", "id,user_id,revision,created_at,updated_at,deleted_at,schema_version,status,started_at,ended_at,balloon_id,balloon_registration,start_location_label,end_location_label,generated_title,custom_title,notes,origin,logbook_status,recovered,summary,weather_model,weather_snapshot,ground_calibration", parseFlightCloudRow],
   "logbook-entry": ["logbook_entries", "id,user_id,revision,created_at,updated_at,deleted_at,flight_id,source,date_iso,balloon_model,balloon_manufacturer,registration,departure,arrival,category,pilot_function,regulatory_role,supervised_by_fi_b,night_flight,maximum_altitude_m,gps_duration_minutes,official_duration_minutes,observations,flight_nature,takeoff_count,landing_count,instructor,examiner", parseLogbookEntryCloudRow],
@@ -77,7 +77,7 @@ async function applyCloud(scope: `USER:${string}`, storage: Storage, entityType:
   }
   if (entityType === "favorite-launch-site") {
     const value = row as ReturnType<typeof parseFavoriteLaunchSiteCloudRow>;
-    return applyFavoriteLaunchSiteFromCloudWithoutEnqueue(scope, { id: value.id, ...(value.syncId ? { syncId: value.syncId } : {}), name: value.name, ...(value.sourceName ? { sourceName: value.sourceName } : {}), latitude: value.latitude, longitude: value.longitude, ...(value.icaoCode ? { icaoCode: value.icaoCode } : {}), ...(value.altitudeAmslM === null ? {} : { altitudeAmslM: value.altitudeAmslM }), createdAt: value.createdAt, updatedAt: value.updatedAt, deletedAt: value.deletedAt }, storage);
+    return applyFavoriteLaunchSiteFromCloudWithoutEnqueue(scope, { id: value.id, ...(value.syncId ? { syncId: value.syncId } : {}), name: value.name, sourceId: value.sourceId, ...(value.sourceName ? { sourceName: value.sourceName } : {}), latitude: value.latitude, longitude: value.longitude, ...(value.icaoCode ? { icaoCode: value.icaoCode } : {}), ...(value.altitudeAmslM === null ? {} : { altitudeAmslM: value.altitudeAmslM }), createdAt: value.createdAt, updatedAt: value.updatedAt, deletedAt: value.deletedAt }, storage);
   }
   const rowWithValue = row as typeof row & { value: unknown };
   if (entityType === "balloon") {

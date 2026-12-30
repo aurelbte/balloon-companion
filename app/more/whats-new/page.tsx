@@ -6,6 +6,21 @@ import styles from "../More.module.css";
 // Ajouter chaque nouvelle publication en tête de liste.
 const releases = [
   {
+    date: "2026-12-30",
+    title: "Trouvez un terrain ou une localité dans Prépa",
+    text: "Recherchez un aérodrome par son nom ou son code OACI, ou saisissez le nom d’une localité. Touchez l’étoile pour enregistrer un favori et précisez le point de décollage sur la carte.",
+  },
+  {
+    date: "2026-12-30",
+    title: "Choisissez votre lieu météo sur la carte",
+    text: "Recherchez une localité ou choisissez directement un point sur la carte. Vous pouvez donner un nom à ce lieu et le retrouver dans vos favoris météo.",
+  },
+  {
+    date: "2026-12-30",
+    title: "Un repère pour les arrivées inconnues",
+    text: "Après le vol, le carnet peut indiquer « Proximité de » suivi du nom d’une localité proche. Vos titres personnalisés et les lieux déjà renseignés sont conservés.",
+  },
+  {
     date: "2026-12-28",
     title: "Des téléchargements plus fiables",
     text: "Si le téléchargement direct échoue, BC passe par un serveur de secours pour récupérer la même version des espaces aériens. Si les données sont incomplètes, BC réessaie une fois et conserve la dernière copie vérifiée.",

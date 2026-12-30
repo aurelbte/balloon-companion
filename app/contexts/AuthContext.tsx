@@ -1,5 +1,6 @@
 "use client";
 
+import { TERRAIN_LOCAL_PREVIEW } from "../lib/terrainLocalPreview.ts";
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { clearLocalAuthSession, restoreAuthSnapshot, saveLocalAuthSession } from "../lib/auth/session.ts";
@@ -41,7 +42,45 @@ type AuthContextValue = AuthSnapshot & Readonly<{
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const guestPreviewSnapshot: AuthSnapshot = { state: "SIGNED_OUT", user: null };
+const rejectPreviewAuth = async (): Promise<never> => {
+  throw new Error("Authentification désactivée dans la Preview Terrain locale");
+};
+
+const guestPreviewAuth: AuthContextValue = {
+  ...guestPreviewSnapshot,
+  authChoiceState: "GUEST_ACTIVE",
+  activateGuestMode: () => undefined,
+  signIn: rejectPreviewAuth,
+  signUp: rejectPreviewAuth,
+  signOut: rejectPreviewAuth,
+  confirmEmail: async () => false,
+  requestPasswordReset: rejectPreviewAuth,
+  recoverPassword: rejectPreviewAuth,
+  pendingLocalDataMigration: null,
+  localDataImportNotice: null,
+  localDataImportState: null,
+  localDataImportReviewPending: false,
+  decideReviewedLocalDataImport: () => false,
+  decideLocalDataMigration: () => undefined,
+  localDataMigrationState: null,
+  localDataMigrationCollisions: [],
+  resolvePilotQualificationsConflict: async () => false,
+};
+
+function GuestPreviewAuthProvider({ children }: Readonly<{ children: React.ReactNode }>) {
+  setRuntimeAuthSnapshot(guestPreviewSnapshot);
+  setRuntimeGuestModeActive(true);
+  return <AuthContext.Provider value={guestPreviewAuth}>{children}</AuthContext.Provider>;
+}
+
 export function BalloonAuthProvider({ children }: Readonly<{ children: React.ReactNode }>) {
+  if (TERRAIN_LOCAL_PREVIEW) return <GuestPreviewAuthProvider>{children}</GuestPreviewAuthProvider>;
+  // Call the normal provider as a component so preview never initializes Supabase.
+  return <ConnectedAuthProvider>{children}</ConnectedAuthProvider>;
+}
+
+function ConnectedAuthProvider({ children }: Readonly<{ children: React.ReactNode }>) {
   const provider = useMemo(() => new SupabaseAuthProvider(createBrowserSupabaseClient()), []);
   const pathname = usePathname();
   const [snapshot, setSnapshot] = useState<AuthSnapshot>(UNKNOWN_AUTH_SNAPSHOT);

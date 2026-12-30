@@ -146,18 +146,51 @@ test("l’UI gère renommer et supprimer avec confirmation via le pipeline exist
   assert.match(manager, /Suppression non enregistrée\. Réessayez\./);
 });
 
-test("l’autocomplétion est temporisée, concurrent-safe et sans clic loupe", () => {
+test("Les deux écrans partagent GeoNames et ignorent les réponses tardives", () => {
   const dialog = readFileSync(new URL("../components/weather/FavoriteWeatherPlaceDialog.tsx", import.meta.url), "utf8");
-  assert.match(dialog, /value\.length < 2/);
-  assert.match(dialog, /window\.setTimeout\([\s\S]*350/);
-  assert.match(dialog, /new AbortController\(\)/);
-  assert.match(dialog, /active = false; controller\.abort\(\)/);
-  assert.match(dialog, /fetch\(`\/api\/geocoding\/search\?q=/);
-  assert.match(dialog, /searching \? "Recherche…"/);
-  assert.match(dialog, /Aucun lieu trouvé/);
-  assert.match(dialog, /La recherche de lieu est indisponible/);
-  assert.match(dialog, /value=\{query\}/);
-  assert.doesNotMatch(dialog, /onClick=\{\(\) => void search\(\)\}/);
+  const manager = readFileSync(new URL("../components/weather/WeatherFavoriteManager.tsx", import.meta.url), "utf8");
+  const search = readFileSync(new URL("../components/weather/WeatherPlaceSearch.tsx", import.meta.url), "utf8");
+  for (const component of [dialog, manager]) assert.match(component, /<WeatherPlaceSearch/);
+  assert.match(search, /value\.length < 2/);
+  assert.match(search, /window\.setTimeout\([\s\S]*350/);
+  assert.match(search, /active = false; window\.clearTimeout/);
+  assert.match(search, /searchLocalities\(value, \(\) => active\)/);
+  assert.match(search, /Aucun lieu trouvé/);
+  assert.match(search, /La recherche de lieu est indisponible/);
+  assert.match(search, /value=\{query\}/);
+  assert.match(search, /Choisir sur la carte/);
+  assert.doesNotMatch(search + dialog + manager, /geocoding\/search|fetch\(/);
   assert.match(dialog, /setSelectedPlace\(place\)/);
   assert.match(dialog, /onSelect\(\{ \.\.\.selectedPlace, name: displayName\.trim\(\) \}\)/);
+});
+
+test("GeoNames France, Belgique et Maroc transmet les coordonnées choisies au modèle météo", async t => {
+  const { loadHourlyWeatherForecast } = await import("./weather/hourlyForecastService.ts");
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.startsWith("/terrains/geonames/")) {
+      return new Response(readFileSync(new URL("../../public" + url, import.meta.url)));
+    }
+    assert.ok(url.startsWith("/api/weather/hourly?"), url);
+    const params = new URL(url, "https://example.invalid").searchParams;
+    const data = { latitude: Number(params.get("lat")), longitude: Number(params.get("lon")),
+      model: params.get("weatherModel"), points: [] };
+    requests.push(data);
+    return Response.json({ data });
+  });
+  const { searchLocalities } = await import("./geoNames.ts");
+  const expected = [
+    ["Wasquehal", "FR", 50.67043, 3.13382],
+    ["Bruxelles", "BE", 50.85045, 4.34878],
+    ["Marrakech", "MA", 31.63416, -7.99994],
+  ];
+  for (const [query, country, latitude, longitude] of expected) {
+    const { results } = await searchLocalities(query);
+    const { point, locality } = results[0];
+    assert.ok(locality.endsWith(country));
+    assert.equal(point.icaoCode, undefined);
+    const { selected } = addOrReuseFavoriteWeatherPlace([], point);
+    await loadHourlyWeatherForecast({ latitude: selected.latitude, longitude: selected.longitude, weatherModel: "gfs_seamless" });
+    assert.deepEqual(requests.at(-1), { latitude, longitude, model: "gfs_seamless", points: [] });
+  }
 });

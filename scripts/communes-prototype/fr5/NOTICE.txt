@@ -1,0 +1,5 @@
+Contours administratifs des communes françaises, 2026, niveau 5 m.
+Source : data.gouv.fr, à partir d’Admin Express IGN.
+https://www.data.gouv.fr/datasets/contours-administratifs
+Licence ODbL 1.0 : https://opendatacommons.org/licenses/odbl/1-0/
+Adaptation Balloon Companion : sélection de communes du Nord, conservation des polygones entiers, coordonnées WGS84 entières en millionièmes de degré. Base dérivée distribuée sous ODbL 1.0.

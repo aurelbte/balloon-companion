@@ -1,3 +1,4 @@
+import { TERRAIN_LOCAL_PREVIEW, localPreviewUnavailable } from "../../../lib/terrainLocalPreview.ts";
 import { createServerSupabaseClient } from "../../../lib/supabase/server.ts";
 import { authorizeFlightTrack } from "../../../lib/flightTrackR2Authorization.ts";
 import { createR2DownloadUrl, createR2UploadUrl, deleteR2Track, migrateLegacyFlightTrackToR2, replayLegacyFlightTrackToR2 } from "../../../lib/flightTrackR2Server.ts";
@@ -10,6 +11,7 @@ function status(error: unknown): number {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  if (TERRAIN_LOCAL_PREVIEW) return localPreviewUnavailable();
   try {
     const body = await request.json() as Record<string, unknown>;
     const supabase = await createServerSupabaseClient();

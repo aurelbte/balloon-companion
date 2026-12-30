@@ -1,3 +1,4 @@
+import { TERRAIN_LOCAL_PREVIEW } from "./terrainLocalPreview.ts";
 import { invalidateCloudSyncVerdict } from "./cloudSyncVerdict.ts";
 import { hasLocalStorageSyncIntent, recoverLocalStorageSyncIntents } from "./durableSyncIntent.ts";
 import { getRuntimeDataScope, scopedIndexedDbName } from "./auth/dataScopeRuntime.ts";
@@ -480,6 +481,7 @@ const runtimeStorages = new Map<LocalDataScope, IndexedDbSyncOutboxStorage>();
 let enqueueChain: Promise<unknown> = Promise.resolve();
 
 export function enqueueLocalSyncMutation(entityType: string, entityId: string, operation: SyncOperation = "UPSERT", scope: LocalDataScope | null = getRuntimeDataScope()): Promise<boolean> {
+  if (TERRAIN_LOCAL_PREVIEW) return Promise.resolve(false);
   if (typeof indexedDB === "undefined" || !scope) {
     if (scope?.startsWith("USER:")) console.warn("[syncOutbox] Synchronisation différée : outbox indisponible, intention locale conservée");
     return Promise.resolve(false);
