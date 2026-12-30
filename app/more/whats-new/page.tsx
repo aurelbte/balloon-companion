@@ -7,6 +7,11 @@ import styles from "../More.module.css";
 const releases = [
   {
     date: "2026-12-30",
+    title: "Repérez l’espace aérien sélectionné",
+    text: "Dans Prépa et Vol, touchez un espace aérien pour voir sa surface et son contour en orange. Si plusieurs espaces se superposent, utilisez les flèches de la fiche pour passer de l’un à l’autre.",
+  },
+  {
+    date: "2026-12-30",
     title: "Trouvez un terrain ou une localité dans Prépa",
     text: "Recherchez un aérodrome par son nom ou son code OACI, ou saisissez le nom d’une localité. Touchez l’étoile pour enregistrer un favori et précisez le point de décollage sur la carte.",
   },
