@@ -3,7 +3,12 @@ import type { NextConfig } from "next";
 const preview = process.env.VERCEL_ENV === "preview";
 const production = process.env.VERCEL_ENV === "production";
 const guestBranch = process.env.VERCEL_GIT_COMMIT_REF === "fix/guest-session-reliability";
-const guestPreview = preview && guestBranch;
+const staging = process.env.VERCEL_GIT_COMMIT_REF === "staging";
+const stagingMarker = process.env.BC_STAGING;
+if ((staging || stagingMarker !== undefined) && (!preview || !staging || stagingMarker !== "1")) {
+  throw new Error("Staging requires Preview, the staging branch and BC_STAGING=1");
+}
+const guestPreview = preview && (guestBranch || staging);
 const guestTestUrl = "https://dxaiylxnhreisctmcgar.supabase.co";
 
 if (guestBranch && !preview && !production) {

@@ -72,3 +72,29 @@ test("Production and unrelated previews do not run the Guest verification", asyn
     await normal.headers();
   }
 });
+
+test("Staging: require the dedicated marker, exact branch and Preview environment", async () => {
+  const staging = { VERCEL_GIT_COMMIT_REF: "staging", BC_STAGING: "1" };
+  for (const invalid of [
+    { BC_STAGING: undefined }, { BC_STAGING: "0" }, { VERCEL_ENV: "production" },
+    { VERCEL_ENV: undefined }, { VERCEL_GIT_COMMIT_REF: "main" },
+    { VERCEL_GIT_COMMIT_REF: undefined }, { NEXT_PUBLIC_SUPABASE_URL: "https://production.invalid" },
+    { R2_SECRET_ACCESS_KEY: "fake" }, { SUPABASE_SERVICE_ROLE_KEY: "fake" },
+  ]) assert.throws(() => config({ ...staging, ...invalid }));
+  await assert.rejects(config(staging, () => new Response(null, { status: 401 })).headers(), /verify/);
+  await config(staging, target => {
+    assert.equal(target, url + "/auth/v1/settings");
+    return Response.json({ external: { email: true } });
+  }).headers();
+});
+
+test("Staging build command refuses missing system variables before invoking npm", () => {
+  const { buildCommand } = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"));
+  const match = buildCommand.match(/^node -e "([^"]+)" && npm run build$/);
+  assert.ok(match);
+  const check = env => new Function("process", match[1])({ env });
+  const staging = { ...env, VERCEL_GIT_COMMIT_REF: "staging", BC_STAGING: "1" };
+  check(staging);
+  assert.throws(() => check({}));
+  assert.throws(() => check({ ...staging, NEXT_PUBLIC_SUPABASE_URL: "https://production.invalid" }));
+});
