@@ -4,7 +4,7 @@ import { loadMapAnalysisRequest } from "./mapAnalysisRequest.ts";
 import { saveTrajectoryAnalysisRequest, saveTrajectoryProjection } from "./projectionStorage.ts";
 import { savePreparationDraft } from "../preparationDraftStorage.ts";
 import { startNewPreparationSession } from "../preparationSession.ts";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "../auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "../auth/dataScopeRuntime.ts";
 import { saveWeatherAnalysis, loadWeatherAnalysis, isUsableWeatherAnalysisCache } from "./weatherAnalysisStorage.ts";
 import { createTrajectoryAnalysisKey } from "./analysisState.ts";
 
@@ -15,9 +15,9 @@ function setup(t) {
   globalThis.localStorage = storage;
   globalThis.sessionStorage = storage;
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   startNewPreparationSession();
-  t.after(() => { startNewPreparationSession(); setRuntimeGuestModeActive(false); delete globalThis.window; delete globalThis.localStorage; delete globalThis.sessionStorage; });
+  t.after(() => { startNewPreparationSession(); setIsolatedPreviewScopeActive(false); delete globalThis.window; delete globalThis.localStorage; delete globalThis.sessionStorage; });
   const preparation = { storageVersion: 3, launchSite: { name: "Terrain", latitude: 50, longitude: 3 }, departureTime: "2026-09-10T06:00:00.000Z", durationMinutes: 60, weatherModel: "arome_seamless", selectedAltitudes: [300], targetAltitudeAmslM: 300, createdAt: 1, updatedAt: 1 };
   const request = { version: 2, launchSite: preparation.launchSite, launchDateTimeIso: preparation.departureTime, durationSeconds: 3600, weatherModel: preparation.weatherModel, altitudesAmslM: [300] };
   savePreparationDraft(preparation);

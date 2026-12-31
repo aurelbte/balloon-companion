@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 import { createEmptyPilotProfile } from "./pilotProfile.ts";
 import { PILOT_PROFILE_STORAGE_KEY } from "./pilotProfileStorage.ts";
 import {
@@ -26,7 +26,7 @@ function memoryStorage() {
 }
 
 function signedIn(id) {
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id, email: `${id}@example.com`, firstName: "", lastName: "" } });
 }
 
@@ -50,7 +50,7 @@ test("les qualifications vides n’inventent aucun privilège", () => {
 
 test("la couverture historique est conservée dans les scopes GUEST et USER", () => {
   const storage = memoryStorage();
-  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setRuntimeGuestModeActive(true);
+  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setIsolatedPreviewScopeActive(true);
   const profile = { ...createEmptyQualificationProfile(), configured: true, historyCoverageStartDate: "2024-08-20" };
   assert.equal(savePilotQualifications({ profile, events: [] }, storage), true);
   assert.equal(loadPilotQualifications(storage).profile.historyCoverageStartDate, "2024-08-20");
@@ -62,7 +62,7 @@ test("la couverture historique est conservée dans les scopes GUEST et USER", ()
 test("les situations initiales déclarées persistent en GUEST et USER et restent supprimables", () => {
   const storage = memoryStorage();
   const declared = { ...createEmptyQualificationProfile(), configured: true, declaredBplInitialSituation: { referenceDateIso: "2026-08-01", recentExperienceSatisfied: true }, declaredCommercialInitialSituations: [{ balloonClass: { classId: "HOT_AIR_BALLOON" }, referenceDateIso: "2026-08-01", recencySatisfied: false }] };
-  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setRuntimeGuestModeActive(true);
+  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setIsolatedPreviewScopeActive(true);
   assert.equal(savePilotQualifications({ profile: declared, events: [] }, storage), true);
   assert.deepEqual(loadPilotQualifications(storage).profile.declaredBplInitialSituation, declared.declaredBplInitialSituation);
   signedIn("declared-user");
@@ -114,7 +114,7 @@ test("une configuration volontaire avec les valeurs par défaut reste configuré
 test("un invité configure sa BPL sur stockage vide et la retrouve au rechargement", () => {
   const storage = memoryStorage();
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   assert.equal(loadPilotQualifications(storage).profile.configured, false);
   const profile = { ...createEmptyQualificationProfile(), configured: true, licenceType: "BPL" };
   assert.equal(savePilotQualifications({ profile, events: [] }, storage), true);
@@ -132,7 +132,7 @@ test("les scopes USER et GUEST restent isolés", () => {
   signedIn("user-a");
   savePilotQualifications({ profile: { ...createEmptyQualificationProfile(), licenceType: "BPL" }, events: [] }, storage);
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   assert.equal(loadPilotQualifications(storage).profile.licenceType, null);
   savePilotQualifications({ profile: { ...createEmptyQualificationProfile(), licenceType: "GUEST-LICENCE" }, events: [] }, storage);
   signedIn("user-a");

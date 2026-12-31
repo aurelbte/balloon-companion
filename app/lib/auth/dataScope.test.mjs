@@ -20,8 +20,8 @@ function readOnlyStorage(entries = {}) {
   };
 }
 
-test("SIGNED_OUT utilise le scope GUEST", () => {
-  assert.equal(getCurrentDataScope({ state: "SIGNED_OUT", user: null }), "GUEST");
+test("SIGNED_OUT ne crée aucun scope métier", () => {
+  assert.throws(() => getCurrentDataScope({ state: "SIGNED_OUT", user: null }), /scope local/);
 });
 
 test("SIGNED_IN et OFFLINE_SESSION utilisent USER avec user.id", () => {

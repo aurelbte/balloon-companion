@@ -7,7 +7,7 @@ import { enrichRecordedFlightLocations, retryIncompleteFlightLocations } from ".
 import { IndexedDbRecordedFlightStorage, MemoryRecordedFlightStorage } from "./recordedFlightStorage.ts";
 import { createRecordedFlight } from "./recordedFlight.ts";
 import { persistRecordedFlightInJournal, loadFlightCompletionState, saveFlightCompletionState } from "./flightCompletionStorage.ts";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 function flight() {
@@ -19,8 +19,8 @@ function browser(t) {
   const values = new Map(); let fail = false;
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => { if (fail) throw new Error("Quota exceeded"); values.set(key, value); }, removeItem: key => values.delete(key) };
   globalThis.window = Object.assign(new EventTarget(), { localStorage: storage }); globalThis.localStorage = storage;
-  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setRuntimeGuestModeActive(true);
-  t.after(() => { delete globalThis.window; delete globalThis.localStorage; setRuntimeGuestModeActive(false); });
+  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setIsolatedPreviewScopeActive(true);
+  t.after(() => { delete globalThis.window; delete globalThis.localStorage; setIsolatedPreviewScopeActive(false); });
   return { fail: value => { fail = value; } };
 }
 
@@ -74,7 +74,7 @@ test("tentatives concurrentes : un seul enrichissement ; changement de compte : 
   const one = enrichRecordedFlightLocations(original, storage, undefined, resolver);
   const two = enrichRecordedFlightLocations(original, storage, undefined, resolver);
   assert.equal(one, two); await flush(); assert.equal(calls, 1);
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   release({ ...original, startLocationLabel: "Bondues", endLocationLabel: "Mérignies" });
   assert.equal(await one, null);
   assert.equal((await storage.getFlight(original.id)).startLocationLabel, "Départ inconnu");

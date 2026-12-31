@@ -28,7 +28,7 @@ import {
   loadBalloonRegistry,
   saveBalloonRegistry,
 } from "./balloonStorage.ts";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 import { MemorySyncOutboxStorage } from "./syncOutbox.ts";
 
 const weights = {
@@ -254,7 +254,7 @@ function memoryStorage() { const values = new Map(); return { getItem: (key) => 
 test("3B.1 persiste UPSERT puis DELETE balloon durablement sans duplication", async () => {
   const localStorage = memoryStorage();
   globalThis.window = { localStorage, dispatchEvent() {} };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "balloon-user", email: "balloon@example.com", firstName: "", lastName: "" } });
   const outbox = new MemorySyncOutboxStorage({ dependencies: { createId: () => "balloon-mutation", now: () => "2026-08-21T10:00:00.000Z" } });
   const enqueue = async (entityType, entityId, operation = "UPSERT") => { await outbox.enqueue({ entityType, entityId, operation }); return true; };
@@ -273,14 +273,14 @@ test("3B.1 persiste UPSERT puis DELETE balloon durablement sans duplication", as
 test("3B.1 restaure le registre USER si l’outbox échoue et conserve GUEST local", async () => {
   const localStorage = memoryStorage();
   globalThis.window = { localStorage, dispatchEvent() {} };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "balloon-failure", email: "failure@example.com", firstName: "", lastName: "" } });
   const existing = createBalloon({ ...input, registration: "F-TEST" }, "balloon-test");
   saveBalloonRegistry({ version: BALLOON_REGISTRY_VERSION, balloons: [existing], activeBalloonId: existing.id });
   assert.equal(await deleteBalloon(existing.id, async () => false), false);
   assert.equal(loadBalloonRegistry().balloons[0].id, existing.id);
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   saveBalloonRegistry({ version: BALLOON_REGISTRY_VERSION, balloons: [existing], activeBalloonId: existing.id });
   assert.equal(await deleteBalloon(existing.id, async () => false), true);
   assert.deepEqual(loadBalloonRegistry().balloons, []);

@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import ts from 'typescript';
 import {loadPreparationDraft,savePreparationDraft,PREPARATION_DRAFT_STORAGE_KEY} from './preparationDraftStorage.ts';
 import {PREPARATION_SESSION_CHANGED_EVENT,startNewPreparationSession} from './preparationSession.ts';
-import {DATA_SCOPE_CHANGED_EVENT,setRuntimeAuthSnapshot,setRuntimeGuestModeActive,scopedBusinessStorageKey} from './auth/dataScopeRuntime.ts';
+import {DATA_SCOPE_CHANGED_EVENT,setRuntimeAuthSnapshot,setIsolatedPreviewScopeActive,scopedBusinessStorageKey} from './auth/dataScopeRuntime.ts';
 import * as flightStorage from './flightStorage.ts';
 const require=createRequire(import.meta.url);
 const legacy={terrain:'LEGACY TERRAIN A',date:'2025-01-01',heure:'06:00',duree:'60 min',ballon:'LEGACY BALLOON A',meteo:'AROME'};
@@ -15,9 +15,9 @@ function memory(){const values=new Map();return {getItem:k=>values.get(k)??null,
 let counter=0;
 function browser(t){
  const win=new EventTarget();win.localStorage=memory();win.sessionStorage=memory();const old=Object.getOwnPropertyDescriptor(globalThis,'window');globalThis.window=win;
- const cleanups=[];t.after(()=>{cleanups.forEach(fn=>fn());if(old)Object.defineProperty(globalThis,'window',old);else delete globalThis.window;setRuntimeAuthSnapshot({state:'SIGNED_OUT',user:null});setRuntimeGuestModeActive(false);});
+ const cleanups=[];t.after(()=>{cleanups.forEach(fn=>fn());if(old)Object.defineProperty(globalThis,'window',old);else delete globalThis.window;setRuntimeAuthSnapshot({state:'SIGNED_OUT',user:null});setIsolatedPreviewScopeActive(false);});
  const user='briefing-'+(++counter);
- function identity(id){setRuntimeGuestModeActive(false);setRuntimeAuthSnapshot(id?{state:'SIGNED_IN',user:{id}}:{state:'SIGNED_OUT',user:null});win.dispatchEvent(new Event(DATA_SCOPE_CHANGED_EVENT));}
+ function identity(id){setIsolatedPreviewScopeActive(false);setRuntimeAuthSnapshot(id?{state:'SIGNED_IN',user:{id}}:{state:'SIGNED_OUT',user:null});win.dispatchEvent(new Event(DATA_SCOPE_CHANGED_EVENT));}
  identity(user);win.localStorage.setItem('balloon_companion_flight',JSON.stringify(legacy));return {win,user,identity,cleanups};
 }
 function nodes(tree){if(Array.isArray(tree))return tree.flatMap(nodes);if(!tree||typeof tree!=='object')return [];return [tree,...nodes(tree.props?.children)];}
@@ -37,7 +37,7 @@ test('current authorized modern preparation produces nominal briefing, ignores d
 test('direct access with legacy alone has explicit empty state and prepare action',t=>{const e=browser(t);empty(renderPage(e));});
 test('legacy A then logout then B never becomes B briefing',t=>{const e=browser(t);e.identity(null);e.identity(e.user+'B');empty(renderPage(e));});
 for(const transition of ['logout','A-B','guest-A'])test(`opened modern briefing invalidates on ${transition}`,t=>{
- const e=browser(t);if(transition==='guest-A'){e.identity(null);setRuntimeGuestModeActive(true);startNewPreparationSession();}
+ const e=browser(t);if(transition==='guest-A'){e.identity(null);setIsolatedPreviewScopeActive(true);startNewPreparationSession();}
  savePreparationDraft(draft);const page=renderPage(e);assert.match(text(page.tree),/MODERN TERRAIN A/);
  e.identity(transition==='logout'?null:e.user+'B');empty(page);
 });

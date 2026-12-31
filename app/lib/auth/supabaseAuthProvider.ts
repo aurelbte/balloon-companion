@@ -69,6 +69,7 @@ export class SupabaseAuthProvider implements AuthProvider {
 
   async getCurrentUser(): Promise<BalloonUser | null> {
     const { data, error } = await this.client.auth.getUser();
+    if (error && "name" in error && error.name === "AuthSessionMissingError") return null;
     if (error) throw new BalloonAuthError();
     return toBalloonUser(data.user);
   }

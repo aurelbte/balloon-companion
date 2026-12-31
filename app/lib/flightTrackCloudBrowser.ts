@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getRuntimeDataScope } from "./auth/dataScopeRuntime.ts";
+import { getRuntimeDataScope, getRuntimeCloudScope } from "./auth/dataScopeRuntime.ts";
 import {
   createFlightTrackBlob,
   encodeFlightTrackBlob,
@@ -56,6 +56,7 @@ export class BrowserFlightTrackCloudService {
 
   private userId(): string {
     if (getRuntimeDataScope() !== this.scope) throw new Error("TRACK_USER_SWITCH");
+    if (getRuntimeCloudScope() !== this.scope) throw new Error("TRACK_NO_ONLINE_SESSION");
     return this.scope.slice(5);
   }
 

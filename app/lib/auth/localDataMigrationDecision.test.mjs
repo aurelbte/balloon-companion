@@ -71,7 +71,7 @@ test("les états B6 actionnables utilisent une alerte compacte hors du flux", ()
   assert.doesNotMatch(dialog, /return auth\.localDataImportNotice \? <p/);
   assert.match(styles, /\.notice \{[\s\S]*position: fixed/);
   assert.match(cloud, /auth\.localDataImportNotice[\s\S]*Données locales sur cet appareil/);
-  assert.match(cloud, /Ce sont mes données — les rattacher[\s\S]*Ne pas importer/);
+  assert.match(cloud, /Ce sont mes données — les rattacher[\s\S]*Reporter l’import/);
   assert.match(cloud, /decideReviewedLocalDataImport/);
   assert.match(cloud, /Conflits de données locales[\s\S]*DUPLICATE_REGISTRATION/);
   assert.doesNotMatch(dialog, /Données différentes sur cet appareil|collisions\.length > 0\) return <div className=\{styles\.backdrop\}/);

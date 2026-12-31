@@ -80,3 +80,36 @@ test("la déconnexion locale ne supprime que la session Auth", () => {
   assert.equal(storage.getItem("balloon-companion-flights"), "vols");
   assert.equal(storage.getItem("balloon-companion-device"), "deviceId");
 });
+
+test("une restauration périmée ne remplace ni n’efface la session locale du compte actif", async () => {
+  const storage = memoryStorage();
+  const active = { id: "active", email: "active@test.invalid", firstName: "A", lastName: "B" };
+  for (const old of [null, { ...active, id: "old" }]) {
+    const pending = restoreAuthSnapshot({ provider: provider(old), storage, online: true, isCurrent: () => false });
+    saveLocalAuthSession(storage, active);
+    assert.equal((await pending).state, "UNKNOWN");
+    assert.deepEqual(JSON.parse(storage.getItem(LOCAL_AUTH_SESSION_STORAGE_KEY)), active);
+  }
+});
+
+test("délai de restauration : priorité au compte local et aucune activation implicite", async () => {
+  const storage = memoryStorage();
+  let resolve;
+  const pending = new Promise(done => { resolve = done; });
+  const input = { provider: { ...provider(null), restoreSession: () => pending }, storage, online: true, timeoutMs: 5 };
+  assert.deepEqual(await restoreAuthSnapshot(input), { state: "UNKNOWN", user: null });
+  saveLocalAuthSession(storage, user);
+  assert.deepEqual(await restoreAuthSnapshot(input), { state: "OFFLINE_SESSION", user });
+  resolve({ ...user, id: "late" });
+  await Promise.resolve();
+  assert.deepEqual(JSON.parse(storage.getItem(LOCAL_AUTH_SESSION_STORAGE_KEY)), user);
+});
+
+test("un fournisseur sans session conserve le dernier compte connu pour la récupération locale", async () => {
+  const storage = memoryStorage();
+  saveLocalAuthSession(storage, user);
+  assert.deepEqual(await restoreAuthSnapshot({ provider: provider(null), storage, online: true }), { state: "OFFLINE_SESSION", user });
+  assert.deepEqual(await restoreAuthSnapshot({ provider: provider(null), storage, online: false }), { state: "OFFLINE_SESSION", user });
+  clearLocalAuthSession(storage);
+  assert.deepEqual(await restoreAuthSnapshot({ provider: provider(null), storage, online: false }), { state: "SIGNED_OUT", user: null });
+});

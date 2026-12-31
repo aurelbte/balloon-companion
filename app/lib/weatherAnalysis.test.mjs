@@ -14,7 +14,7 @@ import {
   saveWeatherAnalysis,
   DEFAULT_ANALYSIS_LAYERS,
 } from "./trajectory/weatherAnalysisStorage.ts";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 
 test("la couleur d’altitude reste fixe et indépendante du modèle", () => {
   assert.deepEqual(ALTITUDE_ANALYSIS_COLORS, {
@@ -122,10 +122,10 @@ test("l’analyse et les exports Vol survivent au rechargement local", () => {
   assert.equal(loadFlightWeatherSnapshot()?.weatherModel, "gfs_seamless");
 
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   assert.equal(loadWeatherAnalysis(), null);
   assert.equal(loadFlightWeatherSnapshot(), null);
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   delete globalThis.localStorage;
   delete globalThis.window;
 });

@@ -18,8 +18,13 @@ test("un email invalide est refusé", () => {
   assert.equal(validateSignInDraft({ ...validDraft, email: "pilot@invalid" }).errors.email, "E-mail invalide.");
 });
 
-test("un mot de passe court est refusé", () => {
-  assert.equal(validateSignInDraft({ ...validDraft, password: "1234567" }).errors.password, "8 caractères minimum.");
+test("un ancien mot de passe non vide est transmis sans transformation", () => {
+  for (const password of ["1", "1234567", "  a "]) {
+    const result = validateSignInDraft({ ...validDraft, password });
+    assert.equal(result.valid, true);
+    assert.equal(result.value.password, password);
+  }
+  assert.equal(validateSignInDraft({ ...validDraft, password: "" }).valid, false);
 });
 
 test("l'email est trimé et normalisé en minuscules", () => {

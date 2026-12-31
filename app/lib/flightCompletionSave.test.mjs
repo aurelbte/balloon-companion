@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import ts from "typescript";
 import * as persistence from "./flightCompletionStorage.ts";
 import { createEmptyFlightCompletionState, createDemoCompletionJournalFlight, defaultOfficialAscensionInput } from "./flightCompletion.ts";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 const require = createRequire(import.meta.url);
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); };
 
@@ -19,11 +19,11 @@ function browser(t) {
   const win = new EventTarget();
   Object.assign(win, { localStorage, sessionStorage, location: { search: "" }, setTimeout: (...args) => setTimeout(...args), clearTimeout: (...args) => clearTimeout(...args) });
   globalThis.window = win;
-  t.after(() => { delete globalThis.window; setRuntimeGuestModeActive(false); });
+  t.after(() => { delete globalThis.window; setIsolatedPreviewScopeActive(false); });
   const previousNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { onLine: true } });
   t.after(() => previousNavigator ? Object.defineProperty(globalThis, "navigator", previousNavigator) : delete globalThis.navigator);
-  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setRuntimeGuestModeActive(true);
+  setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null }); setIsolatedPreviewScopeActive(true);
   return { localStorage, sessionStorage };
 }
 const flightState = () => ({ ...createEmptyFlightCompletionState(), journalFlights: [{ ...createDemoCompletionJournalFlight(), id: "real", sourceFlightId: "real", logbookStatus: "CARNET_PENDING" }], officialAscensions: [] });
@@ -201,26 +201,19 @@ test("projection Journal non persistée à l'ouverture : erreur réessayable, au
   assert.ok(nodes(tree).some((node) => node.type === "button" && node.props.children === "Ajouter au carnet"));
 });
 
-test("finalisation après rechargement invité : choix explicite puis vol local accessible", async (t) => {
+test("finalisation après rechargement invité : vol local accessible après restauration du profil", async (t) => {
   const hooks = dispatcher(); t.after(() => hooks.unmount()); browser(t);
-  setRuntimeGuestModeActive(false);
-  let activations = 0;
-  const auth = { state: "SIGNED_OUT", authChoiceState: "AUTH_CHOICE_PENDING", activateGuestMode() { activations++; auth.authChoiceState = "GUEST_ACTIVE"; setRuntimeGuestModeActive(true); } };
+  setIsolatedPreviewScopeActive(true);
   const state = flightState(), navigations = [];
   const Page = loadComponent("../flight/complete/page.tsx", {
     react: hooks.react,
-    "../../contexts/AuthContext": { useBalloonAuth: () => auth },
     "next/navigation": { useRouter: () => ({ push: (path) => navigations.push(path), replace: (path) => navigations.push(path) }), useSearchParams: () => new URLSearchParams("flightId=real") },
-    "../../hooks/useFlightCompletionState": { useFlightCompletionState: () => auth.authChoiceState === "GUEST_ACTIVE" ? state : { ...state, journalFlights: [] } },
+    "../../hooks/useFlightCompletionState": { useFlightCompletionState: () => state },
     "../../lib/flightCompletionStorage": { ...persistence, reconcileRecordedFlightJournalProjection: async () => ({ status: "SCOPE_UNAVAILABLE", flight: null }) },
   });
   const Content = Page().props.children.type;
   const render = () => hooks.render(Content);
   let tree = render(); await flush(); tree = render();
-  assert.equal(activations, 0);
-  find(tree, (node) => node.type === "button" && node.props.children === "Continuer en mode invité").props.onClick();
-  tree = render();
-  assert.equal(activations, 1);
   assert.equal(nodes(tree).some((node) => node.props?.children === "Vol enregistré"), true);
   assert.deepEqual(navigations, []);
 });

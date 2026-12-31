@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 import {
   DEFAULT_UNIT_PREFERENCES,
   celsiusToFahrenheit,
@@ -53,14 +53,14 @@ test("les conversions et formatters centraux sont exacts sans modifier les sourc
 
 test("USER et GUEST restaurent strictement leurs propres préférences", () => {
   globalThis.localStorage = storage();
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("A") });
   saveUnitPreferences({ weather: { windSpeedUnit: "kt", temperatureUnit: "°F" }, flightInstruments: { speedUnit: "kt", altitudeUnit: "ft", distanceUnit: "NM" } });
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   assert.deepEqual(loadUnitPreferences(), DEFAULT_UNIT_PREFERENCES);
   saveUnitPreferences({ ...DEFAULT_UNIT_PREFERENCES, weather: { ...DEFAULT_UNIT_PREFERENCES.weather, temperatureUnit: "°F" } });
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("A") });
   assert.deepEqual(loadUnitPreferences().flightInstruments, { speedUnit: "kt", altitudeUnit: "ft", distanceUnit: "NM" });
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("B") });

@@ -1,6 +1,7 @@
 import { BALLOON_DOCUMENT_DB_NAME, BALLOON_DOCUMENT_FILES_STORE, BALLOON_DOCUMENTS_STORE } from "../balloonDocumentStorage.ts";
 import { FLIGHT_COMPLETION_STORAGE_KEY } from "../flightCompletionStorage.ts";
-import { RECORDED_FLIGHT_DB_NAME, RECORDED_FLIGHTS_STORE } from "../recordedFlightStorage.ts";
+import { isRecordedFlight, RECORDED_FLIGHT_DB_NAME, RECORDED_FLIGHTS_STORE } from "../recordedFlightStorage.ts";
+import type { RecordedFlight } from "../recordedFlight.ts";
 import { guestBusinessStorageKey, scopedIndexedDbName } from "./dataScopeRuntime.ts";
 
 export const SINGLETONS = [
@@ -17,7 +18,7 @@ export type ManifestEntry = Readonly<{
   key: string; digest: string; value: Record<string, unknown>; file?: Record<string, unknown>; context?: Record<string, unknown>;
 }>;
 export type GuestImportManifest = Readonly<{ version: 1; id: string; entries: readonly ManifestEntry[] }>;
-export type SourceInspection = Readonly<{ state: "EMPTY_VALID" | "NON_EMPTY_VALID"; entries: readonly ManifestEntry[]; signature: string; names: Set<string> }>;
+export type SourceInspection = Readonly<{ state: "EMPTY_VALID" | "NON_EMPTY_VALID"; entries: readonly ManifestEntry[]; signature: string; names: Set<string>; activeFlights: number; retainedSources: number }>;
 
 export function plain(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("INVALID_SOURCE");
@@ -116,6 +117,17 @@ async function readDocumentSource(db: IDBDatabase): Promise<{ values: Record<str
   });
 }
 
+// A live trace is inventoried separately and can never enter an import claim.
+export async function readHistoricalActiveFlight(db: IDBDatabase): Promise<RecordedFlight | null> {
+  if (!db.objectStoreNames.contains("activeFlight")) return null;
+  const rows = await readSourceRows(db, "activeFlight");
+  if (!rows.length) return null;
+  const { key, flight } = rows[0]!;
+  if (rows.length !== 1 || key !== "current" || !isRecordedFlight(flight)) throw new Error("INVALID_ACTIVE_FLIGHT");
+  validateGpsPoints(flight.points);
+  return flight;
+}
+
 /** Read-only, including files. The signature covers present empty sources too. */
 export async function inspectGuestSources(storage: Storage, factory: IDBFactory, assertCurrent: () => void): Promise<SourceInspection> {
   assertCurrent();
@@ -123,12 +135,23 @@ export async function inspectGuestSources(storage: Storage, factory: IDBFactory,
   const names = new Set((await factory.databases()).map(db => db.name).filter((name): name is string => !!name));
   assertCurrent();
   const entries: ManifestEntry[] = [], signatures: unknown[] = [];
+  let activeFlights = 0;
   async function add(kind: ManifestEntry["kind"], key: string, source: ManifestEntry["source"], value: Record<string, unknown>, natural?: string, file?: Record<string, unknown>, context?: Record<string, unknown>) {
     const digest = await fingerprint({ value, file, context }); assertCurrent();
     const identity = natural ?? `${kind}:${key}:sha256:${await fingerprint(value)}`;
     entries.push({ identity, locator: `${source}:${key}:${kind}:${natural ?? identity}`, source, kind, key, digest, value: structuredClone(value), ...(file ? { file: structuredClone(file) } : {}), ...(context ? { context: structuredClone(context) } : {}) });
   }
   const keys = [...SINGLETONS.map(([, key]) => key), ...LISTS.map(([, key]) => key), FLIGHT_COMPLETION_STORAGE_KEY, FLIGHT_SESSION_KEY];
+  // Unknown and retired namespaces stay archived. Never infer their owner or import them.
+  let retainedSources = 0;
+  const knownGuestKeys = new Set(keys.map(guestBusinessStorageKey));
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index);
+    if (key?.startsWith("balloon-companion-guest-data-") && !knownGuestKeys.has(key)) retainedSources++;
+  }
+  for (const name of names) {
+    if (name.endsWith(":guest") && ![RECORDED_FLIGHT_DB_NAME, BALLOON_DOCUMENT_DB_NAME].some(base => name === scopedIndexedDbName("GUEST", base))) retainedSources++;
+  }
   for (const key of keys) for (const source of ["GUEST", "LEGACY"] as const) {
     assertCurrent(); const raw = storage.getItem(source === "GUEST" ? guestBusinessStorageKey(key) : key); if (raw === null) continue;
     const value = plain(JSON.parse(raw)); assertGuestProvenance(value); signatures.push([source, key, await fingerprint(value)]); assertCurrent();
@@ -160,6 +183,13 @@ export async function inspectGuestSources(storage: Storage, factory: IDBFactory,
       assertCurrent(); const db = await openExistingGuestSource(factory, name);
       try {
         assertCurrent(); if (!db.objectStoreNames.contains(store)) throw new Error("INVALID_SOURCE_STORE");
+        if (kind === "flight") {
+          const active = await readHistoricalActiveFlight(db);
+          if (active) {
+            activeFlights++;
+            signatures.push([name, "activeFlight", await fingerprint(active)]);
+          }
+        }
         const snapshot = kind === "document" ? await readDocumentSource(db) : { values: await readSourceRows(db, store), files: [] };
         const values = rows(snapshot.values), files = snapshot.files.map(plain);
         if (files.some(file => typeof file.documentId !== "string" || !values.some(value => value.id === file.documentId) || (!(file.blob instanceof Blob) && !(file.file instanceof Blob)))) throw new Error("INVALID_DOCUMENT_FILE");
@@ -174,7 +204,7 @@ export async function inspectGuestSources(storage: Storage, factory: IDBFactory,
       } finally { db.close(); }
     }
   }
-  assertCurrent(); return { state: entries.length ? "NON_EMPTY_VALID" : "EMPTY_VALID", entries, signature: await fingerprint(signatures), names };
+  assertCurrent(); return { state: entries.length ? "NON_EMPTY_VALID" : "EMPTY_VALID", entries, signature: await fingerprint(signatures), names, activeFlights, retainedSources };
 }
 
 /** Reconstruct only the claimed entries, never a current guest container. */

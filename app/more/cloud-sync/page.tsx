@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import LegacyFlightRecovery from "../../components/auth/LegacyFlightRecovery";
 import { useBalloonAuth } from "../../contexts/AuthContext.tsx";
 import { inspectCloudSyncRuntimeControllerState, retryCloudSyncThroughRuntimeController, synchronizeCloudNowThroughRuntimeController } from "../../components/cloud/CloudSyncRuntime.tsx";
 import { getRuntimeDataScope } from "../../lib/auth/dataScopeRuntime.ts";
@@ -62,7 +63,7 @@ export default function CloudSyncPage() {
   const [qualificationCloudState, setQualificationCloudState] = useState<"IDLE" | "LOADING" | "AVAILABLE" | "UNAVAILABLE">("IDLE");
   const [preferenceChoice, setPreferenceChoice] = useState<Readonly<{ entityType: string; strategy: "LOCAL" | "CLOUD" }> | null>(null);
   const [orphanedChoice, setOrphanedChoice] = useState<Readonly<{ entityType: "flight" | "logbook-entry"; entityId: string; mutationIds: readonly string[]; execute: () => Promise<unknown>; cleanupDiagnostic?: () => Promise<unknown> }> | null>(null);
-  const scope = auth.user?.id ? `USER:${auth.user.id}` as const : null;
+  const scope = auth.state === "SIGNED_IN" && auth.user?.id ? `USER:${auth.user.id}` as const : null;
   const verdict = useCloudSyncVerdict(scope);
   const resolver = useMemo(() => scope && typeof window !== "undefined" ? createBrowserCrudConflictResolver({ client: createBrowserSupabaseClient(), storage: window.localStorage, scope }) : null, [scope]);
 
@@ -136,6 +137,7 @@ export default function CloudSyncPage() {
       setImportDecisionBusy(false);
       setActionError("La décision n’a pas pu être enregistrée sur cet appareil.");
     }
+    setImportDecisionBusy(false);
   };
   const confirmQualificationChoice = async () => {
     if (!qualificationChoice) return;
@@ -214,7 +216,10 @@ export default function CloudSyncPage() {
   return <main className="mx-auto min-h-screen max-w-2xl px-5 py-8 pb-24">
     <Link href="/more" className="text-sm text-slate-600">← Plus</Link>
     <h1 className="mt-5 text-2xl font-semibold">Synchronisation Cloud</h1>
-    {auth.localDataImportNotice && <section className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-slate-950" role="status"><h2 className="font-semibold">Données locales sur cet appareil</h2><p className="mt-1 text-sm text-amber-950">{auth.localDataImportNotice}</p>{auth.localDataImportReviewPending && <><p className="mt-3 text-sm text-amber-950">Confirmez uniquement si ces données locales vous appartiennent.</p><div className="mt-3 flex flex-wrap gap-2"><button className="rounded-xl bg-slate-900 px-4 py-2 text-white disabled:opacity-50" type="button" disabled={importDecisionBusy} onClick={() => decideLocalImport("MIGRATION_APPROVED")}>Ce sont mes données — les rattacher</button><button className="rounded-xl border border-amber-600 bg-white px-4 py-2 text-slate-950 disabled:opacity-50" type="button" disabled={importDecisionBusy} onClick={() => decideLocalImport("MIGRATION_DEFERRED")}>Ne pas importer</button></div></>}</section>}
+    {auth.localDataImportNotice && !auth.flightProtected && <LegacyFlightRecovery onFinished={auth.refreshHistoricalInventory} />}
+    {auth.localDataImportNotice && <section className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-slate-950" role="status"><h2 className="font-semibold">Données locales sur cet appareil</h2><p className="mt-1 text-sm text-amber-950">{auth.localDataImportNotice}</p>{auth.localDataImportReviewPending && auth.state === "SIGNED_IN" && !auth.flightProtected && <><p className="mt-3 text-sm text-amber-950">Confirmez uniquement si ces données locales vous appartiennent. Compte destinataire : {auth.user?.email}.</p><div className="mt-3 flex flex-wrap gap-2"><button className="rounded-xl bg-slate-900 px-4 py-2 text-white disabled:opacity-50" type="button" disabled={importDecisionBusy} onClick={() => decideLocalImport("MIGRATION_APPROVED")}>Ce sont mes données — les rattacher</button><button className="rounded-xl border border-amber-600 bg-white px-4 py-2 text-slate-950 disabled:opacity-50" type="button" disabled={importDecisionBusy} onClick={() => decideLocalImport("MIGRATION_DEFERRED")}>Reporter l’import</button></div></>}</section>}
+    {auth.localDataImportNotice && !auth.localDataImportReviewPending && auth.state === "SIGNED_IN" && !auth.flightProtected &&
+      <button className="mt-3 rounded-xl border px-4 py-2" type="button" onClick={auth.refreshHistoricalInventory}>Vérifier à nouveau les données locales</button>}
     {visibleQualificationConflicts.map(conflict => <section key={conflict.id} className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-slate-950" role="alert">
       <h2 className="font-semibold">Qualifications pilote différentes</h2>
       <p className="mt-1 text-sm text-slate-700">Choisissez explicitement la version à conserver. Les deux profils ne seront jamais fusionnés automatiquement.</p>

@@ -7,6 +7,11 @@ import styles from "../More.module.css";
 const releases = [
   {
     date: "2026-12-30",
+    title: "Votre compte pilote protège vos vols",
+    text: "Connectez-vous une première fois sur cet appareil. En vol, BC continue d’enregistrer votre trace localement si la connexion se coupe. Vos anciennes données restent sur l’appareil et leur import nécessite votre accord.",
+  },
+  {
+    date: "2026-12-30",
     title: "Repérez l’espace aérien sélectionné",
     text: "Dans Prépa et Vol, touchez un espace aérien pour voir sa surface et son contour en orange. Si plusieurs espaces se superposent, utilisez les flèches de la fiche pour passer de l’un à l’autre.",
   },

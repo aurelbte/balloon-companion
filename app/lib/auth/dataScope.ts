@@ -39,8 +39,7 @@ function arrayLength(raw: string | null, property: string): number {
   }
 }
 
-export function getCurrentDataScope(snapshot: AuthSnapshot): LocalDataScope {
-  if (snapshot.state === "SIGNED_OUT") return "GUEST";
+export function getCurrentDataScope(snapshot: AuthSnapshot): `USER:${string}` {
   if ((snapshot.state === "SIGNED_IN" || snapshot.state === "OFFLINE_SESSION") && snapshot.user?.id) {
     return `USER:${snapshot.user.id}`;
   }

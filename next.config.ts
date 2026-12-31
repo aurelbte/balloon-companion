@@ -2,6 +2,46 @@ import type { NextConfig } from "next";
 
 const preview = process.env.VERCEL_ENV === "preview";
 const production = process.env.VERCEL_ENV === "production";
+const guestBranch = process.env.VERCEL_GIT_COMMIT_REF === "fix/guest-session-reliability";
+const guestPreview = preview && guestBranch;
+const guestTestUrl = "https://dxaiylxnhreisctmcgar.supabase.co";
+
+if (guestBranch && !preview && !production) {
+  throw new Error("Guest branch requires an explicit Vercel environment");
+}
+if (guestPreview) {
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL !== guestTestUrl ||
+      !/^sb_publishable_[A-Za-z0-9_-]+$/.test(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "")) {
+    throw new Error("Guest Preview requires the Supabase Test URL and a publishable key");
+  }
+  const forbidden = Object.keys(process.env).some(key =>
+    /^(?:NEXT_PUBLIC_)?(?:R2_|SUPABASE_|POSTGRES_|DATABASE_URL$|DIRECT_URL$)/i.test(key) &&
+    key !== "NEXT_PUBLIC_SUPABASE_URL" && key !== "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+  );
+  if (forbidden) throw new Error("Guest Preview prohibits private database and R2 configuration");
+}
+
+async function verifyGuestTestKey() {
+  // Publishable keys are opaque. Only the Test gateway can validate their project.
+  const rejected = new Error("Guest Preview could not verify the Supabase Test publishable key");
+  try {
+    const response = await fetch(guestTestUrl + "/auth/v1/settings", {
+      headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY! },
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (response.status !== 200 || !response.headers.get("content-type")?.includes("application/json")) {
+      throw rejected;
+    }
+    const settings = await response.json();
+    if (typeof settings?.external?.email !== "boolean") throw rejected;
+  } catch {
+    // Never log upstream errors, bodies or credentials.
+    throw rejected;
+  }
+}
+
 const terrainBranch = process.env.VERCEL_GIT_COMMIT_REF === "feat/terrain-search-local";
 const terrainLocalRequested = process.env.BC_TERRAIN_LOCAL_PREVIEW;
 const terrainLocalPreview = preview && terrainBranch && terrainLocalRequested === "1";
@@ -28,6 +68,11 @@ if (terrainBranch || terrainLocalRequested !== undefined) {
   ]) {
     if (process.env[key] !== undefined) throw new Error(`Terrain local preview prohibits ${key}`);
   }
+}
+
+// A Preview without a branch cannot safely inherit the production project.
+if (preview && !process.env.VERCEL_GIT_COMMIT_REF?.trim()) {
+  throw new Error("Preview requires VERCEL_GIT_COMMIT_REF");
 }
 
 // Keep the offline shell statically renderable. This policy restricts outbound
@@ -76,6 +121,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_BC_VERCEL_ENV: process.env.VERCEL_ENV ?? "local",
   },
   async headers() {
+    if (guestPreview) await verifyGuestTestKey();
     return [
       ...(terrainLocalPreview ? [{
         source: "/:path*",

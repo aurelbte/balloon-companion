@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { addOrReuseFavoriteWeatherPlace, loadFavoriteWeatherPlaces, removeFavoriteWeatherPlace, renameFavoriteWeatherPlace, saveFavoriteWeatherPlaces, saveFavoriteWeatherPlacesWithDurableOutbox } from "./favoriteWeatherPlaces.ts";
 import { loadFavoriteLaunchSites, saveFavoriteLaunchSites } from "./favoriteLaunchSites.ts";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 import { MemorySyncOutboxStorage } from "./syncOutbox.ts";
 
 const user = (id) => ({ id, email: `${id}@example.com`, firstName: "", lastName: "" });
@@ -43,7 +43,7 @@ test("la suppression retire uniquement le favori ciblé", () => {
 test("le rechargement USER conserve un renommage puis une suppression", () => {
   const localStorage = storage();
   globalThis.window = { localStorage, dispatchEvent() {} };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("weather-edit") });
   const created = addOrReuseFavoriteWeatherPlace([], bailleul, "2026-08-18T08:00:00.000Z", "Maison").selected;
   saveFavoriteWeatherPlaces([created]);
@@ -57,7 +57,7 @@ test("le rechargement USER conserve un renommage puis une suppression", () => {
 test("le DELETE USER 103178767 est durable avant de finaliser la suppression", async () => {
   const localStorage = storage();
   globalThis.window = { localStorage, dispatchEvent() {} };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("cloud-delete") });
   const favorite = { id: "103178767", syncId: "11111111-1111-4111-8111-111111111111", name: "BC CLOUD TEST", latitude: bailleul.latitude, longitude: bailleul.longitude, createdAt: "2026-08-21T08:00:00.000Z", updatedAt: "2026-08-21T08:00:00.000Z" };
   saveFavoriteWeatherPlaces([favorite]);
@@ -73,13 +73,13 @@ test("un échec d’enqueue USER restaure le favori et GUEST reste local", async
   const localStorage = storage();
   globalThis.window = { localStorage, dispatchEvent() {} };
   const favorite = { id: "103178767", syncId: "11111111-1111-4111-8111-111111111111", name: "BC CLOUD TEST", latitude: bailleul.latitude, longitude: bailleul.longitude, createdAt: "2026-08-21T08:00:00.000Z", updatedAt: "2026-08-21T08:00:00.000Z" };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("cloud-failure") });
   saveFavoriteWeatherPlaces([favorite]);
   assert.equal(await saveFavoriteWeatherPlacesWithDurableOutbox([], async () => false), false);
   assert.deepEqual(loadFavoriteWeatherPlaces().map(({ id }) => id), ["103178767"]);
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   saveFavoriteWeatherPlaces([favorite]);
   let guestEnqueueCalled = false;
   assert.equal(await saveFavoriteWeatherPlacesWithDurableOutbox([], async () => { guestEnqueueCalled = true; return false; }), true);
@@ -91,7 +91,7 @@ test("un échec d’enqueue USER restaure le favori et GUEST reste local", async
 test("favoris Météo, favoris Prépa et scopes USER/GUEST restent indépendants", () => {
   const localStorage = storage();
   globalThis.window = { localStorage, dispatchEvent() {} };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("A") });
   const weatherA = addOrReuseFavoriteWeatherPlace([], bailleul, "2026-08-18T08:00:00.000Z");
   saveFavoriteWeatherPlaces(weatherA.favorites);
@@ -102,10 +102,10 @@ test("favoris Météo, favoris Prépa et scopes USER/GUEST restent indépendants
   assert.deepEqual(loadFavoriteWeatherPlaces(), []);
   assert.deepEqual(loadFavoriteLaunchSites(), []);
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   assert.deepEqual(loadFavoriteWeatherPlaces(), []);
   saveFavoriteWeatherPlaces(addOrReuseFavoriteWeatherPlace([], { ...bailleul, id: "guest-place" }).favorites);
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("A") });
   assert.deepEqual(loadFavoriteWeatherPlaces().map(({ sourceId }) => sourceId), [bailleul.id]);
   assert.deepEqual(loadFavoriteLaunchSites().map(({ id }) => id), [launchSite.id]);

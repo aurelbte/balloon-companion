@@ -422,11 +422,11 @@ export default function FlightPage() {
         setWeatherLaunchNotice(status === "FRESH" ? null : `${freshnessLabel(status)} · ${retrievalLabel(weatherSnapshot?.weatherFetchedAt)}${refreshFailed ? " · Actualisation impossible" : !navigator.onLine ? " · Hors ligne — actualisation impossible" : ""}`);
         const latestPosition = latestLaunchPositionRef.current;
         if (!latestPosition?.available || !latestPosition.position) { setWeatherLaunchNotice("Position GPS indisponible. Réessayez le lancement lorsque le GPS est disponible."); return; }
-        await startTracking(latestPosition.position, {
+        await auth.protectFlightStart(() => startTracking(latestPosition.position, {
           ...(selectedBalloon?.registration ? { balloonRegistration: selectedBalloon.registration } : {}),
           ...(preparation?.launchTimeZone ? { timeZone: preparation.launchTimeZone } : {}),
           ...(weatherSnapshot ? { weatherModel: weatherSnapshot.weatherModel, weatherSnapshot } : {}),
-        });
+        }));
       } finally { weatherLaunchBusyRef.current = false; }
 
     } else {
@@ -440,6 +440,7 @@ export default function FlightPage() {
     markAcquiring,
     requestPermission,
     startTracking,
+    auth.protectFlightStart,
     storageReady,
     balloonRegistry.balloons,
     balloonRegistry.activeBalloonId,
@@ -762,14 +763,6 @@ export default function FlightPage() {
   const russiaCoverageNotice = projectionTouchesRussia
     ? `${RUSSIA_COVERAGE_NOTICE} sur la trajectoire.`
     : airspaceCoverage.russiaCoverageNotice;
-
-  if (auth.state === "SIGNED_OUT" && auth.authChoiceState === "AUTH_CHOICE_PENDING") return (
-    <main style={{ padding: "32px 20px" }}>
-      <h1>Accéder au vol local</h1>
-      <p>Pour récupérer un vol effectué sans compte, réactivez le mode invité. Un vol associé à un compte nécessite ce même compte.</p>
-      <Button onClick={auth.activateGuestMode}>Continuer en mode invité</Button>
-    </main>
-  );
 
   return (
     <div

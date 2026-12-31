@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive, scopedBusinessStorageKey } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive, scopedBusinessStorageKey } from "./auth/dataScopeRuntime.ts";
 import { FAVORITE_WEATHER_PLACES_STORAGE_KEY } from "./favoriteWeatherPlaces.ts";
 import { applyFavoriteWeatherPlaceFromCloudWithoutEnqueue } from "./favoriteWeatherPlaces.ts";
 import { repairFavoriteWeatherTombstoneIdentityCollision } from "./favoriteWeatherIdentityRepair.ts";
@@ -24,7 +24,7 @@ function memoryStorage() {
 test("un tombstone BC CLOUD TEST avec un autre syncId réattribue Bondues sans ressusciter l'ancien ID", async () => {
   const storage = memoryStorage();
   globalThis.window = { localStorage: storage, dispatchEvent() {} };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "repair-user", email: "repair@example.com", firstName: "", lastName: "" } });
   storage.setItem(scopedBusinessStorageKey(scope, FAVORITE_WEATHER_PLACES_STORAGE_KEY), JSON.stringify({ version: 1, favorites: [{ id: oldId, syncId: localSyncId, name: "Bondues", latitude: 50.7, longitude: 3.1, createdAt: now, updatedAt: now }] }));
   storage.setItem(scopedBusinessStorageKey(scope, WEATHER_PREFERENCES_STORAGE_KEY), JSON.stringify({ favoriteWeatherLocationId: oldId, weatherModel: "arome_france" }));
@@ -71,7 +71,7 @@ test("un tombstone BC CLOUD TEST avec un autre syncId réattribue Bondues sans r
 test("une différence de nom sans preuve syncId distincte ne répare jamais", async () => {
   const storage = memoryStorage();
   globalThis.window = { localStorage: storage, dispatchEvent() {} };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "repair-user", email: "repair@example.com", firstName: "", lastName: "" } });
   storage.setItem(scopedBusinessStorageKey(scope, FAVORITE_WEATHER_PLACES_STORAGE_KEY), JSON.stringify({ version: 1, favorites: [{ id: oldId, name: "Bondues", latitude: 50.7, longitude: 3.1, createdAt: now, updatedAt: now }] }));
   const outbox = new MemorySyncOutboxStorage();

@@ -21,8 +21,9 @@ function pngHasAlpha(path) {
 
 test("le logo account est réservé à l'accueil initial et à la création de compte", () => {
   assert.match(signUp, /src="\/branding\/balloon-companion-logo-account\.png"/);
-  assert.match(cockpit, /if \(choicePending\)[\s\S]*src="\/branding\/balloon-companion-logo-account\.png"[\s\S]*<h1>Bienvenue<\/h1>/);
-  assert.equal(cockpit.match(/balloon-companion-logo-account\.png/g)?.length, 1);
+  const welcome = readFileSync(new URL("../components/auth/ProfileChoice.tsx", import.meta.url), "utf8");
+  assert.match(welcome, /src="\/branding\/balloon-companion-logo-account\.png"[\s\S]*<h1>Bienvenue<\/h1>/);
+  assert.equal(welcome.match(/balloon-companion-logo-account\.png/g)?.length, 1);
   assert.doesNotMatch(manifest, /balloon-companion-logo-(?:account|cockpit)\.png/);
   assert.match(cockpitStyles, /\.welcomeLogo \{[^}]*width: min\(86vw, 390px\);[^}]*height: auto;[^}]*object-fit: contain;/s);
   assert.match(cockpitStyles, /grid-template-rows: minmax\(0, 1fr\) auto auto/);

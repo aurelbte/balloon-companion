@@ -18,6 +18,7 @@ export function memoryFactory() {
         const tx = { error: null, abort() { aborted = true; tx.error ??= Error('aborted'); }, objectStore(name) {
           const request = operation => { const r = {}; operations.push(() => { try { r.result = operation(working.get(name)); r.onsuccess?.(); } catch (e) { r.error = tx.error = e; r.onerror?.(); tx.abort(); } }); return r; };
           return { get: key => request(s => structuredClone(s.get(key))), getAll: () => request(s => [...s.values()].map(v => structuredClone(v))),
+            delete: key => request(s => s.delete(key)),
             add: row => request(s => { const key = row[paths.get(name)]; if (s.has(key)) throw Error('ConstraintError'); s.set(key, structuredClone(row)); return key; }),
             put: row => request(s => { const key = row[paths.get(name)]; s.set(key, structuredClone(row)); return key; }) };
         } };
@@ -32,4 +33,15 @@ export function memoryFactory() {
   }
   return { peek: name => databases.get(name), databases: async () => [...databases.keys()].map(name => ({ name, version: 1 })), db(name) { if (!databases.has(name)) databases.set(name, database(name)); return databases.get(name); },
     open(name) { const r = {}; queueMicrotask(() => { const fresh = !databases.has(name); r.result = this.db(name); if (fresh) { let abort = false; r.transaction = { abort() { abort = true; } }; r.onupgradeneeded?.(); if (abort) { databases.delete(name); r.error = Error('aborted upgrade'); r.onerror?.(); return; } } r.onsuccess?.(); }); return r; } };
+}
+
+// Simulate the explicit review and approval action, never used by the application.
+export async function approveReviewedImport(input, migrate) {
+  const review = await migrate(input);
+  if (review.state !== "REVIEW_REQUIRED" || !review.manifestId || review.collisions.length) return review;
+  const { saveLocalDataMigrationDecision } = await import("./localDataMigrationDecision.ts");
+  saveLocalDataMigrationDecision(input.storage, {
+    userId: input.userId, deviceId: input.deviceId, manifestId: review.manifestId, decision: "MIGRATION_APPROVED",
+  });
+  return migrate({ ...input, approvedManifestId: review.manifestId });
 }

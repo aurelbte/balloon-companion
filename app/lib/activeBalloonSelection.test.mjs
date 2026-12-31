@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createDefaultBalloonRegistry, loadBalloonRegistry, saveBalloonRegistry, setActiveBalloon, getActiveBalloon, BALLOON_REGISTRY_EVENT } from './balloonStorage.ts';
 import { savePreparationDraft, loadPreparationDraft } from './preparationDraftStorage.ts';
 import { PREPARATION_STORAGE_VERSION } from './flightStorage.ts';
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from './auth/dataScopeRuntime.ts';
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from './auth/dataScopeRuntime.ts';
 import { resolvePreparationBalloon, withPreparationBalloonChoice } from './preparationBalloonSelection.ts';
 
 function setup(t, guest=false){
@@ -13,8 +13,8 @@ function setup(t, guest=false){
   const old=Object.fromEntries(['window','localStorage','indexedDB','navigator'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
   for(const [key,value] of Object.entries({window:{localStorage:storage,sessionStorage:storage,dispatchEvent:event=>target.dispatchEvent(event)},localStorage:storage,indexedDB:undefined,navigator:{onLine:false}})) Object.defineProperty(globalThis,key,{configurable:true,value});
   setRuntimeAuthSnapshot(guest?{state:'SIGNED_OUT',user:null}:{state:'SIGNED_IN',user:{id:'active-balloon-test',email:'test@example.com',firstName:'',lastName:''}});
-  setRuntimeGuestModeActive(guest);
-  t.after(()=>{for(const [key,descriptor] of Object.entries(old)){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}setRuntimeGuestModeActive(false);setRuntimeAuthSnapshot({state:'UNKNOWN',user:null});});
+  setIsolatedPreviewScopeActive(guest);
+  t.after(()=>{for(const [key,descriptor] of Object.entries(old)){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}setIsolatedPreviewScopeActive(false);setRuntimeAuthSnapshot({state:'UNKNOWN',user:null});});
   return {storage,target};
 }
 

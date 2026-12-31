@@ -23,7 +23,7 @@ import {
   saveTrajectoryProjection,
 } from "./trajectory/projectionStorage.ts";
 import { TrajectoryDomainError } from "./trajectory/types.ts";
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive } from "./auth/dataScopeRuntime.ts";
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
 
 function request(overrides = {}) {
   return {
@@ -331,7 +331,7 @@ test("stocke uniquement une projection réussie versionnée", async () => {
       return data.get(key) ?? null;
     },
   };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "projection-user" } });
   const result = await orchestrateTrajectoryProjection(
     request({ durationSeconds: 600 }),
@@ -374,7 +374,7 @@ test("la requête d'analyse est strictement séparée entre USER et GUEST", () =
     weatherModel: "arome_seamless",
     altitudesAmslM: ["ground", 300],
   };
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "user-a" } });
   assert.equal(saveTrajectoryAnalysisRequest(analysisRequest), true);
   assert.deepEqual(getTrajectoryAnalysisRequest()?.request, analysisRequest);
@@ -382,10 +382,10 @@ test("la requête d'analyse est strictement séparée entre USER et GUEST", () =
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: { id: "user-b" } });
   assert.equal(getTrajectoryAnalysisRequest(), null);
   setRuntimeAuthSnapshot({ state: "SIGNED_OUT", user: null });
-  setRuntimeGuestModeActive(true);
+  setIsolatedPreviewScopeActive(true);
   assert.equal(getTrajectoryAnalysisRequest(), null);
 
-  setRuntimeGuestModeActive(false);
+  setIsolatedPreviewScopeActive(false);
   delete globalThis.localStorage;
   delete globalThis.window;
 });

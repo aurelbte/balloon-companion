@@ -5,7 +5,7 @@ import { dossierPdfFixture } from './flightDossierPdf.fixtures.mjs';
 import { moroccoCalculationIdentity, archiveMoroccoCalculation, currentCalculationArchive } from './moroccoCalculationArchive.ts';
 import { createMoroccoWeatherArchive, latestMoroccoWeatherArchive, inspectMoroccoWeatherArchives, moroccoWeatherMatchKey, IndexedDbMoroccoWeatherArchive } from './moroccoWeatherArchive.ts';
 import { loadMoroccoDossierPreparation } from './moroccoPreparationClient.ts';
-import { setRuntimeAuthSnapshot, setRuntimeGuestModeActive, getRuntimeDataScopeGeneration } from './auth/dataScopeRuntime.ts';
+import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive, getRuntimeDataScopeGeneration } from './auth/dataScopeRuntime.ts';
 import { POST as retiredCapture } from '../api/preparation/morocco-weather-capture/route.ts';
 import {fixture,memory,receivedAt,storedAt} from './moroccoWeatherArchive.fixtures.mjs';
 test('archive diagnostics distinguish missing, incompatible and invalid evidence without changing selection', async () => {
@@ -243,7 +243,7 @@ function factory() {
   } };
 }
 
-function guest() { setRuntimeAuthSnapshot({ state: 'SIGNED_OUT', user: null }); setRuntimeGuestModeActive(true); }
+function guest() { setRuntimeAuthSnapshot({ state: 'SIGNED_OUT', user: null }); setIsolatedPreviewScopeActive(true); }
 test('IndexedDB versions persist across instances, concurrent duplicates preserve first receipt, failed commits are not available', async () => {
   guest(); const f = factory(), { record } = await fixture();
   const store = new IndexedDbMoroccoWeatherArchive('GUEST', getRuntimeDataScopeGeneration(), f);
@@ -305,5 +305,5 @@ test('asynchronous archive enrichment cannot write or expose one account’s wea
  setRuntimeAuthSnapshot({state:'SIGNED_IN',user:{id:'archive-owner-b'}});
  try {
   await assert.rejects(write,/Compte local modifié/);assert.equal(written,false);assert.equal(currentCalculationArchive(dossier.moroccoPreparationIdentity),undefined);
- } finally {setRuntimeAuthSnapshot({state:'SIGNED_OUT',user:null});setRuntimeGuestModeActive(false);}
+ } finally {setRuntimeAuthSnapshot({state:'SIGNED_OUT',user:null});setIsolatedPreviewScopeActive(false);}
 });

@@ -19,7 +19,6 @@ export function validateSignInDraft(draft: SignInDraft): SignInValidation {
   if (!email) errors.email = "E-mail requis.";
   else if (!EMAIL_PATTERN.test(email)) errors.email = "E-mail invalide.";
   if (!draft.password) errors.password = "Mot de passe requis.";
-  else if (draft.password.length < 8) errors.password = "8 caractères minimum.";
   return {
     valid: Object.keys(errors).length === 0,
     errors,

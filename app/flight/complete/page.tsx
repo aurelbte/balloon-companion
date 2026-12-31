@@ -3,7 +3,6 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useBalloonAuth } from "../../contexts/AuthContext";
 import { useFlightCompletionState } from "../../hooks/useFlightCompletionState";
 import {
   adjustOfficialDurationMinutes,
@@ -36,7 +35,6 @@ function formatDuration(minutes: number): string {
 
 function FlightCompleteContent() {
   const router = useRouter();
-  const auth = useBalloonAuth();
   const searchParams = useSearchParams();
   const journalPath = () => `/journal${new URLSearchParams(window.location.search).get("cloudSyncTest") === "targeted" ? "?cloudSyncTest=targeted" : ""}`;
   const state = useFlightCompletionState();
@@ -136,13 +134,6 @@ function FlightCompleteContent() {
     } satisfies OfficialAscensionInput;
   }, [activeFlight, officialDuration, role]);
 
-  if (auth.state === "SIGNED_OUT" && auth.authChoiceState === "AUTH_CHOICE_PENDING") return (
-    <main className={styles.screen}><section className={styles.completionSheet}>
-      <h1>Accéder au vol local</h1>
-      <p>Pour retrouver un vol effectué sans compte après un rechargement, réactivez le mode invité. Un vol associé à un compte nécessite ce même compte.</p>
-      <button type="button" onClick={auth.activateGuestMode}>Continuer en mode invité</button>
-    </section></main>
-  );
   if (offlineSaved) return (
     <main className={styles.screen}><section className={styles.completionSheet}>
       <h1>Finalisation enregistrée localement</h1>

@@ -7,7 +7,7 @@ import { inspectBrowserCloudSyncVerdict, readBrowserCloudSyncEvidence } from "..
 
 import { useEffect } from "react";
 import { useBalloonAuth } from "../../contexts/AuthContext.tsx";
-import { getRuntimeDataScope, getRuntimeDataScopeGeneration, scopedIndexedDbName, scopedBusinessStorageKey } from "../../lib/auth/dataScopeRuntime.ts";
+import { getRuntimeDataScope, getRuntimeCloudScope, getRuntimeDataScopeGeneration, scopedIndexedDbName, scopedBusinessStorageKey } from "../../lib/auth/dataScopeRuntime.ts";
 import { BrowserCloudSyncIssueRepository, BrowserCloudSyncPayloadProvider, createBrowserCloudSyncService } from "../../lib/cloudSyncBrowser.ts";
 import { createScopeUnavailableControlledApi, inspectControlledCloudSyncSources, isAutomaticCloudSyncBlockedForControlledTest } from "../../lib/cloudSyncTestControl.ts";
 import { createBrowserSupabaseClient } from "../../lib/supabase/client.ts";
@@ -161,7 +161,7 @@ export function inspectCloudSyncTraceEvidence() {
 }
 
 const automaticCloudSyncController = new CloudSyncRuntimeController({
-  isOnline: () => typeof navigator !== "undefined" && navigator.onLine,
+  isOnline: () => typeof navigator !== "undefined" && navigator.onLine && getRuntimeCloudScope() !== null,
   bootstrap: async (userId, signal) => {
     const scope = `USER:${userId}` as const;
     const report = await createBrowserCloudBootstrapService({ client: createBrowserSupabaseClient(), storage: window.localStorage, scope, signal }).bootstrapCloudDataForCurrentUser();
@@ -188,7 +188,7 @@ const automaticCloudSyncController = new CloudSyncRuntimeController({
     const scope = `USER:${userId}` as const;
     const scopeGeneration = getRuntimeDataScopeGeneration();
     const client = createBrowserSupabaseClient();
-    const report = await createBrowserCloudSyncService({ client, storage: window.localStorage, scope, getScope: getRuntimeDataScope, signal }).syncPendingMutations();
+    const report = await createBrowserCloudSyncService({ client, storage: window.localStorage, scope, getScope: getRuntimeCloudScope, signal }).syncPendingMutations();
     signal?.throwIfAborted();
     if (report.state !== "COMPLETED" || report.conflicts > 0) return report;
     const tracks = new BrowserFlightTrackCloudService(client, scope);
@@ -1480,7 +1480,7 @@ export default function CloudSyncRuntime(): null {
       client: createBrowserSupabaseClient(),
       storage: window.localStorage,
       scope,
-      getScope: getRuntimeDataScope,
+      getScope: getRuntimeCloudScope,
     }).syncMutationById(mutationId);
     const resolveProtectedConflict = (entityType: string) => createBrowserCrudConflictResolver({ client: createBrowserSupabaseClient(), storage: window.localStorage, scope }).resolveProtectedLocalWins(entityType);
     const controlledApi = controlled ? {
