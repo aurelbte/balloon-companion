@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -90,11 +91,16 @@ test("Staging: require the dedicated marker, exact branch and Preview environmen
 
 test("Staging build command refuses missing system variables before invoking npm", () => {
   const { buildCommand } = JSON.parse(readFileSync(new URL("../../vercel.json", import.meta.url), "utf8"));
-  const match = buildCommand.match(/^node -e "([^"]+)" && npm run build$/);
-  assert.ok(match);
-  const check = env => new Function("process", match[1])({ env });
+  assert.equal(buildCommand, "node scripts/check-staging.mjs && npm run build");
+  assert.ok(buildCommand.length <= 256);
+  const check = env => spawnSync(process.execPath, ["scripts/check-staging.mjs"], {
+    cwd: new URL("../../", import.meta.url), env,
+  }).status;
   const staging = { ...env, VERCEL_GIT_COMMIT_REF: "staging", BC_STAGING: "1" };
-  check(staging);
-  assert.throws(() => check({}));
-  assert.throws(() => check({ ...staging, NEXT_PUBLIC_SUPABASE_URL: "https://production.invalid" }));
+  assert.equal(check(staging), 0);
+  assert.equal(check({}), 1);
+  for (const invalid of [
+    { VERCEL_ENV: "production" }, { VERCEL_GIT_COMMIT_REF: "main" },
+    { BC_STAGING: undefined }, { NEXT_PUBLIC_SUPABASE_URL: "https://production.invalid" },
+  ]) assert.equal(check({ ...staging, ...invalid }), 1);
 });
