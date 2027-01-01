@@ -29,7 +29,7 @@ test("le parcours recovery reste anti-énumération et hors stockages métier", 
   const forgot = readFileSync(new URL("../../auth/forgot-password/page.tsx", import.meta.url), "utf8");
   const reset = readFileSync(new URL("../../auth/reset-password/page.tsx", import.meta.url), "utf8");
   const context = readFileSync(new URL("../../contexts/AuthContext.tsx", import.meta.url), "utf8");
-  assert.match(forgot, /Si un compte existe pour cette adresse/);
+  assert.match(forgot, /authText\("sent"\)/);
   assert.match(forgot, /catch \{ \/\* Réponse volontairement identique\. \*\//);
   assert.match(reset, /history\.replaceState/);
   assert.match(reset, /recoverPassword/);

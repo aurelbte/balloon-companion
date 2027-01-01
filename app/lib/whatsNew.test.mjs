@@ -10,7 +10,7 @@ const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 test("Plus donne accès aux nouveautés et la page propose le retour", () => {
   const menu = read("../more/page.tsx");
   const page = read("../more/whats-new/page.tsx");
-  assert.match(menu, /href="\/more\/whats-new"[\s\S]*<h2>Nouveautés<\/h2>/);
+  assert.match(menu, /href="\/more\/whats-new"[\s\S]*<h2>\{common\("news"\)\}<\/h2>/);
   assert.match(page, /href="\/more"/);
   assert.match(page, /NavigationBar activeItem="Plus"/);
   assert.doesNotMatch(page, /fetch\(|supabase|useEffect/);

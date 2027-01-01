@@ -6,7 +6,7 @@ const source = readFileSync(new URL("../../auth/confirmed/page.tsx", import.meta
 
 test("la route de confirmation restaure la session et redirige automatiquement", () => {
   assert.match(source, /confirmEmail\(code\)/);
-  assert.match(source, /Adresse email confirmée\./);
+  assert.match(source, /authText\("confirmed"\)/);
   assert.match(source, /router\.replace\("\/"\)/);
   assert.match(source, /AUTH_SIGN_IN_ROUTE/);
 });

@@ -7,8 +7,8 @@ const validDraft = { email: "  PILOT@EXAMPLE.COM  ", password: "balloon8" };
 
 test("le formulaire de connexion rend les champs et les actions", () => {
   const source = readFileSync(new URL("../../auth/sign-in/page.tsx", import.meta.url), "utf8");
-  for (const label of ["Adresse e-mail", "Mot de passe", "Se connecter", "Créer un compte", "Mot de passe oublié"]) {
-    assert.match(source, new RegExp(label));
+  for (const key of ["email", "password", "signIn", "signUp", "forgot"]) {
+    assert.ok(source.includes(`authText("${key}")`));
   }
   assert.match(source, /AUTH_SIGN_UP_ROUTE/);
   assert.doesNotMatch(source, /fetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|supabase/i);

@@ -7,8 +7,8 @@ const account = readFileSync(new URL("../../auth/page.tsx", import.meta.url), "u
 const context = readFileSync(new URL("../../contexts/AuthContext.tsx", import.meta.url), "utf8");
 
 test("SIGNED_OUT ne propose que les accès au compte", () => {
-  for (const label of ["Créer un compte", "Se connecter", "Mot de passe oublié"]) {
-    assert.match(account, new RegExp(label));
+  for (const key of ["signUp", "signIn", "forgot"]) {
+    assert.ok(account.includes(`authText("${key}")`));
   }
   assert.doesNotMatch(menu + account, /Continuer sans compte|activateGuestMode/);
   assert.match(account, /auth\.state === "SIGNED_OUT"/);
@@ -18,15 +18,15 @@ test("SIGNED_IN et OFFLINE_SESSION affichent l'identité et la déconnexion", ()
   assert.match(menu, /auth\.user\?\.firstName/);
   assert.match(menu, /auth\.user\?\.lastName/);
   assert.match(menu, /auth\.user\?\.email/);
-  assert.match(menu, /auth\.state === "OFFLINE_SESSION" \? "Accès local · synchronisation suspendue" : "Connecté"/);
+  assert.match(menu, /auth\.state === "OFFLINE_SESSION" \? more\("offlineSync"\) : authText\("signedIn"\)/);
   assert.match(menu, /auth\.signOut\(\)/);
 });
 
 test("UNKNOWN reste neutre pendant restoreSession et évite le flash SIGNED_OUT", () => {
   assert.match(context, /useState<AuthSnapshot>\(UNKNOWN_AUTH_SNAPSHOT\)/);
   assert.match(context, /await restoreAuthSnapshot\([\s\S]*if \(isCurrent\(\)\) applyRestored\(restored\);/);
-  assert.match(menu, /auth\.state === "UNKNOWN" \? \([\s\S]*Vérification de la session/);
-  assert.match(account, /auth\.state === "UNKNOWN" \? \([\s\S]*Vérification de la session/);
+  assert.match(menu, /auth\.state === "UNKNOWN" \? \([\s\S]*authText\("checking"\)/);
+  assert.match(account, /auth\.state === "UNKNOWN" \? \([\s\S]*authText\("checking"\)/);
 });
 
 test("signOut passe à SIGNED_OUT sans API de suppression métier", () => {

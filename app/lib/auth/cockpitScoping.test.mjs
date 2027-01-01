@@ -11,13 +11,13 @@ const welcome = readFileSync(new URL("../../components/auth/ProfileChoice.tsx", 
 test("SIGNED_OUT sans choix affiche un écran neutre avant le cockpit", () => {
   assert.match(context, /effectiveSnapshot\.state === "SIGNED_OUT"/);
   assert.match(context, /if \(choicePending\)[\s\S]*<ProfileChoice/);
-  assert.match(welcome, /welcomeLogo[\s\S]*Bienvenue/);
+  assert.match(welcome, /welcomeLogo[\s\S]*authText\("welcome"\)/);
   assert.doesNotMatch(welcome, /CockpitHeroRing|PilotStatusCard|LastFlightCard|MyBalloonsCard|Aurélien|MOCK_COCKPIT_DATA/);
   assert.doesNotMatch(cockpit, /Bonjour Aurélien/);
 });
 
 test("la welcome screen expose directement les trois actions sans navigation métier", () => {
-  for (const label of ["Se connecter", "Créer un compte", "Mot de passe oublié"]) assert.match(welcome, new RegExp(label));
+  for (const key of ["signIn", "signUp", "forgot"]) assert.ok(welcome.includes(`authText("${key}")`));
   assert.doesNotMatch(welcome, /NavigationBar|Votre cockpit est prêt|Choisir comment continuer|Balloon-Companion/);
 });
 
