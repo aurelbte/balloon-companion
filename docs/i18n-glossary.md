@@ -13,10 +13,16 @@ une validation technique ou réglementaire par Cameron Balloons.
 | Journal | Logbook |
 | Plus | More |
 | Réglages | Settings |
-| Nouveautés | What's new |
+| Nouveautés | What’s new |
 | Favoris | Favourites |
 | Langue | Language |
+| Créer un compte / Créer mon compte | Create account |
 | Se connecter | Sign in |
+| Accès local · synchronisation suspendue | Local access · Sync paused |
+| Provenance des données et informations légales | Data sources and legal information |
+| Dernier bootstrap | Last initial sync attempt ended: {date} |
+| Immatriculation de ballon en double | Duplicate balloon registration |
+| Ancien vol enregistré sur cet appareil | Flight previously recorded on this device |
 | Déconnexion | Sign out |
 | Hors ligne | Offline |
 | Aérodrome | Aerodrome |
@@ -24,8 +30,17 @@ une validation technique ou réglementaire par Cameron Balloons.
 | Espace aérien | Airspace |
 | Trace | Track |
 | Terrain de décollage | Launch site |
+| Localité, recherche grand public | Town or village |
 | Point de décollage | Take-off location |
 | Arrivée | Landing site, si le contexte désigne le lieu |
+
+« Town or village » donne des exemples de lieux recherchables. Ce libellé
+ne limite pas les résultats aux villes et villages. Pour un lieu de vol
+inconnu, le carnet peut aussi retenir un hameau proche. Le nom reste approximatif.
+
+La date de fin de la dernière tentative de synchronisation initiale
+(`bootstrapAt`) peut correspondre à un échec. Elle est distincte de la
+dernière synchronisation vérifiée (`verifiedAt`).
 
 ## Terminologie provisoire à vérifier
 
