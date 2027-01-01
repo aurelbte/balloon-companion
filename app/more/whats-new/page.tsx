@@ -6,6 +6,11 @@ import styles from "../More.module.css";
 // Ajouter chaque nouvelle publication en tête de liste.
 const releases = [
   {
+    date: "2027-01-01",
+    title: "Vos espaces aériens actualisés automatiquement",
+    text: "Balloon Companion actualise désormais quotidiennement les données des espaces aériens de 47 pays. Chaque mise à jour est automatiquement contrôlée avant sa mise à disposition. En cas d'anomalie détectée avant publication, la dernière version validée reste disponible. Vous bénéficiez ainsi de données régulièrement actualisées, sans aucune manipulation supplémentaire.",
+  },
+  {
     date: "2026-12-30",
     title: "Votre compte pilote protège vos vols",
     text: "Connectez-vous une première fois sur cet appareil. En vol, BC continue d’enregistrer votre trace localement si la connexion se coupe. Vos anciennes données restent sur l’appareil et leur import nécessite votre accord.",
