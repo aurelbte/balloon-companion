@@ -1,10 +1,12 @@
 "use client";
 
+import { Check, ChevronDown } from "lucide-react";
+import styles from "../more/More.module.css";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createFormats, languages, translator, type Language } from "../lib/i18n/messages.ts";
 import { createPreferences, detectLanguage } from "../lib/i18n/preferences.ts";
 
-const enabled = process.env.NEXT_PUBLIC_BC_I18N === "1" && process.env.NEXT_PUBLIC_BC_VERCEL_ENV === "preview";
+export const languageSelectionEnabled = process.env.NEXT_PUBLIC_BC_I18N === "1" && process.env.NEXT_PUBLIC_BC_VERCEL_ENV === "preview";
 
 function messages(language: Language) {
   return {
@@ -31,9 +33,9 @@ export function LanguageProvider({ userId, children }: { userId: string | null; 
   const [choice, setChoice] = useState<{ id: string | null; language: Language; manual?: boolean }>({
     id: null, language: "fr",
   });
-  const language = enabled && choice.id === userId ? choice.language : "fr";
+  const language = languageSelectionEnabled && choice.id === userId ? choice.language : "fr";
   useEffect(() => {
-    if (!enabled || (userId && choice.id === userId)) return;
+    if (!languageSelectionEnabled || (userId && choice.id === userId)) return;
     if (!userId && !choice.id && choice.manual) return;
     let current = true;
     queueMicrotask(() => {
@@ -56,27 +58,56 @@ export function LanguageProvider({ userId, children }: { userId: string | null; 
   const value = useMemo<LanguageState>(() => ({
     ...messages(language),
     select(next) {
-      if (!enabled) return;
+      if (!languageSelectionEnabled) return;
       if (userId) preferences.save(userId, next);
       setChoice({ id: userId, language: next, manual: true });
     },
     register(id) {
-      if (enabled && id) preferences.resolve(id, language);
+      if (languageSelectionEnabled && id) preferences.resolve(id, language);
     },
   }), [language, preferences, userId]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 
-export function LanguageSelector() {
+export function LanguageChoices() {
   const { language, select, common } = useLanguage();
-  if (!enabled) return null;
-  return <label className="flex items-center justify-between gap-3 py-3">
-    <span>{common("language")}</span>
-    <select className="min-h-11 rounded-xl border bg-transparent px-3 text-base" value={language}
-      onChange={event => select(event.target.value as Language)}>
-      <option lang="fr" value="fr">{languages.fr}</option>
-      <option lang="en-GB" value="en-GB">{languages["en-GB"]}</option>
-    </select>
-  </label>;
+  if (!languageSelectionEnabled) return null;
+  return (
+    <div role="group" aria-label={common("language")}>
+      {(Object.keys(languages) as Language[]).map(id => {
+        const { flag, name, country } = languages[id];
+        const selected = id === language;
+        return (
+          <button key={id} type="button" className={`${styles.card} ${styles.languageChoice}`}
+            aria-pressed={selected} onClick={() => select(id)}>
+            <span aria-hidden="true" className={styles.languageFlag}>{flag}</span>
+            <span className={styles.cardContent} lang={id}>
+              <span className={styles.languageName}>{name}</span>
+              <span className={styles.languageCountry}>{country}</span>
+            </span>
+            {selected && <Check size={20} aria-hidden="true" />}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// Keep the authentication form mounted while the pilot changes language.
+export function LanguageSelector() {
+  const { language, common } = useLanguage();
+  if (!languageSelectionEnabled) return null;
+  const { flag, name } = languages[language];
+  return (
+    <details className={styles.languageSelector}>
+      <summary className={styles.languageSummary}>
+        <span className="sr-only">{common("language")}</span>
+        <span aria-hidden="true">{flag}</span>
+        <span lang={language}>{name}</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      <LanguageChoices />
+    </details>
+  );
 }

@@ -5,7 +5,7 @@ import test from "node:test";
 import ts from "typescript";
 import React from "react";
 import { renderToString } from "react-dom/server";
-import { dictionaries, translator, createFormats } from "./i18n/messages.ts";
+import { dictionaries, translator, createFormats, languages } from "./i18n/messages.ts";
 import { createPreferences, detectLanguage } from "./i18n/preferences.ts";
 import { releasesEnGB } from "./i18n/releasesEnGB.ts";
 import { releases } from "./whatsNew.ts";
@@ -25,6 +25,8 @@ function compile(path, env, react = React) {
   const result = {};
   new Function("exports", "process", "require", outputText)(result, { env }, id => {
     if (id === "react") return react;
+    if (id.endsWith(".module.css")) return { default: {} };
+    if (id === "lucide-react") return require(id);
     if (id.startsWith(".")) return require(new URL(id, new URL(path, import.meta.url)).pathname);
     return id.startsWith("react/") ? require(id) : {};
   });
@@ -137,9 +139,17 @@ test("SSR et premier rendu client identiques, même avec une préférence anglai
   assert.equal(render(), client);
   assert.match(client, /Nouveautés/);
   assert.match(client, /English \(UK\)/);
+  assert.match(client, /🇫🇷/);
+  assert.match(client, /🇬🇧/);
+  assert.match(client, /France/);
+  assert.match(client, /United Kingdom/);
+  assert.doesNotMatch(client, /<select/);
+  assert.equal((client.match(/aria-pressed="true"/g) ?? []).length, 1);
   assert.match(source("../layout.tsx"), /lang="fr"/);
   const production = compile("../contexts/LanguageContext.tsx", { ...preview, NEXT_PUBLIC_BC_VERCEL_ENV: "production" });
   assert.equal(renderToString(React.createElement(production.LanguageSelector)), "");
+  assert.equal(renderToString(React.createElement(production.LanguageChoices)), "");
+  assert.equal(production.languageSelectionEnabled, false);
 });
 
 test("Le fournisseur conserve le choix avant connexion, puis isole les comptes et la langue HTML", async t => {
@@ -197,4 +207,26 @@ test("Le fournisseur conserve le choix avant connexion, puis isole les comptes e
   (await render(null)).select("en-GB");
   assert.equal((await render("explicit")).language, "en-GB");
   assert.equal((await render("unknown")).language, "fr");
+});
+
+
+test("Les cartes suivent le registre et changent la langue sans navigation", () => {
+  const selected = [];
+  const react = {
+    ...React,
+    useContext: () => ({ language: "en-GB", select: id => selected.push(id), common: () => "Language" }),
+  };
+  const { LanguageChoices } = compile("../contexts/LanguageContext.tsx", preview, react);
+  const buttons = LanguageChoices().props.children;
+  assert.deepEqual(buttons.map(button => button.key), Object.keys(languages));
+  for (const button of buttons) {
+    assert.equal(button.type, "button");
+    assert.equal(button.props.type, "button");
+    assert.equal(button.props["aria-pressed"], button.key === "en-GB");
+    button.props.onClick();
+  }
+  assert.deepEqual(selected, Object.keys(languages));
+  assert.match(source("../more/settings/page.tsx"), /languageSelectionEnabled[\s\S]*href="\/more\/settings\/language"/);
+  assert.match(source("../more/settings/language/page.tsx"), /if \(!languageSelectionEnabled\) notFound\(\)/);
+  assert.match(source("../components/auth/ProfileChoice.tsx"), /<LanguageSelector \/>/);
 });
