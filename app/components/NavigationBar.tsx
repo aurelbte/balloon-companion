@@ -2,6 +2,7 @@
 
 import { startNewPreparationSession } from "../lib/preparationSession";
 import Link from "next/link";
+import WhatsNewBadge from "./WhatsNewBadge";
 import {
   BookOpen,
   CircleGauge,
@@ -46,7 +47,10 @@ export default function NavigationBar({
           const isDisabled = "disabled" in item && item.disabled;
           const content = (
             <>
-              <Icon size={18} strokeWidth={activeItem === item.label ? 2.4 : 2} />
+              <span className="relative">
+                <Icon size={18} strokeWidth={activeItem === item.label ? 2.4 : 2} />
+                {item.icon === "more" && <WhatsNewBadge navigation />}
+              </span>
               <span>{item.label}</span>
             </>
           );
@@ -81,7 +85,7 @@ export default function NavigationBar({
               key={item.label}
               type="button"
               onClick={() => onNavigate(item.href)}
-              aria-label={`Ouvrir ${item.label}`}
+              aria-label={item.icon === "more" ? undefined : `Ouvrir ${item.label}`}
               {...sharedProps}
             >
               {content}
