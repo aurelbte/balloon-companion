@@ -7,6 +7,16 @@
 .card h2 { font-size: .92rem; font-weight: 600; }
 .card p { margin-top: 4px; color: var(--bc-text-secondary); font-size: .72rem; line-height: 1.35; }
 .card svg { flex: none; color: var(--bc-accent); }
+.languageChoice { width: 100%; text-align: start; cursor: pointer; }
+.languageChoice[aria-pressed="true"] { border-color: var(--bc-accent); }
+.languageChoice:focus-visible, .languageSummary:focus-visible { outline: 2px solid var(--bc-accent); outline-offset: 3px; }
+.languageFlag { font-size: 1.5rem; }
+.languageName { display: block; font-size: .92rem; font-weight: 600; }
+.languageCountry { display: block; margin-top: 4px; color: var(--bc-text-secondary); font-size: .72rem; }
+.languageSelector { width: 100%; }
+.languageSummary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: .84rem; font-weight: 600; }
+.languageSummary::-webkit-details-marker { display: none; }
+.languageSelector[open] .languageSummary svg { transform: rotate(180deg); }
 .cardContent { flex: 1; min-width: 0; }
 .accountCard { min-height: 82px; margin-top: 14px; padding: 14px; border: 1px solid var(--bc-border); border-radius: 20px; background: var(--bc-surface); box-shadow: var(--bc-shadow-xs); }
 .accountCard h2 { font-size: .92rem; font-weight: 600; }

@@ -5,7 +5,10 @@ import { commonenGB } from "./commonenGB.ts";
 import { morefr } from "./morefr.ts";
 import { moreenGB } from "./moreenGB.ts";
 
-export const languages = { fr: "Français", "en-GB": "English (UK)" } as const;
+export const languages = {
+  fr: { name: "Français", country: "France", flag: "🇫🇷" },
+  "en-GB": { name: "English (UK)", country: "United Kingdom", flag: "🇬🇧" },
+} as const;
 export type Language = keyof typeof languages;
 export const french = { auth: authfr, common: commonfr, more: morefr };
 type Domains = typeof french;

@@ -1,12 +1,14 @@
 "use client";
 
-import { useLanguage, LanguageSelector } from "../../contexts/LanguageContext";
+import { useLanguage, languageSelectionEnabled } from "../../contexts/LanguageContext";
+import { languages } from "../../lib/i18n/messages";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import NavigationBar from "../../components/NavigationBar";
 import styles from "../More.module.css";
 export default function SettingsPage() {
-  const { common } = useLanguage();
+  const { common, language } = useLanguage();
+  const { flag, name } = languages[language];
   return (
     <main className={styles.screen}>
       <div className={styles.layout}>
@@ -17,7 +19,15 @@ export default function SettingsPage() {
           <p className={styles.eyebrow}>{common("appSettings")}</p>
           <h1 className={styles.title}>{common("settings")}</h1>
         </header>
-        <LanguageSelector />
+        {languageSelectionEnabled && (
+          <Link href="/more/settings/language" className={styles.card}>
+            <div>
+              <h2>{common("language")}</h2>
+              <p lang={language}><span aria-hidden="true">{flag}</span> {name}</p>
+            </div>
+            <ChevronRight size={18} aria-hidden="true" />
+          </Link>
+        )}
         <Link href="/more/settings/units" className={styles.card}>
           <div>
             <h2>{common("units")}</h2>
