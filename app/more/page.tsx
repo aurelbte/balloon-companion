@@ -4,6 +4,7 @@ import { ChevronRight, RefreshCw, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import NavigationBar from "../components/NavigationBar";
+import WhatsNewBadge from "../components/WhatsNewBadge";
 import { synchronizeCloudNowThroughRuntimeController } from "../components/cloud/CloudSyncRuntime";
 import { useBalloonAuth } from "../contexts/AuthContext";
 import { AUTH_SIGN_IN_ROUTE } from "../lib/auth/entry";
@@ -69,6 +70,7 @@ export default function MorePage() {
         <h2>Nouveautés</h2>
         <p>Les dernières améliorations de Balloon Companion</p>
       </div>
+      <WhatsNewBadge />
       <ChevronRight size={18} aria-hidden="true" />
     </Link>
     {auth.localDataImportNotice && <Link href="/more/cloud-sync" className={styles.card}>
