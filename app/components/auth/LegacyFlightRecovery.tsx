@@ -1,43 +1,45 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useEffect, useState } from "react";
 import type { RecordedFlight } from "../../lib/recordedFlight.ts";
 import { finishLegacyFlight, readLegacyFlight } from "../../lib/auth/legacyFlightRecovery.ts";
 
 export default function LegacyFlightRecovery({ onFinished }: { onFinished?: () => void }) {
+  const { auth, formats } = useLanguage();
   const [flight, setFlight] = useState<RecordedFlight | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<"readFailed" | "finished" | "finishFailed" | null>(null);
 
   useEffect(() => {
     let current = true;
     void readLegacyFlight(window.indexedDB).then(value => {
       if (current) setFlight(value);
     }).catch(() => {
-      if (current) setMessage("Impossible de vérifier les anciens vols locaux. Réessayez après réouverture.");
+      if (current) setMessage("readFailed");
     });
     return () => { current = false; };
   }, []);
 
   if (!flight && !message) return null;
-  return <section className="mt-4 text-sm" aria-label="Récupération d’un ancien vol">
+  return <section className="mt-4 text-sm" aria-label={auth("recover")}>
     {flight && <>
-      <p>Ancien vol local du {new Date(flight.startedAt).toLocaleDateString("fr-FR")} · {flight.points.length} points.</p>
-      <p>La trace sera conservée sur cet appareil jusqu’au dernier point enregistré.</p>
+      <p>{auth(formats.one(flight.points.length) ? "legacyOne" : "legacyOther", { date: formats.date.format(flight.startedAt), count: flight.points.length })}</p>
+      <p>{auth("preserve")}</p>
       <button type="button" className="mt-2 rounded-xl border px-4 py-2" disabled={busy} onClick={async () => {
         setBusy(true);
         try {
           await finishLegacyFlight(window.indexedDB, flight);
           setFlight(null);
-          setMessage("Vol finalisé localement. Vous pourrez choisir de l’importer depuis Plus → Synchronisation Cloud.");
+          setMessage("finished");
           onFinished?.();
         } catch {
-          setMessage("Finalisation impossible. Le vol original est conservé. Vérifiez les autres onglets puis réessayez.");
+          setMessage("finishFailed");
         } finally {
           setBusy(false);
         }
-      }}>Finaliser l’ancien vol local</button>
+      }}>{auth("finish")}</button>
     </>}
-    {message && <p role="status">{message}</p>}
+    {message && <p role="status">{auth(message)}</p>}
   </section>;
 }

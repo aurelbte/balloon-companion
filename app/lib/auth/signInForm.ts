@@ -1,3 +1,5 @@
+import { translator } from "../i18n/messages.ts";
+
 export type SignInDraft = Readonly<{
   email: string;
   password: string;
@@ -13,12 +15,12 @@ export type SignInValidation = Readonly<{
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function validateSignInDraft(draft: SignInDraft): SignInValidation {
+export function validateSignInDraft(draft: SignInDraft, t = translator("fr", "auth")): SignInValidation {
   const email = draft.email.trim().toLocaleLowerCase("fr-FR");
   const errors: SignInErrors = {};
-  if (!email) errors.email = "E-mail requis.";
-  else if (!EMAIL_PATTERN.test(email)) errors.email = "E-mail invalide.";
-  if (!draft.password) errors.password = "Mot de passe requis.";
+  if (!email) errors.email = t("emailRequired");
+  else if (!EMAIL_PATTERN.test(email)) errors.email = t("emailInvalid");
+  if (!draft.password) errors.password = t("passwordRequired");
   return {
     valid: Object.keys(errors).length === 0,
     errors,

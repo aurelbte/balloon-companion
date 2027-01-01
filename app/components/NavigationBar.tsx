@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../contexts/LanguageContext";
 import { startNewPreparationSession } from "../lib/preparationSession";
 import Link from "next/link";
 import WhatsNewBadge from "./WhatsNewBadge";
@@ -21,6 +22,7 @@ export default function NavigationBar({
   activeItem = "Cockpit",
   onNavigate,
 }: NavigationBarProps) {
+  const { common } = useLanguage();
   const icons = {
     cockpit: CircleGauge,
     prepare: ClipboardCheck,
@@ -44,6 +46,7 @@ export default function NavigationBar({
       <div className="mx-auto grid max-w-md grid-cols-5">
         {MAIN_NAVIGATION_ITEMS.map((item) => {
           const Icon = icons[item.icon];
+          const label = common(item.icon);
           const isDisabled = "disabled" in item && item.disabled;
           const content = (
             <>
@@ -51,7 +54,7 @@ export default function NavigationBar({
                 <Icon size={18} strokeWidth={activeItem === item.label ? 2.4 : 2} />
                 {item.icon === "more" && <WhatsNewBadge navigation />}
               </span>
-              <span>{item.label}</span>
+              <span>{label}</span>
             </>
           );
           const sharedProps = {
@@ -73,7 +76,7 @@ export default function NavigationBar({
                 key={item.label}
                 type="button"
                 disabled
-                aria-label={`${item.label}, bientôt disponible`}
+                aria-label={common("soon", { section: label })}
                 {...sharedProps}
               >
                 {content}
@@ -85,7 +88,7 @@ export default function NavigationBar({
               key={item.label}
               type="button"
               onClick={() => onNavigate(item.href)}
-              aria-label={item.icon === "more" ? undefined : `Ouvrir ${item.label}`}
+              aria-label={item.icon === "more" ? undefined : common("open", { section: label })}
               {...sharedProps}
             >
               {content}

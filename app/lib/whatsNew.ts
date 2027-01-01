@@ -66,4 +66,4 @@ export const releases = [
     title: "Des espaces aériens dans 47 pays",
     text: "La couverture s’étend à 47 pays, dont la France, la Belgique, le Royaume-Uni et le Maroc. Consultez les espaces aériens sur la carte de Prépa ou de Vol.",
   },
-];
+] as const;

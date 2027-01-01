@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage, LanguageSelector } from "../../contexts/LanguageContext";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,19 +10,21 @@ import { validateSignInDraft } from "../../lib/auth/signInForm.ts";
 import styles from "./SignIn.module.css";
 
 export default function SignInPage() {
+  const { auth: authText } = useLanguage();
   const auth = useBalloonAuth();
   const router = useRouter();
   const [draft, setDraft] = useState({ email: "", password: "" });
   const [touched, setTouched] = useState({ email: false, password: false });
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<{ message: string; code: string; status: string } | true | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const validation = validateSignInDraft(draft);
+  const validation = validateSignInDraft(draft, authText);
   return (
     <main className={styles.screen}>
       <section className={styles.panel} aria-labelledby="sign-in-title">
-        <Link className={styles.backLink} href={AUTH_ENTRY_ROUTE}>← Retour</Link>
+        <Link className={styles.backLink} href={AUTH_ENTRY_ROUTE}>← {authText("back")}</Link>
         <p className={styles.eyebrow}>Balloon Companion</p>
-        <h1 id="sign-in-title">Se connecter</h1>
+        <LanguageSelector />
+        <h1 id="sign-in-title">{authText("signIn")}</h1>
         <form
           className={styles.form}
           noValidate
@@ -35,13 +38,13 @@ export default function SignInPage() {
               await auth.signIn(validation.value);
               router.replace("/more");
             } catch {
-              setSubmitError("E-mail ou mot de passe incorrect.");
+              setSubmitError(true);
               setSubmitting(false);
             }
           }}
         >
           <label className={styles.field}>
-            <span>Adresse e-mail</span>
+            <span>{authText("email")}</span>
             <input
               name="email"
               type="email"
@@ -57,7 +60,7 @@ export default function SignInPage() {
             <small id="email-error" className={styles.error}>{touched.email ? validation.errors.email ?? "\u00a0" : "\u00a0"}</small>
           </label>
           <label className={styles.field}>
-            <span>Mot de passe</span>
+            <span>{authText("password")}</span>
             <input
               name="password"
               type="password"
@@ -71,11 +74,11 @@ export default function SignInPage() {
             />
             <small id="password-error" className={styles.error}>{touched.password ? validation.errors.password ?? "\u00a0" : "\u00a0"}</small>
           </label>
-          <Link className={styles.forgot} href="/auth/forgot-password">Mot de passe oublié ?</Link>
-          <button className={styles.submit} type="submit" disabled={!validation.valid || submitting}>{submitting ? "Connexion…" : "Se connecter"}</button>
-          {submitError && <p className={styles.error} role="alert">{submitError}</p>}
+          <Link className={styles.forgot} href="/auth/forgot-password">{authText("forgot")}</Link>
+          <button className={styles.submit} type="submit" disabled={!validation.valid || submitting}>{submitting ? authText("signingIn") : authText("signIn")}</button>
+          {submitError && <p className={styles.error} role="alert">{authText("credentials")}</p>}
         </form>
-        <Link className={styles.signUpLink} href={AUTH_SIGN_UP_ROUTE}>Créer un compte</Link>
+        <Link className={styles.signUpLink} href={AUTH_SIGN_UP_ROUTE}>{authText("signUp")}</Link>
       </section>
     </main>
   );

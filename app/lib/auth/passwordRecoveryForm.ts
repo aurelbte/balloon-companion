@@ -1,3 +1,5 @@
+import { translator } from "../i18n/messages.ts";
+
 export type PasswordRecoveryDraft = Readonly<{
   password: string;
   passwordConfirmation: string;
@@ -8,20 +10,20 @@ export function normalizeRecoveryEmail(value: string): string | null {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
-export function validatePasswordRecoveryDraft(draft: PasswordRecoveryDraft): Readonly<{
+export function validatePasswordRecoveryDraft(draft: PasswordRecoveryDraft, t = translator("fr", "auth")): Readonly<{
   valid: boolean;
   passwordError?: string;
   confirmationError?: string;
 }> {
   const passwordError = !draft.password
-    ? "Mot de passe requis."
+    ? t("passwordRequired")
     : draft.password.length < 8
-      ? "8 caractères minimum."
+      ? t("tooShort")
       : undefined;
   const confirmationError = !draft.passwordConfirmation
-    ? "Confirmation requise."
+    ? t("confirmationRequired")
     : draft.passwordConfirmation !== draft.password
-      ? "Les mots de passe diffèrent."
+      ? t("different")
       : undefined;
   return { valid: !passwordError && !confirmationError, passwordError, confirmationError };
 }

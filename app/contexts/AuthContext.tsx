@@ -1,5 +1,7 @@
 "use client";
 
+import type { translator } from "../lib/i18n/messages.ts";
+import { LanguageProvider, useLanguage, LanguageSelector } from "./LanguageContext.tsx";
 import ProfileChoice from "../components/auth/ProfileChoice";
 import { TERRAIN_LOCAL_PREVIEW } from "../lib/terrainLocalPreview.ts";
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -21,8 +23,10 @@ import { persistPilotQualificationsB6Choice } from "../lib/pilotQualificationsB6
 import { BrowserCloudSyncIssueRepository } from "../lib/cloudSyncBrowser.ts";
 import { CLOUD_SYNC_REPAIR_REQUESTED_EVENT } from "../lib/cloudSyncRepairEvent.ts";
 
+type Notice = (t: ReturnType<typeof translator<"more">>) => string;
+
 type AuthContextValue = AuthSnapshot & Readonly<{
-  signUp(input: SignUpInput): Promise<void>;
+  signUp(input: SignUpInput): Promise<string>;
   signIn(input: AuthCredentials): Promise<void>;
   signOut(): Promise<void>;
   confirmEmail(code?: string): Promise<boolean>;
@@ -93,7 +97,7 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
   const pathname = usePathname();
   const [snapshot, setSnapshot] = useState<AuthSnapshot>(UNKNOWN_AUTH_SNAPSHOT);
   const [localDataImportState, setLocalDataImportState] = useState<GuestToUserMigrationReport["state"] | null>(null);
-  const [importNotice, setImportNotice] = useState<Readonly<{ userId: string; message: string }> | null>(null);
+  const [importNotice, setImportNotice] = useState<Readonly<{ userId: string; message: Notice }> | null>(null);
   const [pendingLocalDataMigration, setPendingLocalDataMigration] = useState<PendingLocalDataMigration | null>(null);
   const [localDataMigrationState, setLocalDataMigrationState] = useState<LocalDataMigrationState | null>(null);
   const [localDataMigrationCollisions, setLocalDataMigrationCollisions] = useState<readonly GuestToUserMigrationCollision[]>([]);
@@ -276,7 +280,7 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
     try {
       deviceId = getOrCreateDeviceIdentity(window.localStorage).deviceId;
     } catch {
-      setImportNotice({ userId, message: "Inventaire local indisponible. Les données originales restent sur cet appareil." });
+      setImportNotice({ userId, message: t => t("inventoryFailed") });
       setLocalDataMigrationState({ state: "MIGRATION_FAILED", collection: "preferences", id: "GUEST_OR_LEGACY", reason: "COPY_FAILED" });
       setDataReadyUserId(userId);
       return;
@@ -285,7 +289,7 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
     const inventoryTimer = approvedManifestId ? undefined : setTimeout(() => {
       if (!active) return;
       setDataReadyUserId(userId);
-      setImportNotice({ userId, message: "Vérification des anciennes données locales en cours. Aucun import sans votre accord." });
+      setImportNotice({ userId, message: t => t("inventory") });
     }, 3_000);
     void migrateGuestAndLegacyToUser({ userId, deviceId, storage: window.localStorage, factory: window.indexedDB, signal: controller.signal, approvedManifestId })
       .then((report) => {
@@ -293,12 +297,12 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
         if (report.state === "OBSOLETE") return;
         setLocalDataImportState(report.state);
         if (report.state === "REVIEW_REQUIRED" || report.state === "DEFERRED" || report.state === "CLAIMED_OTHER") {
-          const message = report.activeFlights ? "Un ancien vol local reste à finaliser avant tout import. Les données originales sont conservées."
-            : report.collisions.some(c => c.reason === "DUPLICATE_REGISTRATION") ? "Import de ballons suspendu : une immatriculation existe plusieurs fois. Les données invité sont conservées pour résolution. La synchronisation du compte reste disponible." : report.state === "REVIEW_REQUIRED" ? `Lot historique de ${report.entryCount ?? 0} éléments. Vérifiez le compte et confirmez avant tout import. Les originaux restent sur cet appareil.`
-            : report.state === "DEFERRED" ? "Import des données locales reporté. La synchronisation des données du compte reste disponible."
-              : "Les données invité déjà revendiquées par un autre compte ne sont pas importées.";
+          const message: Notice = t => report.activeFlights ? t("active")
+            : report.collisions.some(c => c.reason === "DUPLICATE_REGISTRATION") ? t("duplicate") : report.state === "REVIEW_REQUIRED" ? t("review", { count: report.entryCount ?? 0 })
+            : report.state === "DEFERRED" ? t("deferred")
+              : t("claimed");
           setImportNotice({ userId, message: report.retainedSources ?
-            message + " Certaines sources historiques restent sur cet appareil sans import." : message });
+            t => message(t) + " " + t("retained") : message });
           setLocalDataMigrationCollisions(report.collisions);
           setReviewedLocalDataImport((report.state === "REVIEW_REQUIRED" || report.state === "DEFERRED") && report.manifestId && report.collisions.length === 0 ? { userId, deviceId, manifestId: report.manifestId } : null);
           setLocalDataMigrationState("MIGRATION_IMPORT_SKIPPED");
@@ -306,12 +310,12 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
         }
         if (report.state === "IMPORT_BLOCKED" || report.state === "SOURCE_CHANGED") {
           setReviewedLocalDataImport(null);
-          setImportNotice({ userId, message: report.state === "SOURCE_CHANGED" ? "Import local suspendu : les sources ont changé. Une nouvelle tentative est nécessaire." : "Import local suspendu : sources ou stockage indisponibles ou invalides." });
+          setImportNotice({ userId, message: report.state === "SOURCE_CHANGED" ? t => t("changed") : t => t("blocked") });
           setLocalDataMigrationState({ state: "MIGRATION_FAILED", collection: "preferences", id: "GUEST_IMPORT_CLAIM", reason: "VERIFY_FAILED" });
           setDataReadyUserId(userId); return;
         }
         setImportNotice(report.retainedSources ? {
-          userId, message: "Des données locales historiques non compatibles restent sur cet appareil. Elles n’ont pas été importées.",
+          userId, message: t => t("incompatible"),
         } : null);
         setReviewedLocalDataImport(null);
         setLocalDataMigrationCollisions(report.collisions); setLocalDataMigrationState("MIGRATION_COMPLETE");
@@ -319,7 +323,7 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
       })
       .catch(() => {
         if (!active) return;
-        setImportNotice({ userId, message: "Import interrompu. Les originaux restent disponibles. Vérifiez le lot avant une nouvelle tentative." });
+        setImportNotice({ userId, message: t => t("interrupted") });
         setLocalDataMigrationState({ state: "MIGRATION_FAILED", collection: "preferences", id: "GUEST_OR_LEGACY", reason: "COPY_FAILED" });
         setDataReadyUserId(userId);
       })
@@ -379,7 +383,7 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
 
   const signUp = useCallback(async (input: SignUpInput) => {
     assertProfileChangeAllowed();
-    await provider.signUp(input);
+    return (await provider.signUp(input)).id;
   }, [provider, assertProfileChangeAllowed]);
 
   const changeSession = useCallback(async (action: () => Promise<AuthSnapshot>, voluntaryLogout = false) => {
@@ -436,23 +440,54 @@ function ConnectedAuthProvider({ children, authChildren }: ProviderProps) {
   if (authPath && (isolatedAuthCallback || choicePending || userWaitingForMigration)) {
     runtimeChildren = authChildren;
   } else if (effectiveSnapshot.state === "UNKNOWN") {
-    runtimeChildren = <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
-      <p role="status">{restoreFailed ? "Impossible de vérifier la session." : "Vérification de la session…"}</p>
-      {restoreFailed && <button type="button" className="rounded-full border px-6 py-3" onClick={() => {
-        setRestoreFailed(false);
-        setRestoreAttempt(value => value + 1);
-      }}>Réessayer</button>}
-    </main>;
+    runtimeChildren = <SessionStatus restoreFailed={restoreFailed} retry={() => {
+      setRestoreFailed(false);
+      setRestoreAttempt(value => value + 1);
+    }} />;
   } else if (userWaitingForMigration) {
-    runtimeChildren = <main className="flex min-h-dvh items-center justify-center p-6 text-center">
-      <p role="status">Préparation des données locales…</p>
-    </main>;
+    runtimeChildren = <SessionStatus preparing />;
   } else if (choicePending) {
     runtimeChildren = <ProfileChoice />;
   } else {
     runtimeChildren = <Fragment key={runtimeKey}>{children}</Fragment>;
   }
-  return <AuthContext.Provider value={{ ...effectiveSnapshot, signUp, signIn, signOut, confirmEmail, requestPasswordReset, recoverPassword, pendingLocalDataMigration, localDataImportNotice, localDataImportState, localDataImportReviewPending: reviewedLocalDataImport !== null, decideReviewedLocalDataImport, decideLocalDataMigration, localDataMigrationState, localDataMigrationCollisions, resolvePilotQualificationsConflict, refreshHistoricalInventory, flightProtected, setFlightProtected, protectFlightStart }}>{runtimeChildren}</AuthContext.Provider>;
+  return <LanguageProvider userId={effectiveSnapshot.user?.id ?? null}>
+    <LocalizedAuth value={{
+      ...effectiveSnapshot, signUp, signIn, signOut, confirmEmail, requestPasswordReset, recoverPassword,
+      pendingLocalDataMigration, localDataImportNotice, localDataImportState,
+      localDataImportReviewPending: reviewedLocalDataImport !== null,
+      decideReviewedLocalDataImport, decideLocalDataMigration, localDataMigrationState,
+      localDataMigrationCollisions, resolvePilotQualificationsConflict, refreshHistoricalInventory,
+      flightProtected, setFlightProtected, protectFlightStart,
+    }}>
+      {runtimeChildren}
+    </LocalizedAuth>
+  </LanguageProvider>;
+}
+
+function LocalizedAuth({ value, children }: {
+  value: Omit<AuthContextValue, "localDataImportNotice"> & { localDataImportNotice: Notice | null };
+  children: React.ReactNode;
+}) {
+  const { more } = useLanguage();
+  return <AuthContext.Provider value={{ ...value, localDataImportNotice: value.localDataImportNotice?.(more) ?? null }}>
+    {children}
+  </AuthContext.Provider>;
+}
+
+function SessionStatus({ preparing, restoreFailed, retry }: { preparing?: boolean; restoreFailed?: boolean; retry?: () => void }) {
+  const { auth: t } = useLanguage();
+  if (!preparing) {
+    return <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
+      <p role="status">{restoreFailed ? t("failed") : t("checking")}</p>
+      {restoreFailed && <button type="button" className="rounded-full border px-6 py-3" onClick={retry}>{t("retry")}</button>}
+      <LanguageSelector />
+    </main>;
+  } else {
+    return <main className="flex min-h-dvh items-center justify-center p-6 text-center">
+      <p role="status">{t("preparing")}</p>
+    </main>;
+  }
 }
 
 export function useBalloonAuth(): AuthContextValue {

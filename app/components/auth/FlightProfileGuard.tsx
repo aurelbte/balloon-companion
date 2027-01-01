@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useLayoutEffect, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
@@ -8,6 +9,7 @@ import { useFlightRuntime } from "../../contexts/FlightRuntimeContext";
 
 // Observe the existing runtime without changing acquisition or persistence.
 export default function FlightProfileGuard({ children }: { children: ReactNode }) {
+  const { more } = useLanguage();
   const { tracking } = useFlightRuntime();
   const { setFlightProtected } = useBalloonAuth();
   const pathname = usePathname();
@@ -20,8 +22,8 @@ export default function FlightProfileGuard({ children }: { children: ReactNode }
 
   if (protectedFlight && (pathname === "/auth" || pathname.startsWith("/auth/"))) {
     return <main className="p-6">
-      <p>Terminez ou récupérez le vol local avant de changer de profil.</p>
-      <Link href="/flight">Retour au vol</Link>
+      <p>{more("protectedFlight")}</p>
+      <Link href="/flight">{more("returnFlight")}</Link>
     </main>;
   }
   return children;
