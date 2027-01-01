@@ -12,7 +12,7 @@ export const commonenGB = {
   units: "Units",
   unitsInfo: "Weather and flight instruments",
   favourites: "Favourites",
-  news: "What's new",
+  news: "What’s new",
   newItem: "New",
   unreadOne: "{count} unread update",
   unreadOther: "{count} unread updates",

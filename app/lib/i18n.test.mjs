@@ -64,8 +64,11 @@ test("Clés, paramètres, libellés de navigation et annonces en parité", () =>
   const t = translator("en-GB", "common");
   assert.deepEqual(["cockpit", "prepare", "flight", "journal", "more"].map(key => t(key)),
     ["Cockpit", "Planning", "Flight", "Logbook", "More"]);
-  assert.equal(t("news"), "What's new");
+  assert.equal(t("news"), "What’s new");
   assert.equal(t("settings"), "Settings");
+  assert.equal(translator("en-GB", "more")("bootstrap", { date: "10:00" }), "Last initial sync attempt ended: 10:00");
+  assert.equal(translator("en-GB", "auth")("legacyOther", { date: "1 January", count: 2 }),
+    "Flight recorded on this device on 1 January · 2 points.");
   assert.equal(t("favourites"), "Favourites");
   assert.equal(t("open", { section: "Flight" }), "Open Flight");
   assert.equal(t("unreadOther", { count: 2 }), "2 unread updates");
