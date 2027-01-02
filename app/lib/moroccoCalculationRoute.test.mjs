@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
+import * as projectionWeather from './trajectory/projectionWeather.ts';
 import * as orchestration from './trajectory/multiProjectionServer.ts';
 import * as adapter from './weather/openMeteo/adapter.ts';
 import * as parser from './weather/openMeteo/parser.ts';
@@ -9,16 +10,18 @@ import * as integration from './trajectory/integration.ts';
 import * as arrival from './moroccoArrivalWeather.ts';
 import * as aviationCapture from './moroccoCalculationAviation.ts';
 
-function route({ groundFails = false } = {}) {
+function route({ groundFails = false, awaitArrival } = {}) {
   const requests = [];
   const raw = { latitude: 31.5, longitude: -8, elevation: 47, generationtime_ms: 7, hourly_units: { wind_speed_10m: 'm/s', wind_direction_10m: '°', wind_speed_180m: 'm/s', wind_direction_180m: '°', wind_speed_850hPa: 'm/s', wind_direction_850hPa: '°', geopotential_height_850hPa: 'm' }, hourly: {
     time: ['2026-11-05T09:00','2026-11-05T10:00','2026-11-05T11:00','2026-11-05T12:00'], wind_speed_10m: [2,2,2,2], wind_direction_10m: [240,240,240,240], wind_speed_180m: [4,4,4,4], wind_direction_180m: [240,240,240,240], wind_speed_850hPa: [6,6,6,6], wind_direction_850hPa: [240,240,240,240], geopotential_height_850hPa: [1500,1500,1500,1500] } };
   const client = { async fetchElevation() { requests.push('elevation'); return { elevation: [47] }; }, async fetchWindColumn() { requests.push('wind'); return raw; }, async fetchHourlyForecast(query) {
     requests.push({ ground: query });
+    if (awaitArrival) await awaitArrival;
     if (groundFails) throw new Error('https://provider.invalid?apikey=private');
     return { latitude: query.latitude, longitude: query.longitude, utc_offset_seconds: 0, hourly_units: { wind_speed_10m: 'km/h', wind_direction_10m: '°', wind_gusts_10m: 'km/h' }, hourly: { time: ['2026-11-05T11:00'], wind_speed_10m: [12], wind_direction_10m: [270], wind_gusts_10m: [18] } };
   } };
   const mocks = {
+    '../../../lib/trajectory/projectionWeather': projectionWeather,
     '../../../lib/trajectory/multiProjectionServer': orchestration,
     '../../../lib/weather/openMeteo/adapter': adapter,
     '../../../lib/weather/openMeteo/parser': parser,
@@ -96,4 +99,23 @@ test('METAR/TAF acquisition reuses existing station services and original emissi
  assert.equal(captured[0].data.departure.metar.result.data.metarRaw,data.metarRaw);
  assert.equal(captured[0].data.landing.taf.result.data.tafIssuedAt,data.tafIssuedAt);
  assert.equal(captured[0].data.landing.taf.result.data.sourceUpdatedAt,data.sourceUpdatedAt);
+});
+
+test("progressive delivery exposes the same projections before dossier completion", async () => {
+  const { promise, resolve } = Promise.withResolvers();
+  const { POST, requests } = route({ awaitArrival: promise });
+  const request = () => new Request("http://localhost", { method: "POST",
+    headers: { accept: "application/x-ndjson", "x-bc-refresh": "1" }, body: JSON.stringify(input) });
+  const { readProjection } = await import("./trajectory/progressiveProjection.ts");
+  const first = Promise.withResolvers();
+  const result = readProjection(await POST(request()), first.resolve);
+  const projection = await first.promise;
+  assert.equal(projection.moroccoCalculation, undefined);
+  assert.ok(projection.layerProjections.length);
+  assert.equal(requests.filter(item => item === "wind").length, 1);
+  resolve();
+  const completed = await result;
+  assert.deepEqual(completed.layerProjections, projection.layerProjections);
+  assert.equal(completed.weatherFetchedAt, completed.moroccoCalculation.rawForecasts[0].receivedAt);
+  assert.ok(completed.moroccoCalculation.aviation.length);
 });

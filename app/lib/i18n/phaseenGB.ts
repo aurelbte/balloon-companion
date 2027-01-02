@@ -114,6 +114,8 @@ export const phaseenGB = {
   useInFlight: "Use this analysis in Flight",
   keepInFlight: "Keep in Flight",
   selectForPdf: "For the PDF, select one strategy or tap its end point.",
+  projectionPending: "Models or additional weather data pending · export temporarily unavailable",
+  incompleteProjection: "Incomplete weather data · refresh before exporting",
   updating: "Updating weather…",
   trackParameters: "Track settings",
   verticalImpossible: "Vertical profile impossible for this duration.",
