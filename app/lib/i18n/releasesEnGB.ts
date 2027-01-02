@@ -3,7 +3,7 @@ import type { releases } from "../whatsNew.ts";
 export const releasesEnGB = {
   "time-format": {
     title: "Choose your time format",
-    text: "In More → Settings, choose 24-hour or 12-hour (AM/PM) time to display times. In Planning, enter times in 24-hour format and check the AM/PM equivalent, date, time zone and UTC time. The default is 24-hour time, whatever your language. Aviation times in UTC, flight durations and official PDFs stay the same.",
+    text: "In More → Settings, choose 24-hour or 12-hour (AM/PM) time to display times. In Planning, enter the time in your chosen 12-hour or 24-hour format. If you use the 12-hour format, select AM or PM. Check the equivalent time in the other format, the date, the time zone and the UTC time. The default is 24-hour time, whatever your language. Aviation times in UTC, flight durations and official PDFs stay the same.",
   },
   "english-uk": {
     title: "Balloon Companion is now available in English",
