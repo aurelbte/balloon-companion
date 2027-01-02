@@ -237,7 +237,7 @@ test("l'Analyse n'impose plus de maximum aux modèles ni aux altitudes", () => {
   assert.doesNotMatch(source, /MAX_ANALYSIS_(?:MODELS|ALTITUDES)/);
   assert.doesNotMatch(source, /Maximum \d+ (?:modèles|altitudes)/);
   assert.match(source, /selectedModels\.map/);
-  assert.match(source, /altitudesAmslM: selectedAltitudes/);
+  assert.match(source, /altitudesAmslM: missing/);
 });
 
 test("la section NOTAM reste visible et annonce son état temporaire", () => {

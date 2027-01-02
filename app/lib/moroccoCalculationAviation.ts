@@ -1,3 +1,4 @@
+import { sharePending } from "./trajectory/projectionWeather.ts";
 import { loadAviationStationLocations } from "./aviation/airportSearch.ts";
 import { loadAviationWeather } from "./aviation/aviationWeather.ts";
 import { prepareFlightDossierWeather, type DossierWeatherServices } from "./flightDossierWeather.ts";
@@ -6,8 +7,8 @@ import type { CalculationAviation } from "./moroccoWeatherCapture.ts";
 
 /** Supplement the normal calculation, never reload its wind or use the writing date. */
 export async function captureCalculationAviation(result: MultiAltitudeProjectionSuccess, services: Pick<DossierWeatherServices, "stations" | "aviation"> = {
-  stations: () => loadAviationStationLocations(undefined, Date.now(), 8_000),
-  aviation: airport => loadAviationWeather({ airport, timeoutMs: 8_000 }),
+  stations: () => sharePending("stations", () => loadAviationStationLocations(undefined, Date.now(), 8_000)),
+  aviation: airport => sharePending("aviation:" + airport, () => loadAviationWeather({ airport, timeoutMs: 8_000 })),
 }): Promise<CalculationAviation[]> {
   const projections = [...result.layerProjections.map(p => p.projection), ...(result.flightProfileProjection ? [result.flightProfileProjection] : [])];
   const location = (p: typeof projections[number]["points"][number]) => ({ latitude: p.latitude, longitude: p.longitude, timestamp: p.timestamp });

@@ -46,8 +46,8 @@ function setup(t, unavailable = false) {
 test("première visite et ouverture de Plus : les trois annonces de janvier sont nouvelles", t => {
   const { values } = setup(t);
   assert.equal(new Set(releases.map(x => x.id)).size, releases.length);
-  assert.deepEqual(unreadIds(), ["time-format", "english-uk", "airspaces-daily"]);
-  assert.deepEqual(unreadIds(), ["time-format", "english-uk", "airspaces-daily"]);
+  assert.deepEqual(unreadIds(), ["trajectory-performance", "time-format", "english-uk", "airspaces-daily"]);
+  assert.deepEqual(unreadIds(), ["trajectory-performance", "time-format", "english-uk", "airspaces-daily"]);
   assert.equal(values.size, 0);
   assert.doesNotMatch(read("../more/page.tsx") + read("../components/NavigationBar.tsx"), /markDisplayedRead/);
   assert.match(read("../more/whats-new/WhatsNewList.tsx"), /markDisplayedRead\(displayed\)/);
@@ -56,7 +56,7 @@ test("première visite et ouverture de Plus : les trois annonces de janvier sont
 test("La nouvelle annonce bilingue ne compte qu’une fois et reste masquée en vol", t => {
   const { pilot } = setup(t);
   pilot("previous-reader");
-  markDisplayedRead(["airspaces-daily", "time-format"]);
+  markDisplayedRead(["airspaces-daily", "time-format", "trajectory-performance"]);
   assert.deepEqual(unreadIds(), ["english-uk"]);
   const announcement = releases.find(item => item.id === "english-uk");
   for (const text of [announcement.text, releasesEnGB["english-uk"].text]) {
@@ -71,13 +71,13 @@ test("La nouvelle annonce bilingue ne compte qu’une fois et reste masquée en 
 test("lecture, actualisation, isolation A/B et nouvelle publication", async t => {
   const { pilot } = setup(t);
   const items = [{ date: "2027-01-02", id: "next" }, ...releases];
-  assert.equal(unreadIds(items).length, 4);
+  assert.equal(unreadIds(items).length, 5);
   markDisplayedRead(unreadIds(items));
   assert.equal(unreadIds(items).length, 0);
   const fresh = await import("./whatsNewRead.ts?reload");
   assert.equal(fresh.unreadIds(items).length, 0);
   pilot("B");
-  assert.equal(fresh.unreadIds(items).length, 4);
+  assert.equal(fresh.unreadIds(items).length, 5);
   pilot("A");
   assert.deepEqual(fresh.unreadIds([{ date: "2027-01-03", id: "later" }, ...items]), ["later"]);
 });
@@ -88,5 +88,5 @@ test("stockage indisponible : lecture locale en mémoire, sans fuite entre compt
   markDisplayedRead(unreadIds());
   assert.equal(unreadIds().length, 0);
   pilot("blocked-B");
-  assert.equal(unreadIds().length, 3);
+  assert.equal(unreadIds().length, 4);
 });

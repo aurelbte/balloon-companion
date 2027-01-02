@@ -114,6 +114,8 @@ export const phasefr = {
   useInFlight: "Utiliser cette analyse en Vol",
   keepInFlight: "Conserver en Vol",
   selectForPdf: "Pour le PDF, cochez une seule stratégie ou touchez son point d’arrivée.",
+  projectionPending: "Modèles ou compléments météo en attente · export temporairement indisponible",
+  incompleteProjection: "Dossier météo incomplet · actualisez avant tout export",
   updating: "Mise à jour météo…",
   trackParameters: "Paramètres des trajectoires",
   verticalImpossible: "Profil vertical impossible avec cette durée.",

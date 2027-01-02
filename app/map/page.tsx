@@ -95,6 +95,7 @@ import {
 } from "../lib/trajectory/weatherAnalysisStorage";
 import { WEATHER_MODEL_REGISTRY, weatherModelByProviderId } from "../lib/weather/models";
 import type { BaseMap } from "../types/flight";
+import { missingAltitudes, readProjection, reusableTraces } from "../lib/trajectory/progressiveProjection";
 import { createTrajectoryAnalysisKey, createTrajectoryPreparationKey, selectedProjectionTraces, mergeProjectionResults, toggleSelection } from "../lib/trajectory/analysisState";
 import { metersPerSecondToMetersPerMinute } from "../lib/preparationInputs";
 import { useUnitPreferences } from "../contexts/UnitPreferencesContext";
@@ -134,6 +135,7 @@ export default function MapPage() {
   const [showObstacles, setShowObstacles] = useState(false);
   const [selectorsVisible, setSelectorsVisible] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [incomplete, setIncomplete] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedBalloonId, setSelectedBalloonId] = useState("");
   const [preparation, setPreparation] = useState<StoredFlightPreparationV2 | null>(null);
@@ -153,6 +155,9 @@ export default function MapPage() {
   const signatureRef = useRef("");
   const displayedPreparationRef = useRef("");
   const compatibleTracesRef = useRef<WeatherAnalysisTrace[]>([]);
+  const traceCache = useRef(new Map<string, WeatherAnalysisTrace>());
+  const cacheContext = useRef("");
+  const forceRefresh = useRef(false);
   const [weatherRefreshToken, setWeatherRefreshToken] = useState(0);
   const analysisFetchedAt = oldestWeatherRetrieval(traces);
   const analysisFreshness = useWeatherFreshness(analysisFetchedAt, ANALYSIS_POLICY);
@@ -162,6 +167,8 @@ export default function MapPage() {
     if (!navigator.onLine || analysisBusyRef.current || Date.now() - lastWeatherAttemptRef.current < 60_000) return;
     lastWeatherAttemptRef.current = Date.now();
     signatureRef.current = "";
+    forceRefresh.current = true;
+    traceCache.current.clear();
     setWeatherRefreshToken(token => token + 1);
   }, []);
   const desiredSignatureRef = useRef("");
@@ -319,6 +326,7 @@ export default function MapPage() {
       signatureRef.current = "";
       compatibleTracesRef.current = [];
       setTraces([]); setVisibleTraceIds([]); setFailures([]);
+      setIncomplete(false);
       displayedPreparationRef.current = preparationKey;
     }
     const signature = createTrajectoryAnalysisKey(config.request, selectedModels, selectedAltitudes);
@@ -346,110 +354,124 @@ export default function MapPage() {
     requestAbortRef.current?.abort();
     requestAbortRef.current = controller;
     signatureRef.current = "";
-    // Compatible selected traces remain visible while new projections are calculated.
-    analysisBusyRef.current = true;
-    setLoading(true);
+    const context = JSON.stringify([scope, generation, preparationKey]);
+    if (cacheContext.current !== context) {
+      traceCache.current.clear();
+      cacheContext.current = context;
+    }
+    const forced = forceRefresh.current;
+    forceRefresh.current = false;
+    const current = () => !controller.signal.aborted && desiredSignatureRef.current === signature
+      && getRuntimeDataScope() === scope && getRuntimeDataScopeGeneration() === generation;
+    const cached = reusableTraces([...traceCache.current.values()], Date.now());
+    let nextTraces = selectedProjectionTraces(cached, selectedModels, selectedAltitudes);
+    const nextFailures: WeatherAnalysisState["failures"] = [];
+    const calculatedAtIso = new Date().toISOString();
+    let interrupted = false;
+    setIncomplete(false);
     setNotice(null);
-    const timer = window.setTimeout(async () => {
-      const calculatedAtIso = new Date().toISOString();
-      const results = await Promise.all(
-        selectedModels.map(async (modelId) => {
-          const model = WEATHER_MODEL_REGISTRY.find((item) => item.id === modelId);
-          if (!model?.supported) return null;
-          const request: MultiAltitudeProjectionRequest = {
-            version: 2,
-            launchSite: config.request.launchSite,
-            launchDateTimeIso: config.request.launchDateTimeIso,
-            ...(config.request.launchTimeZone ? { launchTimeZone: config.request.launchTimeZone } : {}),
-            durationSeconds: config.request.durationSeconds,
-            weatherModel: model.providerModelId,
-            altitudesAmslM: selectedAltitudes,
-            ...(config.request.climbRateMps === undefined ? {} : { climbRateMps: config.request.climbRateMps }),
-            ...(config.request.descentRateMps === undefined ? {} : { descentRateMps: config.request.descentRateMps }),
-          };
-          try {
-            const response = await fetch("/api/trajectory/project", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify(request),
-              signal: controller.signal,
-            });
-            const payload =
-              (await response.json()) as MultiAltitudeProjectionApiResponse;
-            return { model, payload, receivedAt: new Date().toISOString() };
-          } catch (error) {
-            if (controller.signal.aborted) return null;
-            return {
-              model,
-              payload: {
-                ok: false as const,
-                error: {
-                  code: "NETWORK_UNAVAILABLE",
-                  message:
-                    error instanceof Error
-                      ? error.message
-                      : "Réseau indisponible",
-                },
-              },
-            };
-          }
-        }),
-      );
-      if (controller.signal.aborted || desiredSignatureRef.current !== signature || getRuntimeDataScope() !== scope || getRuntimeDataScopeGeneration() !== generation) return;
-      let nextTraces: WeatherAnalysisTrace[] = results.flatMap((result) => {
-        if (!result?.payload.ok) return [];
-        const payload = result.payload;
-        return payload.layerProjections.map((trace) => {
-          const next: WeatherAnalysisTrace = {
-              ...trace,
-              ...(payload.flightProfileProjection &&
-              trace.altitudeAmslM === config.request.primaryAltitudeAmslM
-                ? { projection: payload.flightProfileProjection }
-                : {}),
-              traceId: `${result.model.id}:${trace.altitudeKey}`,
-              model: result.model,
-              weatherFetchedAt: payload.weatherFetchedAt,
-              modelRunAt: null,
-              calculatedAtIso,
-              forecastAtIso: config.request.launchDateTimeIso,
-              terrainAltitudeAmslM: payload.terrainAltitudeAmslM,
-              predictedWindProfile: payload.windProfile,
-            };
-          if (payload.moroccoCalculation) next.moroccoPreparationIdentity = moroccoCalculationIdentity(payload.moroccoCalculation.request, next, payload.terrainAltitudeAmslM);
-          return next;
-        });
-      });
-      // Snapshot the exact calculation evidence immediately; never wait for the PDF component.
-      for (const result of results) {
-        if (!result?.payload.ok || !result.payload.moroccoCalculation || !("receivedAt" in result) || !result.receivedAt) continue;
-        for (const trace of nextTraces.filter(trace => trace.model.id === result.model.id)) {
-          void archiveMoroccoCalculation(result.payload, trace, result.receivedAt).catch(error => {
-            if (!controller.signal.aborted && getRuntimeDataScope() === scope && getRuntimeDataScopeGeneration() === generation)
-              setNotice(`Archive météo Maroc non sauvegardée : ${error instanceof Error ? error.message : "stockage indisponible"}`);
-          });
-        }
-      }
-      const nextFailures = results.flatMap((result) => {
-        if (!result) return [];
-        if (!result.payload.ok) {
-          return [
-            {
-              modelId: result.model.id,
-              altitudeKey: "all",
-              code: result.payload.error.code,
-              message: result.payload.error.message,
-            },
-          ];
-        }
-        return result.payload.failures.map((failure) => ({
-          ...failure,
-          modelId: result.model.id,
-        }));
-      });
-      nextTraces = mergeProjectionResults(compatibleTracesRef.current, nextTraces, nextFailures, selectedModels, selectedAltitudes);
-      compatibleTracesRef.current = nextTraces;
+    const publish = () => {
+      if (!current()) return;
       setTraces(nextTraces);
-      setVisibleTraceIds(nextTraces.map((trace) => trace.traceId));
+      setVisibleTraceIds(nextTraces.map(trace => trace.traceId));
+    };
+    const plans = selectedModels.map(modelId => {
+      const model = WEATHER_MODEL_REGISTRY.find(item => item.id === modelId);
+      const missing = missingAltitudes(nextTraces, modelId, selectedAltitudes);
+      return { model, missing };
+    }).filter(plan => plan.model?.supported && plan.missing.length);
+    analysisBusyRef.current = plans.length > 0;
+    setLoading(analysisBusyRef.current);
+    if (nextTraces.length) publish();
+
+    const calculate = async () => {
+      await Promise.all(plans.map(async ({ model, missing }) => {
+        if (!model) return;
+        const request: MultiAltitudeProjectionRequest = {
+          version: 2,
+          launchSite: config.request.launchSite,
+          launchDateTimeIso: config.request.launchDateTimeIso,
+          ...(config.request.launchTimeZone ? { launchTimeZone: config.request.launchTimeZone } : {}),
+          durationSeconds: config.request.durationSeconds,
+          weatherModel: model.providerModelId,
+          altitudesAmslM: missing,
+          ...(config.request.climbRateMps === undefined ? {} : { climbRateMps: config.request.climbRateMps }),
+          ...(config.request.descentRateMps === undefined ? {} : { descentRateMps: config.request.descentRateMps }),
+        };
+        const toTraces = (payload: Extract<MultiAltitudeProjectionApiResponse, { ok: true }>) => {
+          return payload.layerProjections.map((trace) => {
+            const next: WeatherAnalysisTrace = {
+                ...trace,
+                ...(payload.flightProfileProjection &&
+                trace.altitudeAmslM === config.request.primaryAltitudeAmslM
+                  ? { projection: payload.flightProfileProjection }
+                  : {}),
+                traceId: `${model.id}:${trace.altitudeKey}`,
+                model,
+                weatherFetchedAt: payload.weatherFetchedAt,
+                modelRunAt: null,
+                calculatedAtIso,
+                forecastAtIso: config.request.launchDateTimeIso,
+                terrainAltitudeAmslM: payload.terrainAltitudeAmslM,
+                predictedWindProfile: payload.windProfile,
+              };
+            if (payload.moroccoCalculation) next.moroccoPreparationIdentity = moroccoCalculationIdentity(payload.moroccoCalculation.request, next, payload.terrainAltitudeAmslM);
+            return next;
+          });
+        };
+        let provisional = false;
+        try {
+          const response = await fetch("/api/trajectory/project", {
+            method: "POST",
+            headers: { "content-type": "application/json", accept: "application/x-ndjson",
+              ...(forced ? { "x-bc-refresh": "1" } : {}) },
+            body: JSON.stringify(request),
+            signal: controller.signal,
+          });
+          const payload = await readProjection(response, projection => {
+            provisional = true;
+            nextTraces = [...nextTraces, ...toTraces(projection)];
+            publish();
+          }, current);
+          if (!current()) return;
+          if (!payload.ok) {
+            nextFailures.push({ modelId: model.id, altitudeKey: "all", code: payload.error.code, message: payload.error.message });
+            return;
+          }
+          const complete = toTraces(payload);
+          const ids = new Set(complete.map(trace => trace.traceId));
+          nextTraces = [...nextTraces.filter(trace => !ids.has(trace.traceId)), ...complete];
+          nextFailures.push(...payload.failures.map(failure => ({ ...failure, modelId: model.id })));
+          const receivedAt = new Date().toISOString();
+          for (const trace of complete) {
+            traceCache.current.set(trace.traceId, trace);
+            if (payload.moroccoCalculation) {
+              void archiveMoroccoCalculation(payload, trace, receivedAt).catch(error => {
+                if (current()) setNotice(`Archive météo Maroc non sauvegardée : ${error instanceof Error ? error.message : "stockage indisponible"}`);
+              });
+            }
+          }
+          publish();
+        } catch (error) {
+          if (!current()) return;
+          interrupted ||= provisional;
+          nextFailures.push({ modelId: model.id, altitudeKey: "all", code: "NETWORK_UNAVAILABLE",
+            message: error instanceof Error ? error.message : "Réseau indisponible" });
+        }
+      }));
+      if (!current()) return;
+      const previous = compatibleTracesRef.current;
+      nextTraces = mergeProjectionResults(previous, nextTraces, nextFailures, selectedModels, selectedAltitudes);
+      if (interrupted) {
+        setIncomplete(true);
+        setNotice(t("incompleteProjection"));
+        setFailures(nextFailures);
+        setLoading(false);
+        analysisBusyRef.current = false;
+        return;
+      }
+      compatibleTracesRef.current = nextTraces;
+      publish();
       if (nextTraces.length > 0) {
         setExportIds((current) =>
           current.filter((id) =>
@@ -493,9 +515,9 @@ export default function MapPage() {
         setLoading(false);
         analysisBusyRef.current = false;
       }
-    }, 450);
+    };
+    void calculate();
     return () => {
-      window.clearTimeout(timer);
       controller.abort();
       analysisBusyRef.current = false;
     };
@@ -711,7 +733,7 @@ export default function MapPage() {
     if (key === "airspaces" && !value) closeSelection();
   };
   const exportToFlight = () => {
-    if (!config) return;
+    if (!config || loading || incomplete) return;
     const exportedTraces = displayedTraces.filter((trace) =>
       exportIds.includes(trace.traceId),
     );
@@ -1020,7 +1042,7 @@ export default function MapPage() {
           <span>{t("useInFlight")}</span>
           <span className="flex-1" />
         </button>
-        {dossierTrace && <FlightDossierAction moroccoLoadInput={loadInput} moroccoCanonicalAltitudeAmslM={preparation?.targetAltitudeAmslM} onMoroccoAltitudeChange={value => persistMaximumAltitude(String(value), true)}
+        {!loading && !incomplete && dossierTrace && <FlightDossierAction moroccoLoadInput={loadInput} moroccoCanonicalAltitudeAmslM={preparation?.targetAltitudeAmslM} onMoroccoAltitudeChange={value => persistMaximumAltitude(String(value), true)}
           key={dossierTrace.traceId} trace={dossierTrace} timeZone={config.request.launchTimeZone}
           onFlightDossier={(traceId) => {
               const dossier = prepareFlightDossier(traceId, displayedTraces, selectedBalloon);
@@ -1060,7 +1082,7 @@ export default function MapPage() {
               </div>
               <button
                 type="button"
-                disabled={exportIds.length === 0}
+                disabled={loading || incomplete || exportIds.length === 0}
                 onClick={exportToFlight}
                 className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[var(--bc-accent)] text-xs font-black text-[var(--bc-accent-foreground)] disabled:opacity-45"
               >
@@ -1073,7 +1095,7 @@ export default function MapPage() {
 
       {(notice || loading || airspaceCoverage.russiaCoverageNotice || trajectoryTouchesRussia) && (
         <p data-airspace-popup-obstacle className="absolute left-1/2 top-[max(14px,env(safe-area-inset-top))] z-40 -translate-x-1/2 rounded-full border border-white/20 bg-[var(--bc-color-surface-glass)] px-3 py-2 text-[10px] font-bold text-white shadow-[var(--bc-shadow-low)]">
-          {[trajectoryTouchesRussia ? russiaCoverageNotice : airspaceCoverage.russiaCoverageNotice, loading ? t("updating") : notice].filter(Boolean).map(text => coverage(text!)).join(" · ")}
+          {[trajectoryTouchesRussia ? russiaCoverageNotice : airspaceCoverage.russiaCoverageNotice, loading ? t("projectionPending") : notice].filter(Boolean).map(text => coverage(text!)).join(" · ")}
         </p>
       )}
       </div>

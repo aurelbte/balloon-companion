@@ -1,6 +1,12 @@
 // Ajouter chaque nouvelle publication en tête de liste.
 export const releases = [
   {
+    id: "trajectory-performance",
+    date: "2027-01-02",
+    title: "Des trajectoires plus fluides dans Prépa",
+    text: "Chaque trajectoire s’affiche dès qu’elle est prête, pendant que les autres modèles et les données météo du dossier se chargent. Quand vous changez d’altitude ou de modèle, BC réutilise les trajectoires compatibles si les données météo sont encore récentes. Vous pouvez toujours actualiser la météo.",
+  },
+  {
     id: "time-format",
     date: "2027-01-02",
     title: "Choisissez le format de l’heure",
