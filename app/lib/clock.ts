@@ -26,3 +26,7 @@ export function formatClock(value: string, format: TimeFormat): string {
     return parts.time + " " + parts.period;
   });
 }
+
+export function confirmedDepartureZone(siteZone: string | undefined, deviceZone: string, confirmation: string | null) {
+  return siteZone || (confirmation === deviceZone ? deviceZone : undefined);
+}

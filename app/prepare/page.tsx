@@ -1,6 +1,7 @@
 "use client";
 
-import { formatClock } from "../lib/clock";
+import TwelveHourInput from "../components/TwelveHourInput";
+import { formatClock, confirmedDepartureZone } from "../lib/clock";
 import { useClock } from "../hooks/useClock";
 import { useMassPresentation } from "../hooks/useMassPresentation";
 import MassInput from "../components/MassInput";
@@ -101,6 +102,8 @@ function preparationSnapshot(
   form: TrajectoryFormState,
   previous: StoredFlightPreparationV2 | null,
   now: number,
+  departureTime: string | null,
+  launchTimeZone?: string,
 ): StoredFlightPreparationV2 {
   const duration = parseNumber(form.durationMinutes);
   const altitude = parseNumber(form.targetAltitudeAmslM);
@@ -119,8 +122,8 @@ function preparationSnapshot(
     ...(!form.launchSite && form.launchSearch.trim()
       ? { unresolvedLaunchSiteName: form.launchSearch.trim() }
       : {}),
-    departureTime: combineLocalDateAndTime(form.date, form.time, form.launchTimeZone),
-    ...(form.launchTimeZone ? { launchTimeZone: form.launchTimeZone } : {}),
+    departureTime,
+    ...(launchTimeZone ? { launchTimeZone } : {}),
     durationMinutes: duration !== null && duration > 0 ? duration : null,
     weatherModel: form.weatherModel,
     targetAltitudeAmslM:
@@ -172,7 +175,7 @@ function displayDuration(value: string): string {
 
 export default function PreparePage() {
   const { phase: t, locale, label } = useLanguage();
-  const { clock } = useClock();
+  const { clock, timeFormat } = useClock();
   const { massUnit, massText } = useMassPresentation();
   const balloonRegistry = useBalloonRegistry();
   const balloons = balloonRegistry.balloons;
@@ -191,11 +194,17 @@ export default function PreparePage() {
   const [customDuration, setCustomDuration] = useState("");
   const [timeDigits, setTimeDigits] = useState("");
   const [timeError, setTimeError] = useState<string | null>(null);
+  const [confirmedZone, setConfirmedZone] = useState<string | null>(null);
+  const [periodSelected, setPeriodSelected] = useState(false);
   const zone = form.launchTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const launchTimeZone = confirmedDepartureZone(form.launchTimeZone, zone, confirmedZone);
+  const completeTime = timeFormat === "12h" ? periodSelected : timeDigits === form.time.replace(":", "");
   const departure = useMemo(() => {
-    if (!form.date || !form.time || timeDigits !== form.time.replace(":", "")) return null;
-    return combineLocalDateAndTime(form.date, form.time, zone);
-  }, [form.date, form.time, timeDigits, zone]);
+    if (!form.date || !form.time || !completeTime || !launchTimeZone) return null;
+    return combineLocalDateAndTime(form.date, form.time, launchTimeZone);
+  }, [form.date, form.time, completeTime, launchTimeZone]);
+  useEffect(() => setConfirmedZone(null), [form.launchSite, form.launchTimeZone]);
+  useEffect(() => setPeriodSelected(false), [timeFormat]);
   const [favoriteTerrains, setFavoriteTerrains] = useState<FavoriteLaunchSite[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -261,10 +270,10 @@ export default function PreparePage() {
     if (!storageReady || !formDirty) return;
     const previous = loadPreparationDraft();
     const timer = window.setTimeout(() => {
-      savePreparationDraft(withPreparationBalloonChoice(preparationSnapshot(form, previous, Date.now()), explicitBalloonId));
+      savePreparationDraft(withPreparationBalloonChoice(preparationSnapshot(form, previous, Date.now(), departure, launchTimeZone), explicitBalloonId));
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [form, formDirty, storageReady, explicitBalloonId]);
+  }, [form, formDirty, storageReady, explicitBalloonId, departure, launchTimeZone]);
 
   useEffect(() => {
     if (!form.launchSite || typeof navigator === "undefined" || !navigator.onLine) return;
@@ -398,6 +407,10 @@ export default function PreparePage() {
       setError("Sélectionnez un point de départ.");
       return null;
     }
+    if (!launchTimeZone) {
+      setError(t("confirmDeviceZone"));
+      return null;
+    }
     if (!launchDateTimeIso) {
       setError("La date ou l’heure est invalide.");
       return null;
@@ -422,7 +435,7 @@ export default function PreparePage() {
         longitude: form.launchSite.longitude,
       },
       launchDateTimeIso,
-      ...(form.launchTimeZone ? { launchTimeZone: form.launchTimeZone } : {}),
+      ...(launchTimeZone ? { launchTimeZone } : {}),
       durationSeconds: durationMinutesToSeconds(durationMinutes),
       altitudesAmslM: form.selectedAltitudes,
       ...(primaryAltitude === undefined
@@ -448,7 +461,7 @@ export default function PreparePage() {
     try {
       const storedPreparation = loadPreparationDraft();
       savePreparationDraft(
-        withPreparationBalloonChoice(preparationSnapshot(form, storedPreparation, Date.now()), explicitBalloonId ?? (form.balloonName || undefined)),
+        withPreparationBalloonChoice(preparationSnapshot(form, storedPreparation, Date.now(), departure, launchTimeZone), explicitBalloonId ?? (form.balloonName || undefined)),
       );
       if (!saveTrajectoryAnalysisRequest(request)) {
         setError("Les paramètres ne peuvent pas être ouverts sur la carte.");
@@ -564,7 +577,7 @@ export default function PreparePage() {
             }}
           />
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className={timeFormat === "12h" ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-2"}>
             <label
               className={`${styles.dateField} relative flex min-h-14 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border p-2`}
               style={{
@@ -596,7 +609,7 @@ export default function PreparePage() {
               />
             </label>
 
-            <label
+            <div
               className="flex min-h-14 cursor-text flex-col justify-between rounded-2xl border p-2 text-left"
               style={{
                 background: "rgb(255 255 255 / 3%)",
@@ -615,9 +628,17 @@ export default function PreparePage() {
                   className="block text-[9px] font-semibold uppercase tracking-[0.12em]"
                   style={{ color: "var(--bc-color-text-muted)" }}
                 >
-                  {t("flightTime")} · 24 h
+                  {t("flightTime")} · {timeFormat === "12h" ? "12 h" : "24 h"}
                 </span>
-                <input
+                {timeFormat === "12h" ? (
+                  <TwelveHourInput explicitPeriod required label={t("timeInput")} value={form.time}
+                    onChange={time => {
+                      setTimeDigits(time.replace(":", ""));
+                      setPeriodSelected(Boolean(time));
+                      setTimeError(null);
+                      update("time", time);
+                    }} />
+                ) : <input
                   type="text"
                   inputMode="numeric"
                   pattern="[0-9]*"
@@ -639,16 +660,16 @@ export default function PreparePage() {
                   aria-label={t("timeInput")}
                   aria-invalid={Boolean(timeError)}
                   aria-describedby={timeError ? "time-error" : undefined}
-                />
+                />}
               </span>
-            </label>
+            </div>
             <button
               type="button"
               onClick={() => {
                 setCustomDuration(form.durationMinutes);
                 setCustomDurationOpen(true);
               }}
-              className="flex min-h-14 flex-col justify-between rounded-2xl border p-2 text-left"
+              className={`flex min-h-14 flex-col justify-between rounded-2xl border p-2 text-left ${timeFormat === "12h" ? "col-span-2" : ""}`}
               style={{
                 background: "rgb(255 255 255 / 3%)",
                 borderColor:
@@ -673,9 +694,16 @@ export default function PreparePage() {
           </div>
           <div className="mt-2 text-center text-xs tabular-nums" role="status">
             <p>{t("flightDate")} {form.date || "—"} · {t(form.launchTimeZone ? "departureZone" : "deviceZone")} {zone}</p>
-            <p>{timeDigits === form.time.replace(":", "") && form.time ? formatClock(form.time, "12h") : "—"} · UTC {departure ? departure.slice(0, 10) + " " + departure.slice(11, 16) : "—"}</p>
-            {!departure && form.date && form.time && timeDigits === form.time.replace(":", "") && <p>{t("ambiguousTime")}</p>}
+            <p>{completeTime && form.time ? (timeFormat === "12h" ? form.time : formatClock(form.time, "12h")) : "—"} · UTC {departure ? departure.slice(0, 10) + " " + departure.slice(11, 16) : "—"}</p>
+            {!departure && launchTimeZone && form.date && form.time && completeTime && <p>{t("ambiguousTime")}</p>}
           </div>
+          {form.launchSite && !form.launchTimeZone && (
+            <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={confirmedZone === zone}
+                onChange={event => setConfirmedZone(event.target.checked ? zone : null)} />
+              {t("confirmDeviceZone")} ({zone})
+            </label>
+          )}
           {sunTimes && (
             <p
               className="mt-2 flex items-center justify-center gap-2 text-xs font-semibold tabular-nums"
