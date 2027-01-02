@@ -112,7 +112,7 @@ test("Météo réutilise la recherche locale, Prépa et favoris affichent le mod
     assert.doesNotMatch(source, /geocoding\/search|fetch\(/);
   }
   const selector = read("../components/prepare/TerrainSelector.tsx");
-  assert.equal(selector.match(/Recherche locale uniquement/g).length, 2);
+  assert.equal(selector.match(/t\("localOnly"\)/g).length, 2);
   assert.doesNotMatch(selector, /searchPlace|Rechercher un autre lieu/);
 });
 

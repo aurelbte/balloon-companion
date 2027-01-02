@@ -189,10 +189,10 @@ test("une nouvelle analyse ouvre le fond classique sans espaces aériens", () =>
 
 test("Prépa expose une gestion dédiée et un état sélectionné accessible des favoris", () => {
   const source = readFileSync(new URL("../components/prepare/TerrainSelector.tsx", import.meta.url), "utf8");
-  assert.match(source, /Gérer les favoris/);
-  assert.match(source, /Ajouter un favori/);
-  assert.match(source, /Modifier/);
-  assert.match(source, /Supprimer/);
+  assert.match(source, /t\("manageFavourites"\)/);
+  assert.match(source, /t\("addFavourite"\)/);
+  assert.match(source, /t\("edit"\)/);
+  assert.match(source, /t\("delete"\)/);
   assert.match(source, /aria-selected=\{selected\}/);
 });
 
@@ -200,10 +200,10 @@ test("la carte de confirmation est ouverte avant l'enregistrement du favori", ()
   const source = readFileSync(new URL("../components/prepare/TerrainSelector.tsx", import.meta.url), "utf8");
   const mapSource = readFileSync(new URL("../components/prepare/LaunchPointMapDialog.tsx", import.meta.url), "utf8");
   assert.match(source, /setMapDraft\(\{ point: terrain/);
-  assert.match(source, /Déplacez le point sur le lieu exact de décollage/);
+  assert.match(source, /t\("precise"\)/);
   assert.match(mapSource, /draggable: true/);
   assert.match(mapSource, /map\.on\("click"/);
-  assert.match(mapSource, /Utiliser ma position/);
+  assert.match(mapSource, /t\("usePosition"\)/);
 });
 
 test("l'Analyse restaure les sélections valides du brouillon sans réintroduire de limite", () => {
@@ -212,7 +212,7 @@ test("l'Analyse restaure les sélections valides du brouillon sans réintroduire
   assert.match(source, /normalizeAltitudeOptions\(preparation\?\.selectedAltitudes \?\? stored\.request\.altitudesAmslM\)/);
   assert.match(source, /setSelectedModels\(usableOfflineCache\?\.selectedModelIds \?\? restoredModels\)/);
   assert.match(source, /setSelectedAltitudes\(usableOfflineCache\?\.selectedAltitudes \?\? savedAltitudes\)/);
-  assert.match(source, /Sélectionnez un modèle et une altitude\./);
+  assert.match(source, /t\("selectModel"\)/);
 });
 
 test("l'Analyse sauvegarde un cache signé et ne le restaure hors ligne que pour la même requête", () => {
@@ -243,7 +243,7 @@ test("l'Analyse n'impose plus de maximum aux modèles ni aux altitudes", () => {
 test("la section NOTAM reste visible et annonce son état temporaire", () => {
   const source = readFileSync(new URL("../map/page.tsx", import.meta.url), "utf8");
   assert.match(source, />\s*NOTAM\s*</);
-  assert.match(source, /Fonctionnalité en cours de développement/);
+  assert.match(source, /t\("development"\)/);
 });
 
 test("le cadrage final attend MapLibre idle et partage une seule fonction de fit", () => {
@@ -271,7 +271,7 @@ test("l'Analyse charge les espaces indépendamment de leur visibilité et réuti
   assert.match(map, /<PowerLineWarning enabled=\{showPowerLines\} state=\{powerLineState\}/);
   assert.match(map, /POWER_LINES_SOURCE/);
   assert.match(page, /const \[showPowerLines, setShowPowerLines\] = useState\(false\)/);
-  assert.match(page, />\s*Lignes électriques\s*</);
+  assert.match(page, />\s*\{t\("powerLines"\)\}\s*</);
   assert.match(map, /showPowerLines \? "visible" : "none"/);
   assert.match(map, /if \(!showPowerLines\) powerLineRuntimeRef\.current\?\.stopLines\(\)/);
   assert.match(map, /trace\.projection\.points\.at\(-1\)/);
@@ -306,8 +306,8 @@ test("Prépa calcule lever et coucher avec la date et les coordonnées exactes d
   assert.match(source, /form\.launchSite\.latitude/);
   assert.match(source, /form\.launchSite\.longitude/);
   assert.match(source, /resolvedOptions\(\)\.timeZone/);
-  assert.match(source, /Lever \{sunTimes\.sunrise\}/);
-  assert.match(source, /Coucher \{sunTimes\.sunset\}/);
+  assert.match(source, /t\("sunrise"\)\} \{sunTimes\.sunrise\}/);
+  assert.match(source, /t\("sunset"\)\} \{sunTimes\.sunset\}/);
 });
 
 test("l'Analyse transmet les deux taux convertis au moteur existant", () => {

@@ -44,8 +44,8 @@ test("seul le layer du point final ouvre la fiche et les deux vues gardent la m�
   const route = readFileSync(new URL("../api/weather/landing-zone/route.ts", import.meta.url), "utf8");
   assert.match(map, /layers: map\.getLayer\("analysis-arrivals"\)/);
   assert.match(map, /setSelectedTraceId\(traceId\)/);
-  assert.match(popup, /Météo vol/);
-  assert.match(popup, /Espaces aériens/);
+  assert.match(popup, /t\("flightWeather"\)/);
+  assert.match(popup, /t\("airspaces"\)/);
   assert.match(map, /trace=\{selectedTrace\}/);
   assert.match(route, /fetchHourlyForecastBatch/);
   assert.match(route, /CACHE_TTL_MS/);

@@ -30,11 +30,11 @@ une validation technique ou réglementaire par Cameron Balloons.
 | Espace aérien | Airspace |
 | Trace | Track |
 | Terrain de décollage | Launch site |
-| Localité, recherche grand public | Town or village |
+| Localité, recherche grand public | Town, village or other locality |
 | Point de décollage | Take-off location |
 | Arrivée | Landing site, si le contexte désigne le lieu |
 
-« Town or village » donne des exemples de lieux recherchables. Ce libellé
+« Town, village or other locality » donne des exemples de lieux recherchables. Ce libellé
 ne limite pas les résultats aux villes et villages. Pour un lieu de vol
 inconnu, le carnet peut aussi retenir un hameau proche. Le nom reste approximatif.
 
@@ -70,3 +70,40 @@ Les références suivantes ne prouvent pas l’applicabilité à tous les ballon
 - [Cameron, amendement 17](https://www.cameronballoons.co.uk/c/download/Hot-Air-Balloon-Flight-Manual-Amendment-17.pdf)
 - [CAA, Balloon Pilot Licence](https://www.caa.co.uk/general-aviation/pilot-licences/balloons/balloon-pilot-licence-bpl/)
 - [CAA, Understanding airspace](https://www.caa.co.uk/commercial-industry/airspace/airspace-change/understanding-airspace/)
+
+
+## Phase 2 — Préparation et météo
+
+| Français | EN-GB | Usage |
+|---|---|---|
+| Terrain de décollage / point de décollage | Launch site / launch point | Lieu ou coordonnées choisies |
+| Ville, village ou autre localité | Town, village or other locality | Recherche, y compris les lieux ruraux |
+| Aérodrome / code OACI | Aerodrome / ICAO code | Les noms et les codes restent inchangés |
+| Trajectoire prévisionnelle | Projected track | Prévision issue du modèle |
+| Montée / palier / descente | Climb / level flight / descent | Profil vertical |
+| Taux de montée / descente | Rate of climb / descent | Instruments et réglages |
+| Altitude du terrain | Ground elevation | Référence AMSL conservée |
+| Vent moyen / rafales | Mean wind / gusts | Unités du profil conservées |
+| Plafond et visibilité | Cloud ceiling and visibility | Bulletin météo |
+| Nuages épars / fragmentés | Scattered cloud / broken cloud | SCT / BKN |
+| Brume / brouillard / brume sèche | Mist / fog / haze | BR / FG / HZ |
+| Évolution / temporairement | Becoming / temporarily | BECMG / TEMPO |
+| Plancher / plafond d’espace aérien | Lower limit / upper limit | Référence verticale d’origine |
+| Lignes aériennes / pylône | Overhead lines / electricity pylon | Couverture et obstacles OSM |
+| Fond de carte / carte classique | Basemap / standard map | Le plan et le satellite restent distincts |
+| Abaque de charge | Loading chart | Manuel constructeur |
+| Température de l’enveloppe | Envelope temperature | Limite constructeur |
+
+### Arbitrages à demander à Cameron et aux pilotes
+
+- « Projected track » désigne la trajectoire prévue. Confirmer l’usage de « trajectory analysis » comme titre et de « strategy » pour les variantes de projection.
+- « Load margin », « available load », « permissible load » et « theoretical lift » doivent être rapprochés des définitions et masses exactes de chaque manuel. Ne pas assimiler une estimation à une charge autorisée.
+- Vérifier « turning vent », « basket load plate », « frame », les désignations FDS, TOM, MLW, MTOW/RMTOW et MTOM avec les constructeurs concernés. Conserver les références et codes originaux.
+- Confirmer « flight pack » pour le dossier de préparation et « launch site » pour le terrain. Les modèles réglementaires et PDF restent dans leur langue d’origine.
+- Les libellés de visibilité, de nuages et de vent décrivent les bulletins. Ils ne constituent pas une autorisation de vol. Les codes METAR, TAF, CAVOK et les heures UTC restent intacts.
+
+Références terminologiques consultées, sans validation constructeur du contenu BC.
+
+- [Met Office, METARs & TAFs](https://www.metoffice.gov.uk/services/transport/aviation/regulated/training-resources-for-aviation/metars-and-tafs)
+- [CAA, Danger Areas](https://infringements.caa.co.uk/tutorial/danger-areas/)
+- [Cameron, Flight Manual, amendement 18, sections 2.8 et 5.2](https://www.cameronballoons.co.uk/c/download/Hot-Air-Balloon-Flight-Manual-Amendment-18-Updated-pages-only.pdf)

@@ -20,7 +20,7 @@ test("rattache le libellé au pictogramme sans altérer les valeurs de la page m
 });
 
 test("place lever et coucher dans les informations secondaires de la prévision", () => {
-  assert.match(readFileSync(new URL("../weather/page.tsx", import.meta.url), "utf8"), /label: "Lever"[\s\S]*label: "Coucher"/);
+  assert.match(readFileSync(new URL("../weather/page.tsx", import.meta.url), "utf8"), /label: t\("sunrise"\)[\s\S]*label: t\("sunset"\)/);
   const page = readFileSync(new URL("../weather/page.tsx", import.meta.url), "utf8");
   assert.match(page, /sunTimes=\{preferences\.sunTimes\}/);
   assert.doesNotMatch(page, /sunBlock|Lever —|Coucher —/);

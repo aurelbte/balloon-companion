@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../contexts/LanguageContext";
 import {AirspaceInformation} from "../components/AirspaceInformation";
 import { PowerLineInformation } from "../components/PowerLineInformation";
 import type { PreparationPowerLineState } from "../lib/preparationPowerLines";
@@ -101,6 +102,7 @@ const ANALYSIS_ALTITUDE_OPTIONS = ALTITUDE_OPTIONS;
 const REQUIRED_ANALYSIS_LAYERS: AnalysisLayerSettings = newAnalysisLayerSettings();
 
 export default function MapPage() {
+  const { phase: t, label, locale, coverage, loadCopy, trackLabel } = useLanguage();
   const router = useRouter();
   const units = useUnitPreferences();
   const [ready, setReady] = useState(false);
@@ -596,43 +598,43 @@ export default function MapPage() {
   const loadSupport = describePreparationLoad(loadInput, loadResult);
   const blockingMessage = testLoadEnabled
     ? loadResult.status === "AVAILABLE"
-      ? "Flux technique validé"
+      ? t("flow")
       : loadResult.reasonCode
     : loadResult.status === "AVAILABLE"
       ? null
       : ({
-    NO_BALLOON: "Ballon non sélectionné",
-    INCOMPLETE_BALLOON_MASSES: "Complétez les masses du ballon",
-    NO_OCCUPANTS_WEIGHT: "Renseignez Pilote + passagers",
-    NO_MAXIMUM_ALTITUDE: "Saisissez l’altitude maximale",
-    NO_LAUNCH_ELEVATION: "Altitude terrain indisponible",
-    NO_GROUND_TEMPERATURE: groundTemperatureLoading ? "Température sol : récupération…" : "Température au sol indisponible",
-    UNSUPPORTED_MODEL: loadSupport.inactiveCandidate ? "Calcul constructeur non activé" : "Modèle non pris en charge",
-    UNSUPPORTED_OFFICIAL_DATASET: "Données constructeur non encore intégrées",
-    OUTSIDE_OFFICIAL_TABLE: loadResult.message,
-    OUTSIDE_DEMO_TABLE: loadResult.message,
-    MISSING_MTOW: "MTOM non renseignée",
-    CONFIGURATION_LIMIT_MISSING: "Limite de configuration indisponible",
-    CONFIGURATION_LIMITS_UNCONFIRMED: "Limites du ballon non confirmées",
-    VOLUME_MISMATCH: "Volume incompatible avec le modèle",
-    PENDING_VERIFICATION: loadSupport.inactiveCandidate ? "Calcul constructeur non activé" : "Paramètres constructeur en attente de validation",
-    } as const)[loadResult.reasonCode] ?? "Calcul impossible";
+    NO_BALLOON: t("noBalloon"),
+    INCOMPLETE_BALLOON_MASSES: t("masses"),
+    NO_OCCUPANTS_WEIGHT: t("inputOccupants"),
+    NO_MAXIMUM_ALTITUDE: t("inputAltitude"),
+    NO_LAUNCH_ELEVATION: t("noElevation"),
+    NO_GROUND_TEMPERATURE: groundTemperatureLoading ? t("fetchTemperature") : t("noTemperature"),
+    UNSUPPORTED_MODEL: loadSupport.inactiveCandidate ? t("disabledCalculation") : t("unsupported"),
+    UNSUPPORTED_OFFICIAL_DATASET: t("noManufacturer"),
+    OUTSIDE_OFFICIAL_TABLE: loadCopy(loadResult.message ?? ""),
+    OUTSIDE_DEMO_TABLE: loadCopy(loadResult.message ?? ""),
+    MISSING_MTOW: t("noMtom"),
+    CONFIGURATION_LIMIT_MISSING: t("noLimit"),
+    CONFIGURATION_LIMITS_UNCONFIRMED: t("unconfirmed"),
+    VOLUME_MISMATCH: t("wrongVolume"),
+    PENDING_VERIFICATION: loadSupport.inactiveCandidate ? t("disabledCalculation") : t("pendingParameters"),
+    } as const)[loadResult.reasonCode] ?? t("impossible");
   const unavailableLoadCardCopy = loadResult.status === "UNAVAILABLE" ? ({
-    NO_BALLOON: ["Ballon", "à sélectionner"],
-    INCOMPLETE_BALLOON_MASSES: ["Masses du ballon", "à compléter"],
-    NO_OCCUPANTS_WEIGHT: ["Pilote + passagers", "à renseigner"],
-    NO_MAXIMUM_ALTITUDE: ["Altitude maximale", "à renseigner"],
-    NO_LAUNCH_ELEVATION: ["Altitude terrain", "indisponible"],
-    NO_GROUND_TEMPERATURE: ["Température sol", groundTemperatureLoading ? "récupération…" : "indisponible"],
-    UNSUPPORTED_MODEL: loadSupport.inactiveCandidate ? ["Calcul constructeur", "non activé"] : ["Modèle", "non pris en charge"],
-    UNSUPPORTED_OFFICIAL_DATASET: ["Données constructeur", "non intégrées"],
-    OUTSIDE_OFFICIAL_TABLE: ["Conditions", "hors domaine"],
-    OUTSIDE_DEMO_TABLE: ["Conditions test", "hors domaine"],
-    MISSING_MTOW: ["MTOM", "à renseigner"],
-    CONFIGURATION_LIMIT_MISSING: ["Limite du ballon", "indisponible"],
-    CONFIGURATION_LIMITS_UNCONFIRMED: ["Limites du ballon", "à confirmer"],
-    VOLUME_MISMATCH: ["Volume du ballon", "à vérifier"],
-    PENDING_VERIFICATION: loadSupport.inactiveCandidate ? ["Calcul constructeur", "non activé"] : ["Paramètres constructeur", "en attente"],
+    NO_BALLOON: [t("balloon"), t("toSelect")],
+    INCOMPLETE_BALLOON_MASSES: [t("balloonMasses"), t("toComplete")],
+    NO_OCCUPANTS_WEIGHT: [t("occupants"), t("toEnter")],
+    NO_MAXIMUM_ALTITUDE: [t("maximumAltitude"), t("toEnter")],
+    NO_LAUNCH_ELEVATION: [t("elevation"), t("lowerUnavailable")],
+    NO_GROUND_TEMPERATURE: [t("groundTemp"), groundTemperatureLoading ? t("fetching") : t("lowerUnavailable")],
+    UNSUPPORTED_MODEL: loadSupport.inactiveCandidate ? [t("manufacturerCalculation"), t("disabled")] : [t("model"), t("unsupportedModel")],
+    UNSUPPORTED_OFFICIAL_DATASET: [t("manufacturerData"), t("notIncluded")],
+    OUTSIDE_OFFICIAL_TABLE: [t("conditions"), t("outside")],
+    OUTSIDE_DEMO_TABLE: [t("testConditions"), t("outside")],
+    MISSING_MTOW: ["MTOM", t("toEnter")],
+    CONFIGURATION_LIMIT_MISSING: [t("balloonLimit"), t("lowerUnavailable")],
+    CONFIGURATION_LIMITS_UNCONFIRMED: [t("balloonLimits"), t("toConfirm")],
+    VOLUME_MISMATCH: [t("balloonVolume"), t("toCheck")],
+    PENDING_VERIFICATION: loadSupport.inactiveCandidate ? [t("manufacturerCalculation"), t("disabled")] : [t("manufacturerParameters"), t("pending")],
   } as const)[loadResult.reasonCode] : null;
 
   const openLoadCard = () => setLoadPanelOpen(true);
@@ -768,19 +770,19 @@ export default function MapPage() {
   };
 
   if (!ready) {
-    return <main className="flex h-dvh items-center justify-center">Chargement…</main>;
+    return <main className="flex h-dvh items-center justify-center">{t("loading")}</main>;
   }
   if (!config) {
     return (
       <main className="flex h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
-        <h1 className="text-2xl font-black">Préparation nécessaire</h1>
-        <p>Renseignez les paramètres du vol avant d’ouvrir l’analyse météo.</p>
+        <h1 className="text-2xl font-black">{t("planningRequired")}</h1>
+        <p>{t("enterParameters")}</p>
         <button
           type="button"
           onClick={() => router.push("/prepare")}
           className="min-h-12 rounded-xl bg-[var(--bc-accent)] px-5 font-black"
         >
-          Revenir à Prépa
+          {t("returnPlan")}
         </button>
       </main>
     );
@@ -808,10 +810,10 @@ export default function MapPage() {
             onClick={() => router.push("/prepare")}
             className="flex min-h-9 shrink-0 items-center gap-1 rounded-full px-1.5 text-xs font-semibold"
             style={{ color: "var(--bc-accent)" }}
-            aria-label="Revenir à la préparation"
+            aria-label={t("returnPlanning")}
           >
             <ArrowLeft size={17} />
-            Préparation
+            {t("prepare")}
           </button>
           <div
             className="min-w-0 border-l pl-2.5"
@@ -820,13 +822,13 @@ export default function MapPage() {
             <h1 className="truncate text-sm font-semibold tracking-tight">
               {launchSiteShortName}
             </h1>
-            <span className="sr-only">Analyse des trajectoires</span>
+            <span className="sr-only">{t("analysis")}</span>
           </div>
         </div>
       </header>
 
       {traces.length > 0 && analysisFreshness !== "FRESH" && <section data-airspace-popup-obstacle role="status" className="px-4 py-2 text-sm">
-        <button type="button" disabled={loading} onClick={refreshAnalysis}>Actualiser l’analyse</button>
+        <button type="button" disabled={loading} onClick={refreshAnalysis}>{t("refreshAnalysis")}</button>
       </section>}
       <div data-airspace-popup-map className="relative h-[clamp(430px,68dvh,700px)]">
           <PreparationMap
@@ -851,11 +853,11 @@ export default function MapPage() {
             onArrivalSelectionChange={setArrivalDetailsOpen}
             onSelectedTraceChange={setSelectedDossierTraceId}
           />
-        {displayedTraces.length === 0 && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-16 text-center text-sm font-semibold text-white/80">{loading ? "Calcul des trajectoires…" : selectedModels.length === 0 || selectedAltitudes.length === 0 ? "Sélectionnez un modèle et une altitude." : "Aucune trajectoire disponible"}</div>}
+        {displayedTraces.length === 0 && <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-16 text-center text-sm font-semibold text-white/80">{loading ? t("calculating") : selectedModels.length === 0 || selectedAltitudes.length === 0 ? t("selectModel") : t("noTracks")}</div>}
         {profileDebugEnabled && (
           <div className="pointer-events-none absolute bottom-2 left-2 z-40 rounded-lg bg-black/80 px-2 py-1 text-[9px] font-semibold text-white">
-            <div>Montée : +{(config.request.climbRateMps ?? 0).toFixed(1).replace(".", ",")} m/s → {metersPerSecondToMetersPerMinute(config.request.climbRateMps ?? 0)} m/min</div>
-            <div>Descente : −{(config.request.descentRateMps ?? 0).toFixed(1).replace(".", ",")} m/s → {metersPerSecondToMetersPerMinute(config.request.descentRateMps ?? 0)} m/min</div>
+            <div>{t("climbLabel")}{(config.request.climbRateMps ?? 0).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m/s → {metersPerSecondToMetersPerMinute(config.request.climbRateMps ?? 0)} m/min</div>
+            <div>{t("descentLabel")}{(config.request.descentRateMps ?? 0).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m/s → {metersPerSecondToMetersPerMinute(config.request.descentRateMps ?? 0)} m/min</div>
           </div>
         )}
 
@@ -865,8 +867,8 @@ export default function MapPage() {
           className="absolute left-3 top-3 z-30 rounded-full"
           aria-label={
             selectorsVisible
-              ? "Masquer les sélecteurs latéraux"
-              : "Afficher les sélecteurs latéraux"
+              ? t("hideSelectors")
+              : t("showSelectors")
           }
           aria-pressed={!selectorsVisible}
         >
@@ -879,7 +881,7 @@ export default function MapPage() {
 
         {selectorsVisible && (
           <aside
-            aria-label="Modèles météo"
+            aria-label={t("weatherModels")}
             data-airspace-popup-obstacle
             className="absolute left-2 top-1/2 z-20 grid -translate-y-1/2 gap-0.5"
           >
@@ -910,7 +912,7 @@ export default function MapPage() {
 
         {selectorsVisible && (
           <aside
-            aria-label="Altitudes"
+            aria-label={t("altitudes")}
             data-airspace-popup-obstacle
             className="absolute right-2 top-1/2 z-20 grid -translate-y-1/2 gap-0.5"
           >
@@ -933,7 +935,7 @@ export default function MapPage() {
                     color: selected ? color : "rgb(255 255 255 / 78%)",
                   }}
                 >
-                  {altitude === "ground" ? "Sol" : `${altitude} m`}
+                  {altitude === "ground" ? t("ground") : `${altitude} m`}
                 </Chip>
               );
             })}
@@ -946,26 +948,26 @@ export default function MapPage() {
               setLegendOpen(false);
               setDisplayOpen((value) => !value);
             }}
-            aria-label="Couches de la carte"
+            aria-label={t("layers")}
             aria-expanded={displayOpen}
           >
             <Layers3 size={19} />
           </FloatingAction>
           {displayOpen && (
             <FloatingPanel data-airspace-popup-obstacle className="absolute right-0 mt-2 w-48 text-white">
-              <p className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-white/55">Fond de carte</p>
+              <p className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-white/55">{t("baseMap")}</p>
               <label className="flex min-h-10 items-center justify-between gap-3 text-xs font-semibold">
-                Carte classique
+                {t("classic")}
                 <input type="radio" name="analysis-base-map" checked={baseMap === "plan"} onChange={() => updateDisplay("satellite", false)} className="h-5 w-5 accent-[var(--bc-color-action)]" />
               </label>
               <label className="flex min-h-10 items-center justify-between gap-3 text-xs font-semibold">
-                Satellite
+                {t("satellite")}
                 <input type="radio" name="analysis-base-map" checked={baseMap === "satellite"} disabled={!satelliteAvailable} onChange={() => updateDisplay("satellite", true)} className="h-5 w-5 accent-[var(--bc-color-action)]" />
               </label>
-              <p className="mb-1 mt-2 border-t border-white/10 pt-2 text-[9px] font-semibold uppercase tracking-wider text-white/55">Superposition</p>
+              <p className="mb-1 mt-2 border-t border-white/10 pt-2 text-[9px] font-semibold uppercase tracking-wider text-white/55">{t("overlay")}</p>
               <div className="flex items-center">
               <label className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 text-xs font-semibold">
-                Espaces aériens
+                {t("airspaces")}
                 <input
                   type="checkbox"
                   checked={layers.airspaces}
@@ -979,27 +981,27 @@ export default function MapPage() {
               </div>
               <div className="flex items-center">
               <label className="flex min-h-10 flex-1 items-center justify-between gap-3 text-xs font-semibold">
-                Lignes électriques
+                {t("powerLines")}
                 <input type="checkbox" checked={showPowerLines} onChange={(event) => setShowPowerLines(event.target.checked)} className="h-5 w-5 accent-[var(--bc-color-action)]" />
               </label>
               <PowerLineInformation state={powerLineState} />
               </div>
               <label className="flex min-h-10 items-center justify-between gap-3 text-xs font-semibold">
-                Obstacles
+                {t("obstacles")}
                 <input type="checkbox" checked={showObstacles} onChange={(event) => setShowObstacles(event.target.checked)} className="h-5 w-5 accent-[var(--bc-color-action)]" />
               </label>
               <label className="flex min-h-10 items-center justify-between gap-3 text-xs font-semibold">
-                Relief
+                {t("relief")}
                 <input type="checkbox" checked={showRelief} disabled={!satelliteAvailable} onChange={(event) => setShowRelief(event.target.checked)} className="h-5 w-5 accent-[var(--bc-color-action)]" />
               </label>
             </FloatingPanel>
           )}
         </div>
 
-        <FloatingAction data-airspace-popup-obstacle onClick={() => setRecenterToken((value) => value + 1)} className="absolute right-3 top-16 z-20 rounded-full" aria-label="Recentrer les trajectoires"><LocateFixed size={18} /></FloatingAction>
+        <FloatingAction data-airspace-popup-obstacle onClick={() => setRecenterToken((value) => value + 1)} className="absolute right-3 top-16 z-20 rounded-full" aria-label={t("recenterTracks")}><LocateFixed size={18} /></FloatingAction>
 
 
-      <section data-airspace-popup-obstacle aria-label="Actions de l’analyse" className="pointer-events-none absolute bottom-[max(40px,calc(env(safe-area-inset-bottom)+12px))] left-[max(12px,env(safe-area-inset-left))] right-[max(52px,calc(env(safe-area-inset-right)+52px))] z-40 max-w-[420px]">
+      <section data-airspace-popup-obstacle aria-label={t("analysisActions")} className="pointer-events-none absolute bottom-[max(40px,calc(env(safe-area-inset-bottom)+12px))] left-[max(12px,env(safe-area-inset-left))] right-[max(52px,calc(env(safe-area-inset-right)+52px))] z-40 max-w-[420px]">
         <div className="flex items-stretch gap-2">
         <button
           type="button"
@@ -1011,7 +1013,7 @@ export default function MapPage() {
           className="pointer-events-auto flex h-14 min-w-0 flex-1 items-center gap-2 rounded-full border border-white/20 bg-[var(--bc-color-surface-glass)] px-3 text-left text-[11px] font-semibold leading-tight text-white shadow-[var(--bc-shadow-high)] backdrop-blur-md"
         >
           <Navigation className="shrink-0" size={15} style={{ color: "var(--bc-accent)" }} />
-          <span>Utiliser cette analyse en Vol</span>
+          <span>{t("useInFlight")}</span>
           <span className="flex-1" />
         </button>
         {dossierTrace && <FlightDossierAction moroccoLoadInput={loadInput} moroccoCanonicalAltitudeAmslM={preparation?.targetAltitudeAmslM} onMoroccoAltitudeChange={value => persistMaximumAltitude(String(value), true)}
@@ -1027,7 +1029,7 @@ export default function MapPage() {
         </div>
         {legendOpen && (
           <div data-airspace-popup-obstacle className="pointer-events-auto absolute bottom-full left-0 right-0 mb-2 grid max-h-[34vh] gap-2 overflow-y-auto rounded-[var(--bc-radius-control)] border border-white/20 bg-[var(--bc-color-surface-glass)] p-2.5 text-white shadow-[var(--bc-shadow-high)] backdrop-blur-md">
-            {!dossierTrace && displayedTraces.length > 1 && <p className="text-[10px]">Pour le PDF, cochez une seule stratégie ou touchez son point d’arrivée.</p>}
+            {!dossierTrace && displayedTraces.length > 1 && <p className="text-[10px]">{t("selectForPdf")}</p>}
             <div>
               <div className="grid grid-cols-2 gap-1">
                 {displayedTraces.map((trace) => (
@@ -1048,7 +1050,7 @@ export default function MapPage() {
                       className="h-4 w-4"
                     />
                     <span style={{ color: trace.color }}>●</span>
-                    {trace.model.label} {trace.label}
+                    {trace.model.label} {trackLabel(trace.label)}
                   </label>
                 ))}
               </div>
@@ -1058,7 +1060,7 @@ export default function MapPage() {
                 onClick={exportToFlight}
                 className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-[var(--bc-accent)] text-xs font-black text-[var(--bc-accent-foreground)] disabled:opacity-45"
               >
-                <Download size={16} /> Conserver en Vol
+                <Download size={16} /> {t("keepInFlight")}
               </button>
             </div>
           </div>
@@ -1067,7 +1069,7 @@ export default function MapPage() {
 
       {(notice || loading || airspaceCoverage.russiaCoverageNotice || trajectoryTouchesRussia) && (
         <p data-airspace-popup-obstacle className="absolute left-1/2 top-[max(14px,env(safe-area-inset-top))] z-40 -translate-x-1/2 rounded-full border border-white/20 bg-[var(--bc-color-surface-glass)] px-3 py-2 text-[10px] font-bold text-white shadow-[var(--bc-shadow-low)]">
-          {[trajectoryTouchesRussia ? russiaCoverageNotice : airspaceCoverage.russiaCoverageNotice, loading ? "Mise à jour météo…" : notice].filter(Boolean).join(" · ")}
+          {[trajectoryTouchesRussia ? russiaCoverageNotice : airspaceCoverage.russiaCoverageNotice, loading ? t("updating") : notice].filter(Boolean).map(text => coverage(text!)).join(" · ")}
         </p>
       )}
       </div>
@@ -1081,7 +1083,7 @@ export default function MapPage() {
           background: "var(--bc-color-canvas-elevated)",
           borderColor: "var(--bc-border)",
         }}
-        aria-label="Paramètres des trajectoires"
+        aria-label={t("trackParameters")}
       >
         <div className="mx-auto max-w-3xl">
           <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
@@ -1101,44 +1103,44 @@ export default function MapPage() {
                 className="text-[10px] font-semibold uppercase tracking-[0.1em]"
                 style={{ color: "var(--bc-color-text-muted)" }}
               >
-                Charge
+                {t("flightLoad")}
               </h2>
-              {loadDisplay.showSyntheticBadge && <span className="mt-1 inline-block rounded bg-orange-600 px-1.5 py-0.5 text-[8px] font-black tracking-wider text-white">{DEMO_LOAD_BADGE} — DONNÉES SYNTHÉTIQUES</span>}
-              {!testLoadEnabled && candidateLoadResult && <span className="mt-0.5 block text-[9px] font-semibold text-[var(--bc-color-text-muted)]">Validation pilote</span>}
+              {loadDisplay.showSyntheticBadge && <span className="mt-1 inline-block rounded bg-orange-600 px-1.5 py-0.5 text-[8px] font-black tracking-wider text-white">{DEMO_LOAD_BADGE} — {t("synthetic")}</span>}
+              {!testLoadEnabled && candidateLoadResult && <span className="mt-0.5 block text-[9px] font-semibold text-[var(--bc-color-text-muted)]">{t("pilotValidation")}</span>}
               {ultramagicEstimate && <div className="mt-0.5 leading-tight">
-                <p className="text-[11px] font-semibold">Estimation non validée</p>
-                <p role="status" className="mt-0.5 text-xl font-semibold tracking-tight" style={{ color: ultramagicMarginColor }} aria-label="Marge théorique estimée Ultramagic">{ultramagicMargin === null ? "Non disponible" : `${ultramagicMargin > 0 ? "+" : ultramagicMargin < 0 ? "−" : ""}${Math.abs(ultramagicMargin).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} kg`}</p>
-                <p className="text-[10px] text-[var(--bc-color-text-muted)]">Marge théorique · détails au toucher</p>
+                <p className="text-[11px] font-semibold">{t("unvalidated")}</p>
+                <p role="status" className="mt-0.5 text-xl font-semibold tracking-tight" style={{ color: ultramagicMarginColor }} aria-label={t("estimatedMargin")}>{ultramagicMargin === null ? t("notAvailable") : `${ultramagicMargin > 0 ? "+" : ultramagicMargin < 0 ? "−" : ""}${Math.abs(ultramagicMargin).toLocaleString(locale, { maximumFractionDigits: 2 })} kg`}</p>
+                <p className="text-[10px] text-[var(--bc-color-text-muted)]">{t("marginDetails")}</p>
               </div>}
-              {loadEstimate && !ultramagicEstimate && <div className="mt-0.5 leading-tight"><p className="text-[11px] font-semibold">Estimation non validée</p><p className="text-[10px] text-[var(--bc-color-text-muted)]">{loadEstimate.kind === "VALUES" ? "Valeurs théoriques · toucher" : "Refus · toucher pour le motif"}</p></div>}
-              {!testLoadEnabled && !loadEstimate && !ultramagicEstimate && loadResult.status === "UNAVAILABLE" && unavailableLoadCardCopy && <div className="mt-0.5 leading-tight"><p className="text-[11px] font-semibold">{unavailableLoadCardCopy[0]}</p><p className="text-[10px] text-[var(--bc-color-text-muted)]">{unavailableLoadCardCopy[1]}</p>{(loadResult.reasonCode === "UNSUPPORTED_MODEL" || loadSupport.inactiveCandidate) && <p className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{selectedBalloon?.manufacturer} {selectedBalloon?.model} · Toucher pour la raison</p>}</div>}
-              {(!testLoadEnabled && displayedMargin !== null) && <p className="mt-0.5 text-xl font-semibold tracking-tight" style={{ color: marginColor }} aria-label={`Marge de charge ${displayedMargin} kilogrammes`}>{`${displayedMargin >= 0 ? "+" : "−"}${Math.abs(displayedMargin)} kg`}</p>}
-              {testLoadEnabled && <p className={`${displayedMargin === null ? "text-sm leading-tight" : "text-2xl"} mt-1 font-semibold tracking-tight`} style={{ color: marginColor }} aria-label={blockingMessage ?? `Marge de charge ${displayedMargin} kilogrammes`}>{blockingMessage ?? `${displayedMargin! >= 0 ? "+" : "−"}${Math.abs(displayedMargin!)} kg`}</p>}
-              {testLoadEnabled && loadResult.status === "AVAILABLE" && !loadDisplay.showSyntheticMargin && <p className="mt-1 text-[9px] font-semibold leading-tight text-[var(--bc-color-text-muted)]">Dataset officiel Cameron requis</p>}
+              {loadEstimate && !ultramagicEstimate && <div className="mt-0.5 leading-tight"><p className="text-[11px] font-semibold">{t("unvalidated")}</p><p className="text-[10px] text-[var(--bc-color-text-muted)]">{loadEstimate.kind === "VALUES" ? t("theoretical") : t("refused")}</p></div>}
+              {!testLoadEnabled && !loadEstimate && !ultramagicEstimate && loadResult.status === "UNAVAILABLE" && unavailableLoadCardCopy && <div className="mt-0.5 leading-tight"><p className="text-[11px] font-semibold">{unavailableLoadCardCopy[0]}</p><p className="text-[10px] text-[var(--bc-color-text-muted)]">{unavailableLoadCardCopy[1]}</p>{(loadResult.reasonCode === "UNSUPPORTED_MODEL" || loadSupport.inactiveCandidate) && <p className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{selectedBalloon?.manufacturer} {selectedBalloon?.model} · {t("tapReason")}</p>}</div>}
+              {(!testLoadEnabled && displayedMargin !== null) && <p className="mt-0.5 text-xl font-semibold tracking-tight" style={{ color: marginColor }} aria-label={t("loadMargin", { mass: displayedMargin ?? "—" })}>{`${displayedMargin >= 0 ? "+" : "−"}${Math.abs(displayedMargin)} kg`}</p>}
+              {testLoadEnabled && <p className={`${displayedMargin === null ? "text-sm leading-tight" : "text-2xl"} mt-1 font-semibold tracking-tight`} style={{ color: marginColor }} aria-label={blockingMessage ?? t("loadMargin", { mass: displayedMargin ?? "—" })}>{blockingMessage ?? `${displayedMargin! >= 0 ? "+" : "−"}${Math.abs(displayedMargin!)} kg`}</p>}
+              {testLoadEnabled && loadResult.status === "AVAILABLE" && !loadDisplay.showSyntheticMargin && <p className="mt-1 text-[9px] font-semibold leading-tight text-[var(--bc-color-text-muted)]">{t("dataset")}</p>}
               {testLoadEnabled && <p className="mt-1 whitespace-nowrap text-[8px] font-semibold tracking-tight text-[var(--bc-color-text-muted)]">{demoDiagnostic}</p>}
               {testLoadEnabled && loadResult.status === "UNAVAILABLE" && (
                 <dl className="mt-1 space-y-0.5 text-[8px] leading-tight text-[var(--bc-color-text-muted)]">
-                  <div><dt className="inline">constructeur : </dt><dd className="inline">{loadInput.manufacturer ?? "—"}</dd></div>
-                  <div><dt className="inline">modèle : </dt><dd className="inline">{loadInput.model ?? "—"}</dd></div>
-                  <div><dt className="inline">masse ballon : </dt><dd className="inline">{loadInput.balloonEquipmentWeightKg === undefined ? "—" : `${loadInput.balloonEquipmentWeightKg} kg`}</dd></div>
+                  <div><dt className="inline">{t("manufacturerLabel")} </dt><dd className="inline">{loadInput.manufacturer ?? "—"}</dd></div>
+                  <div><dt className="inline">{t("modelLabel")} </dt><dd className="inline">{loadInput.model ?? "—"}</dd></div>
+                  <div><dt className="inline">{t("massLabel")} </dt><dd className="inline">{loadInput.balloonEquipmentWeightKg === undefined ? "—" : `${loadInput.balloonEquipmentWeightKg} kg`}</dd></div>
                   <div><dt className="inline">MTOM : </dt><dd className="inline">{loadInput.applicableMtowKg === undefined ? "—" : `${loadInput.applicableMtowKg} kg`}</dd></div>
-                  <div><dt className="inline">pilote + passagers : </dt><dd className="inline">{loadInput.occupantsWeightKg === undefined ? "—" : `${loadInput.occupantsWeightKg} kg`}</dd></div>
-                  <div><dt className="inline">altitude terrain : </dt><dd className="inline">{loadInput.launchElevationMslM === undefined ? "—" : `${loadInput.launchElevationMslM} m AMSL`}</dd></div>
-                  <div><dt className="inline">altitude maximale : </dt><dd className="inline">{loadInput.plannedMaximumAltitudeMslM === undefined ? "—" : `${loadInput.plannedMaximumAltitudeMslM} m AMSL`}</dd></div>
-                  <div><dt className="inline">température : </dt><dd className="inline">{loadInput.groundTemperature === undefined ? "—" : formatWeatherTemperature(loadInput.groundTemperature.temperatureC, units.weather.temperatureUnit)}</dd></div>
-                  <div><dt className="inline">mode DEMO : </dt><dd className="inline">{testLoadEnabled ? "ON" : "OFF"}</dd></div>
+                  <div><dt className="inline">{t("occupantsLabel")} </dt><dd className="inline">{loadInput.occupantsWeightKg === undefined ? "—" : `${loadInput.occupantsWeightKg} kg`}</dd></div>
+                  <div><dt className="inline">{t("elevationLabel")} </dt><dd className="inline">{loadInput.launchElevationMslM === undefined ? "—" : `${loadInput.launchElevationMslM} m AMSL`}</dd></div>
+                  <div><dt className="inline">{t("maxLabel")} </dt><dd className="inline">{loadInput.plannedMaximumAltitudeMslM === undefined ? "—" : `${loadInput.plannedMaximumAltitudeMslM} m AMSL`}</dd></div>
+                  <div><dt className="inline">{t("tempLabel")} </dt><dd className="inline">{loadInput.groundTemperature === undefined ? "—" : formatWeatherTemperature(loadInput.groundTemperature.temperatureC, units.weather.temperatureUnit)}</dd></div>
+                  <div><dt className="inline">{t("demoLabel")} </dt><dd className="inline">{testLoadEnabled ? "ON" : "OFF"}</dd></div>
                 </dl>
               )}
-              {groundTemperature ? <p className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{temperatureMode === "manual" ? `Saisie manuelle · ${groundTemperature.temperatureC.toLocaleString("fr-FR")} °C` : `${groundTemperature.provider} · Prévision ${formatInTimeZone(groundTemperature.validTime, automaticGroundTemperature?.requestIdentity.timeZone, { dateStyle: "short", timeStyle: "short" })} · Récupérée ${new Date(automaticGroundTemperature!.fetchedAt).toLocaleString("fr-FR")}`}</p> : <p role="status" className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{groundTemperatureLoading ? "Température sol : actualisation… Calcul indisponible." : "Température actuelle indisponible pour le calcul de charge."}</p>}
-              {temperatureDebugEnabled && <div className="mt-1 text-[8px] font-semibold leading-tight text-[var(--bc-color-text-muted)]"><p>TEMP FETCH : {groundTemperatureFetchEnabled ? "ON" : "OFF"}</p><p>TEMP VALUE : {groundTemperature ? groundTemperature.temperatureC.toLocaleString("fr-FR") : "—"}</p><p>TEMP ERROR : {groundTemperatureErrorCode ?? "—"}</p></div>}
+              {groundTemperature ? <p className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{temperatureMode === "manual" ? `${t("manualEntry")} · ${groundTemperature.temperatureC.toLocaleString(locale)} °C` : `${groundTemperature.provider} · ${t("forecast")} ${formatInTimeZone(groundTemperature.validTime, automaticGroundTemperature?.requestIdentity.timeZone, { dateStyle: "short", timeStyle: "short" }, locale)} · ${t("retrievedAt")} ${new Date(automaticGroundTemperature!.fetchedAt).toLocaleString(locale)}`}</p> : <p role="status" className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{groundTemperatureLoading ? t("refreshTemperature") : t("noCurrentTemp")}</p>}
+              {temperatureDebugEnabled && <div className="mt-1 text-[8px] font-semibold leading-tight text-[var(--bc-color-text-muted)]"><p>TEMP FETCH : {groundTemperatureFetchEnabled ? "ON" : "OFF"}</p><p>TEMP VALUE : {groundTemperature ? groundTemperature.temperatureC.toLocaleString(locale) : "—"}</p><p>TEMP ERROR : {groundTemperatureErrorCode ?? "—"}</p></div>}
               <label className="mt-1.5 block">
-                <span className="block text-[9px] font-semibold leading-tight">Altitude max</span>
+                <span className="block text-[9px] font-semibold leading-tight">{t("maxAltitude")}</span>
                 <span className="mt-0.5 flex items-center gap-1">
-                  <input type="text" inputMode="numeric" pattern="[0-9]*" value={maximumAltitudeInput} onClick={(event) => event.stopPropagation()} onChange={(event) => updateMaximumAltitude(event.target.value)} placeholder="Ex. 1500" aria-label="Altitude maximale prévue en mètres AMSL" aria-invalid={maximumAltitudeBelowTerrain} className="min-w-0 w-full rounded-lg border bg-black/10 px-1.5 py-1 text-sm font-semibold outline-none focus:border-[var(--bc-accent)]" style={{ borderColor: maximumAltitudeBelowTerrain ? "#ef4444" : "var(--bc-border)" }} />
+                  <input type="text" inputMode="numeric" pattern="[0-9]*" value={maximumAltitudeInput} onClick={(event) => event.stopPropagation()} onChange={(event) => updateMaximumAltitude(event.target.value)} placeholder="Ex. 1500" aria-label={t("altitudeAria")} aria-invalid={maximumAltitudeBelowTerrain} className="min-w-0 w-full rounded-lg border bg-black/10 px-1.5 py-1 text-sm font-semibold outline-none focus:border-[var(--bc-accent)]" style={{ borderColor: maximumAltitudeBelowTerrain ? "#ef4444" : "var(--bc-border)" }} />
                   <span className="shrink-0 text-[9px]" style={{ color: "var(--bc-color-text-muted)" }}>m AMSL</span>
                 </span>
               </label>
-              {maximumAltitudeBelowTerrain && <p className="mt-0.5 text-[8px] font-semibold leading-tight text-red-500">Sous l’altitude terrain</p>}
+              {maximumAltitudeBelowTerrain && <p className="mt-0.5 text-[8px] font-semibold leading-tight text-red-500">{t("belowGround")}</p>}
             </div>
 
             <button
@@ -1161,14 +1163,14 @@ export default function MapPage() {
                 className="text-[10px] font-semibold uppercase tracking-[0.1em]"
                 style={{ color: "var(--bc-color-text-muted)" }}
               >
-                Espaces
+                {t("zones")}
               </h2>
               <p className="mt-4 text-2xl font-semibold tracking-tight">
                 {airspaceSummary.value}
               </p>
-              <p className="mt-1 text-[9px] leading-tight text-[var(--bc-color-text-muted)]">{airspaceSummary.label}</p>
-              {russiaCoverageNotice && <p className="mt-1 text-[9px] leading-tight text-[var(--bc-color-text-muted)]">{russiaCoverageNotice}</p>}
-              {airspaceSummary.coverageNotice && <p className="mt-1 text-[9px] leading-tight text-[var(--bc-color-text-muted)]">{airspaceSummary.coverageNotice}</p>}
+              <p className="mt-1 text-[9px] leading-tight text-[var(--bc-color-text-muted)]">{label(airspaceSummary.label)}</p>
+              {russiaCoverageNotice && <p className="mt-1 text-[9px] leading-tight text-[var(--bc-color-text-muted)]">{coverage(russiaCoverageNotice)}</p>}
+              {airspaceSummary.coverageNotice && <p className="mt-1 text-[9px] leading-tight text-[var(--bc-color-text-muted)]">{label(airspaceSummary.coverageNotice)}</p>}
             </button>
 
             <button
@@ -1191,7 +1193,7 @@ export default function MapPage() {
                 className="mt-3 text-[11px] font-medium leading-snug"
                 style={{ color: "var(--bc-color-text-muted)" }}
               >
-                Fonctionnalité en cours de développement
+                {t("development")}
               </p>
             </button>
           </div>
@@ -1211,92 +1213,92 @@ export default function MapPage() {
       )}
       {loadPanelOpen && <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/45 p-3 pb-[max(12px,env(safe-area-inset-bottom))]" onClick={() => setLoadPanelOpen(false)}>
         <section role="dialog" aria-modal="true" aria-labelledby="preparation-load-title" className="max-h-[75dvh] w-full max-w-md overflow-y-auto rounded-2xl border p-4 shadow-2xl" style={{ background: "var(--bc-color-canvas-elevated)", borderColor: "var(--bc-border)" }} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") setLoadPanelOpen(false); }}>
-          <div className="flex items-center justify-between gap-2"><h2 id="preparation-load-title" className="text-sm font-bold">Charge</h2><button autoFocus type="button" aria-label="Fermer le panneau charge" className="min-h-11 min-w-11" onClick={() => setLoadPanelOpen(false)}><X className="mx-auto" size={18} /></button></div>
-          <p className="mb-2 text-sm">{selectedBalloon ? balloonDisplayName(selectedBalloon) : "Aucun ballon sélectionné dans Prépa"}</p>
+          <div className="flex items-center justify-between gap-2"><h2 id="preparation-load-title" className="text-sm font-bold">{t("flightLoad")}</h2><button autoFocus type="button" aria-label={t("closeLoad")} className="min-h-11 min-w-11" onClick={() => setLoadPanelOpen(false)}><X className="mx-auto" size={18} /></button></div>
+          <p className="mb-2 text-sm">{selectedBalloon ? balloonDisplayName(selectedBalloon) : t("selectBalloon")}</p>
           <fieldset className="mb-3 grid grid-cols-2 gap-3">
-            <legend className="sr-only">Température au sol pour la charge</legend>
-            <label className="grid min-w-0 gap-1 text-xs font-semibold">Source
-              <select aria-label="Source de température au sol" value={temperatureMode} onChange={(event) => setTemperatureMode(event.target.value as "auto" | "manual")} className="h-12 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-sm">
-                <option value="auto">Auto</option><option value="manual">Manuel</option>
+            <legend className="sr-only">{t("forLoad")}</legend>
+            <label className="grid min-w-0 gap-1 text-xs font-semibold">{t("source")}
+              <select aria-label={t("temperatureSource")} value={temperatureMode} onChange={(event) => setTemperatureMode(event.target.value as "auto" | "manual")} className="h-12 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-sm">
+                <option value="auto">Auto</option><option value="manual">{t("manual")}</option>
               </select>
             </label>
             <div className="grid min-w-0 gap-1 text-xs font-semibold">
-              <label htmlFor="preparation-manual-temperature">Température (°C)</label>
+              <label htmlFor="preparation-manual-temperature">{t("temperatureC")}</label>
               {temperatureMode === "manual" ? <div className="flex min-w-0 gap-1">
-                <input id="preparation-manual-temperature" type="text" inputMode="decimal" value={manualTemperatureInput} onChange={(event) => setManualTemperatureInput(event.target.value)} aria-label="Température au sol manuelle en degrés Celsius" aria-invalid={!groundTemperature} placeholder="°C" className="h-12 min-w-0 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base" />
-                <button type="button" aria-label="Changer le signe de la température manuelle" onClick={() => setManualTemperatureInput((value) => value.trim().startsWith("-") ? value.trim().slice(1) : `-${value.trim().replace(/^\+/, "")}`)} className="h-12 w-11 shrink-0 rounded-lg border">±</button>
-              </div> : <output id="preparation-manual-temperature" className="flex h-12 items-center rounded-lg bg-black/5 px-2 text-base">{groundTemperature ? groundTemperature.temperatureC.toLocaleString("fr-FR") : "Indisponible"}</output>}
+                <input id="preparation-manual-temperature" type="text" inputMode="decimal" value={manualTemperatureInput} onChange={(event) => setManualTemperatureInput(event.target.value)} aria-label={t("manualC")} aria-invalid={!groundTemperature} placeholder="°C" className="h-12 min-w-0 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base" />
+                <button type="button" aria-label={t("sign")} onClick={() => setManualTemperatureInput((value) => value.trim().startsWith("-") ? value.trim().slice(1) : `-${value.trim().replace(/^\+/, "")}`)} className="h-12 w-11 shrink-0 rounded-lg border">±</button>
+              </div> : <output id="preparation-manual-temperature" className="flex h-12 items-center rounded-lg bg-black/5 px-2 text-base">{groundTemperature ? groundTemperature.temperatureC.toLocaleString(locale) : t("unavailable")}</output>}
             </div>
           </fieldset>
-          <p role="status" className="text-xs text-[var(--bc-color-text-muted)]">Température effective : {groundTemperature ? `${groundTemperature.temperatureC.toLocaleString("fr-FR")} °C` : "indisponible"} · {temperatureMode === "manual" ? "Manuel" : "Auto"} ({groundTemperature?.provider ?? "source indisponible"})</p>
-          {temperatureMode === "manual" && !groundTemperature && <p className="mt-1 text-xs">Saisissez une température valide. Aucune valeur Auto utilisée en mode Manuel.</p>}
+          <p role="status" className="text-xs text-[var(--bc-color-text-muted)]">{t("effective")} {groundTemperature ? `${groundTemperature.temperatureC.toLocaleString(locale)} °C` : t("lowerUnavailable")} · {temperatureMode === "manual" ? t("manual") : "Auto"} ({groundTemperature?.provider ?? t("sourceUnavailable")})</p>
+          {temperatureMode === "manual" && !groundTemperature && <p className="mt-1 text-xs">{t("invalidTemperature")}</p>}
           {loadEstimate ? <div className="mt-3 text-sm">
-            <p role="status" className="font-semibold">{loadEstimate.warning}</p>
+            <p role="status" className="font-semibold">{loadCopy(loadEstimate.warning)}</p>
             {loadEstimate.kind === "VALUES" ? <dl className="mt-2 space-y-2">
-              {loadEstimate.values.map(({ label, value, unit }) => <div key={label}><dt className="text-xs text-[var(--bc-color-text-muted)]">{label}</dt><dd>{value.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} {unit}</dd></div>)}
-            </dl> : <p className="mt-2">Estimation refusée : {loadEstimate.reason}</p>}
+              {loadEstimate.values.map(({ label, value, unit }) => <div key={label}><dt className="text-xs text-[var(--bc-color-text-muted)]">{loadCopy(label)}</dt><dd>{value.toLocaleString(locale, { maximumFractionDigits: 2 })} {unit}</dd></div>)}
+            </dl> : <p className="mt-2">{t("estimateDeclined")} {loadCopy(loadEstimate.reason)}</p>}
             {selectedBalloon && <T150CapacityEstimate key={selectedBalloon.id} input={loadInput} weights={selectedBalloon.weights} />}
-            {loadEstimate.kind === "VALUES" && loadEstimate.admissibilityReasonCodes.length > 0 && <p className="mt-2 text-xs text-[var(--bc-color-text-muted)]">Configuration et justificatifs individuels non validés : aucune charge admissible déterminée. Motifs dans les détails ci-dessous.</p>}
-          </div> : <p className="mt-3 text-sm"><strong>{testLoadEnabled ? "Démonstration" : loadResult.status === "AVAILABLE" ? "Charge disponible" : "Charge indisponible"}</strong>{loadResult.status === "UNAVAILABLE" && ` · ${loadSupport.reason}`}</p>}
-          <details className="mt-2 text-xs"><summary>Références constructeur et détails</summary>
-            <p>{loadSupport.message}</p>
-            <p>Identifiant Prépa : {selectedBalloonId || "indisponible"}</p>
-            <p>Mapping : {loadInput.manufacturer || "indisponible"} / {loadInput.model || "indisponible"} / {loadInput.volumeM3 ?? "indisponible"} m³</p>
-            <p>Paramètres : {loadSupport.parameterId ?? "indisponibles"} · Méthode : {loadSupport.methodId ?? "indisponible"}</p>
-            <p>Référence : {loadSupport.manualRevision ?? "indisponible"} · Statut : {loadSupport.parameterStatus ?? "indisponible"}</p>
-            {loadEstimate && <><p>Consultation : {loadEstimate.status} · {loadEstimate.reasonCodes.join(", ")}</p><p>{loadEstimate.details}</p></>}
-            <p>Résultat moteur : {loadResult.status}{loadResult.status === "UNAVAILABLE" ? ` / ${loadResult.reasonCode} : ${loadResult.message}` : ""}</p>
+            {loadEstimate.kind === "VALUES" && loadEstimate.admissibilityReasonCodes.length > 0 && <p className="mt-2 text-xs text-[var(--bc-color-text-muted)]">{t("notValidated")}</p>}
+          </div> : <p className="mt-3 text-sm"><strong>{testLoadEnabled ? t("demo") : loadResult.status === "AVAILABLE" ? t("loadAvailable") : t("loadUnavailable")}</strong>{loadResult.status === "UNAVAILABLE" && ` · ${loadCopy(loadSupport.reason)}`}</p>}
+          <details className="mt-2 text-xs"><summary>{t("manufacturerReferences")}</summary>
+            <p>{loadCopy(loadSupport.message)}</p>
+            <p>{t("planId")} {selectedBalloonId || t("lowerUnavailable")}</p>
+            <p>{t("mapping")} {loadInput.manufacturer || t("lowerUnavailable")} / {loadInput.model || t("lowerUnavailable")} / {loadInput.volumeM3 ?? t("lowerUnavailable")} m³</p>
+            <p>{t("parameters")} {loadSupport.parameterId ?? t("lowerUnavailablePlural")} · {t("methodLabel")} {loadSupport.methodId ?? t("lowerUnavailable")}</p>
+            <p>{t("reference")} {loadSupport.manualRevision ?? t("lowerUnavailable")} · {t("status")} {loadSupport.parameterStatus ?? t("lowerUnavailable")}</p>
+            {loadEstimate && <><p>{t("consultation")} {loadEstimate.status} · {loadEstimate.reasonCodes.join(", ")}</p><p>{loadCopy(loadEstimate.details)}</p></>}
+            <p>{t("engine")} {loadResult.status}{loadResult.status === "UNAVAILABLE" ? ` / ${loadResult.reasonCode} : ${loadCopy(loadResult.message)}` : ""}</p>
           </details>
-          {((!loadEstimate && loadResult.status === "AVAILABLE") || loadCardBalloonCorrectionPath(selectedBalloon?.id, loadResult)) && <button type="button" onClick={openLoadDetails} className="mt-3 min-h-11 w-full rounded-lg border px-3 text-sm">{loadResult.status === "AVAILABLE" ? "Détail du calcul" : "Compléter la fiche ballon"}</button>}
+          {((!loadEstimate && loadResult.status === "AVAILABLE") || loadCardBalloonCorrectionPath(selectedBalloon?.id, loadResult)) && <button type="button" onClick={openLoadDetails} className="mt-3 min-h-11 w-full rounded-lg border px-3 text-sm">{loadResult.status === "AVAILABLE" ? t("calculation") : t("completeBalloon")}</button>}
         </section>
       </div>}
       {loadDetailOpen && !testLoadEnabled && candidateLoadResult && selectedBalloon && groundTemperature && (
         <div className="fixed inset-0 z-[80] flex items-end overflow-y-auto overscroll-contain bg-black/45 pt-[max(12px,env(safe-area-inset-top))]" onClick={() => setLoadDetailOpen(false)}>
-          <section className="max-h-[calc(100dvh-12px)] w-full overflow-y-auto overscroll-contain rounded-t-[24px] border border-white/10 bg-[var(--bc-color-canvas-elevated)] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl" onClick={(event) => event.stopPropagation()} aria-label="Détail du calcul de charge Cameron">
+          <section className="max-h-[calc(100dvh-12px)] w-full overflow-y-auto overscroll-contain rounded-t-[24px] border border-white/10 bg-[var(--bc-color-canvas-elevated)] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl" onClick={(event) => event.stopPropagation()} aria-label={t("cameron")}>
             <div className="mx-auto max-w-xl">
-              <div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-semibold">Charge</h2><p className="text-xs text-[var(--bc-color-text-muted)]">Validation pilote</p></div><button type="button" className="min-h-11 min-w-11 rounded-full" onClick={() => setLoadDetailOpen(false)} aria-label="Fermer"><X className="mx-auto" size={20} /></button></div>
+              <div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-semibold">{t("flightLoad")}</h2><p className="text-xs text-[var(--bc-color-text-muted)]">{t("pilotValidation")}</p></div><button type="button" className="min-h-11 min-w-11 rounded-full" onClick={() => setLoadDetailOpen(false)} aria-label={t("close")}><X className="mx-auto" size={20} /></button></div>
               <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">Ballon</dt><dd>{selectedBalloon.manufacturer} {selectedBalloon.model}<br />{selectedBalloon.registration}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Poids du ballon équipé</dt><dd>{loadInput.balloonEquipmentWeightKg} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Pilote + passagers</dt><dd>{loadInput.occupantsWeightKg} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Masse réelle</dt><dd>{Math.floor(candidateLoadResult.actualTotalMassKg)} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Altitude terrain</dt><dd>{Math.round(candidateLoadResult.launchElevationMslM)} m AMSL</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Altitude maximale prévue</dt><dd>{Math.round(candidateLoadResult.maximumAltitudeMslM)} m AMSL</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Température au sol</dt><dd>{formatWeatherTemperature(candidateLoadResult.groundTemperatureC, units.weather.temperatureUnit, 1)}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Capacité maximale Pilote + passagers</dt><dd>{Math.floor(candidateLoadResult.availableOccupantsCapacityKg)} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Masse totale autorisée</dt><dd>{Math.floor(candidateLoadResult.permittedTotalMassKg)} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">MTOM applicable</dt><dd>{loadInput.applicableMtowKg} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Marge disponible</dt><dd style={{ color: marginColor }}>{displayedMargin! >= 0 ? "+" : "−"}{Math.abs(displayedMargin!)} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Règle limitante</dt><dd>{candidateLoadResult.limitingRule === "APPLICABLE_MTOW" ? "MTOM applicable" : "Performance selon conditions"}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Méthode</dt><dd>Cameron A2-1</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Source</dt><dd>HABFM Issue 10 — Amendment 18</dd></div>
+                <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("balloon")}</dt><dd>{selectedBalloon.manufacturer} {selectedBalloon.model}<br />{selectedBalloon.registration}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("equipped")}</dt><dd>{loadInput.balloonEquipmentWeightKg} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("occupants")}</dt><dd>{loadInput.occupantsWeightKg} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("mass")}</dt><dd>{Math.floor(candidateLoadResult.actualTotalMassKg)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("elevation")}</dt><dd>{Math.round(candidateLoadResult.launchElevationMslM)} m AMSL</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("plannedAltitude")}</dt><dd>{Math.round(candidateLoadResult.maximumAltitudeMslM)} m AMSL</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("groundTemperature")}</dt><dd>{formatWeatherTemperature(candidateLoadResult.groundTemperatureC, units.weather.temperatureUnit, 1)}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("maximumOccupants")}</dt><dd>{Math.floor(candidateLoadResult.availableOccupantsCapacityKg)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("allowedMass")}</dt><dd>{Math.floor(candidateLoadResult.permittedTotalMassKg)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("mtom")}</dt><dd>{loadInput.applicableMtowKg} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("margin")}</dt><dd style={{ color: marginColor }}>{displayedMargin! >= 0 ? "+" : "−"}{Math.abs(displayedMargin!)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("limitingRule")}</dt><dd>{candidateLoadResult.limitingRule === "APPLICABLE_MTOW" ? t("mtom") : t("performance")}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("method")}</dt><dd>Cameron A2-1</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("source")}</dt><dd>HABFM Issue 10 — Amendment 18</dd></div>
               </dl>
-              <p className="mt-4 text-xs leading-relaxed text-[var(--bc-color-text-muted)]">Calcul fondé sur la méthode constructeur référencée et les informations enregistrées pour ce ballon. Vérifiez les limitations et la configuration avec le manuel de vol applicable.</p>
+              <p className="mt-4 text-xs leading-relaxed text-[var(--bc-color-text-muted)]">{t("manufacturerNotice")}</p>
             </div>
           </section>
         </div>
       )}
       {loadDetailOpen && loadDisplay.openSyntheticDetail && loadResult.status === "AVAILABLE" && selectedBalloon && groundTemperature && (
         <div className="fixed inset-0 z-[80] flex items-end overflow-y-auto overscroll-contain bg-black/45 pt-[max(12px,env(safe-area-inset-top))]" onClick={() => setLoadDetailOpen(false)}>
-          <section className="max-h-[calc(100dvh-12px)] w-full overflow-y-auto overscroll-contain rounded-t-[24px] border border-white/10 bg-[var(--bc-color-canvas-elevated)] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl" onClick={(event) => event.stopPropagation()} aria-label="Détail du calcul de charge de démonstration">
+          <section className="max-h-[calc(100dvh-12px)] w-full overflow-y-auto overscroll-contain rounded-t-[24px] border border-white/10 bg-[var(--bc-color-canvas-elevated)] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl" onClick={(event) => event.stopPropagation()} aria-label={t("demoDetails")}>
             <div className="mx-auto max-w-xl">
-              <div className="flex items-center justify-between gap-3"><h2 className="text-sm font-black text-orange-400">TEST — DONNÉES SYNTHÉTIQUES</h2><button type="button" className="min-h-11 min-w-11 rounded-full" onClick={() => setLoadDetailOpen(false)} aria-label="Fermer"><X className="mx-auto" size={20} /></button></div>
+              <div className="flex items-center justify-between gap-3"><h2 className="text-sm font-black text-orange-400">TEST — {t("synthetic")}</h2><button type="button" className="min-h-11 min-w-11 rounded-full" onClick={() => setLoadDetailOpen(false)} aria-label={t("close")}><X className="mx-auto" size={20} /></button></div>
               <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">Ballon</dt><dd>{balloonDisplayName(selectedBalloon)}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Poids du ballon équipé</dt><dd>{loadInput.balloonEquipmentWeightKg} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Pilote + passagers</dt><dd>{loadInput.occupantsWeightKg} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Masse réelle</dt><dd>{Math.round(loadResult.actualTotalMassKg)} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Altitude terrain</dt><dd>{Math.round(loadResult.launchElevationMslM)} m AMSL</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Altitude maximale prévue</dt><dd>{Math.round(loadInput.plannedMaximumAltitudeMslM!)} m AMSL</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Température utilisée</dt><dd>{formatWeatherTemperature(loadResult.groundTemperatureC, units.weather.temperatureUnit)}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Masse autorisée de démonstration</dt><dd>{Math.floor(loadResult.permittedTotalMassKg)} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Marge de démonstration</dt><dd style={{ color: marginColor }}>{displayedMargin! >= 0 ? "+" : "−"}{Math.abs(displayedMargin!)} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{temperatureMode === "manual" ? "Saisie manuelle" : "Prévision"}</dt><dd>{temperatureMode === "manual" ? "Pas une prévision météo" : formatInTimeZone(groundTemperature.validTime, automaticGroundTemperature?.requestIdentity.timeZone, { hour: "2-digit", minute: "2-digit" })}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">Décalage</dt><dd>{temperatureMode === "manual" ? "Indisponible" : `${(groundTemperature.forecastOffsetMinutes ?? 0) >= 0 ? "+" : "−"}${Math.abs(Math.round(groundTemperature.forecastOffsetMinutes ?? 0))} min`}</dd></div>
-                <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">Source</dt><dd>{groundTemperature.provider ?? "Open-Meteo"} · {groundTemperature.sourceModel}</dd></div>
-                <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">Dataset</dt><dd>Données synthétiques pour test UX</dd></div>
+                <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("balloon")}</dt><dd>{balloonDisplayName(selectedBalloon)}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("equipped")}</dt><dd>{loadInput.balloonEquipmentWeightKg} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("occupants")}</dt><dd>{loadInput.occupantsWeightKg} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("mass")}</dt><dd>{Math.round(loadResult.actualTotalMassKg)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("elevation")}</dt><dd>{Math.round(loadResult.launchElevationMslM)} m AMSL</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("plannedAltitude")}</dt><dd>{Math.round(loadInput.plannedMaximumAltitudeMslM!)} m AMSL</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("usedTemperature")}</dt><dd>{formatWeatherTemperature(loadResult.groundTemperatureC, units.weather.temperatureUnit)}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("demoMass")}</dt><dd>{Math.floor(loadResult.permittedTotalMassKg)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("demoMargin")}</dt><dd style={{ color: marginColor }}>{displayedMargin! >= 0 ? "+" : "−"}{Math.abs(displayedMargin!)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{temperatureMode === "manual" ? t("manualEntry") : t("forecast")}</dt><dd>{temperatureMode === "manual" ? t("notForecast") : formatInTimeZone(groundTemperature.validTime, automaticGroundTemperature?.requestIdentity.timeZone, { hour: "2-digit", minute: "2-digit" })}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("offset")}</dt><dd>{temperatureMode === "manual" ? t("unavailable") : `${(groundTemperature.forecastOffsetMinutes ?? 0) >= 0 ? "+" : "−"}${Math.abs(Math.round(groundTemperature.forecastOffsetMinutes ?? 0))} min`}</dd></div>
+                <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("source")}</dt><dd>{groundTemperature.provider ?? "Open-Meteo"} · {groundTemperature.sourceModel}</dd></div>
+                <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">Dataset</dt><dd>{t("testData")}</dd></div>
               </dl>
-              <p className="mt-4 text-xs leading-relaxed text-[var(--bc-color-text-muted)]">Calcul de démonstration — non utilisable pour la préparation réelle d’un vol. Ce résultat sert uniquement à vérifier le fonctionnement de l’interface. Il ne reproduit pas encore la table officielle du manuel de vol.</p>
+              <p className="mt-4 text-xs leading-relaxed text-[var(--bc-color-text-muted)]">{t("demoNotice")}</p>
             </div>
           </section>
         </div>

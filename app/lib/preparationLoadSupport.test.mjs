@@ -82,10 +82,10 @@ test('missing temperature keeps its own reason even for an inactive candidate mo
 
 test('map card and blocking label distinguish inactive candidates while preserving manufacturer details', () => {
  const source=readFileSync(new URL('../map/page.tsx',import.meta.url),'utf8');
- assert.match(source,/UNSUPPORTED_MODEL: loadSupport.inactiveCandidate \? "Calcul constructeur non activé" : "Modèle non pris en charge"/);
- assert.match(source,/UNSUPPORTED_MODEL: loadSupport.inactiveCandidate \? \["Calcul constructeur", "non activé"\] : \["Modèle", "non pris en charge"\]/);
- assert.match(source,/PENDING_VERIFICATION: loadSupport.inactiveCandidate \? "Calcul constructeur non activé"/);
- assert.match(source,/PENDING_VERIFICATION: loadSupport.inactiveCandidate \? \["Calcul constructeur", "non activé"\]/);
- assert.match(source,/Référence : \{loadSupport.manualRevision/);
- assert.match(source,/Statut : \{loadSupport.parameterStatus/);
+ assert.match(source,/UNSUPPORTED_MODEL: loadSupport.inactiveCandidate \? t\("disabledCalculation"\) : t\("unsupported"\)/);
+ assert.match(source,/UNSUPPORTED_MODEL: loadSupport.inactiveCandidate \? \[t\("manufacturerCalculation"\), t\("disabled"\)\] : \[t\("model"\), t\("unsupportedModel"\)\]/);
+ assert.match(source,/PENDING_VERIFICATION: loadSupport.inactiveCandidate \? t\("disabledCalculation"\)/);
+ assert.match(source,/PENDING_VERIFICATION: loadSupport.inactiveCandidate \? \[t\("manufacturerCalculation"\), t\("disabled"\)\]/);
+ assert.match(source,/t\("reference"\)\} \{loadSupport.manualRevision/);
+ assert.match(source,/t\("status"\)\} \{loadSupport.parameterStatus/);
 });

@@ -15,10 +15,10 @@ test("les instruments et commandes essentielles restent présents", () => {
 });
 
 test("VENTS et la fiche espace restent accessibles avec des cibles tactiles harmonisées", () => {
-  assert.match(winds, />VENTS</);
-  assert.match(winds, /Profil vertical des vents/);
-  assert.match(airspace, /Espace aérien précédent/);
-  assert.match(airspace, /Espace aérien suivant/);
+  assert.match(winds, />\{t\("flightWinds"\)\}</);
+  assert.match(winds, /t\("windProfile"\)/);
+  assert.match(airspace, /t\("airspacePrevious"\)/);
+  assert.match(airspace, /t\("airspaceNext"\)/);
   assert.match(airspace, /width: "40px"/);
 });
 

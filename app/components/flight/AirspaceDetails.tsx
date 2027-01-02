@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import styles from "./AirspaceDetails.module.css";
 import { useAirspacePopupPlacement } from "./useAirspacePopupPlacement";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
@@ -38,6 +39,7 @@ export default function AirspaceDetails({
   contextLabel = "ESPACE CONSULTÉ",
   frequencies,
 }: AirspaceDetailsProps) {
+  const { phase: t, label, altitude } = useLanguage();
   const hasMultipleAirspaces = totalCount > 1;
 
   const { viewportRef, popupRef } = useAirspacePopupPlacement();
@@ -47,7 +49,7 @@ export default function AirspaceDetails({
       <aside
         ref={popupRef}
         className={styles.popup}
-        aria-label="Informations sur l’espace aérien"
+        aria-label={t("info")}
       >
         <div className={styles.header}>
           <p
@@ -59,12 +61,12 @@ export default function AirspaceDetails({
               letterSpacing: "0.08em",
             }}
           >
-            {contextLabel}
+            {label(contextLabel)}
           </p>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer la fiche"
+            aria-label={t("closeDetails")}
             style={{
               flex: "0 0 auto",
               width: "40px",
@@ -80,7 +82,7 @@ export default function AirspaceDetails({
             <X size={20} />
           </button>
         </div>
-        <div className={styles.content} tabIndex={0} role="region" aria-label="Détails de l’espace aérien">
+        <div className={styles.content} tabIndex={0} role="region" aria-label={t("airspaceDetails")}>
           <h2
             style={{
               margin: 0,
@@ -100,10 +102,10 @@ export default function AirspaceDetails({
               fontWeight: 750,
             }}
           >
-            {airspace.typeLabel} · Classe {airspace.icaoClassLabel}
+            {label(airspace.typeLabel)} · {t("class")} {label(airspace.icaoClassLabel)}
           </p>
 
-          <p role="status" style={{ fontSize: "11px", margin: "10px 0" }}>{airspaceVerticalNotice(airspace.lowerLimit, airspace.upperLimit)}</p>
+          <p role="status" style={{ fontSize: "11px", margin: "10px 0" }}>{label(airspaceVerticalNotice(airspace.lowerLimit, airspace.upperLimit))}</p>
           <dl
             style={{
               display: "grid",
@@ -114,18 +116,18 @@ export default function AirspaceDetails({
           >
             <div>
               <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
-                PLANCHER
+                {t("lowerLimit")}
               </dt>
               <dd style={{ margin: "2px 0 0", fontSize: "14px", fontWeight: 750 }}>
-                {formatAltitudeLimit(airspace.lowerLimit)}
+                {altitude(formatAltitudeLimit(airspace.lowerLimit))}
               </dd>
             </div>
             <div>
               <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
-                PLAFOND
+                {t("upperLimit")}
               </dt>
               <dd style={{ margin: "2px 0 0", fontSize: "14px", fontWeight: 750 }}>
-                {formatAltitudeLimit(airspace.upperLimit)}
+                {altitude(formatAltitudeLimit(airspace.upperLimit))}
               </dd>
             </div>
             {frequencies.map((frequency, index) => (
@@ -167,7 +169,7 @@ export default function AirspaceDetails({
             ))}
             <div style={{ gridColumn: "1 / -1" }}>
               <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
-                PAYS
+                {t("country")}
               </dt>
               <dd style={{ margin: "2px 0 0", fontSize: "13px" }}>
                 {airspace.country ?? "—"}
@@ -176,7 +178,7 @@ export default function AirspaceDetails({
             {airspace.remarks && (
               <div style={{ gridColumn: "1 / -1" }}>
                 <dt style={{ color: "var(--bc-text-muted)", fontSize: "10px" }}>
-                  REMARQUES
+                  {t("remarks")}
                 </dt>
                 <dd
                   style={{
@@ -206,7 +208,7 @@ export default function AirspaceDetails({
               <button
                 type="button"
                 onClick={onPrevious}
-                aria-label="Espace aérien précédent"
+                aria-label={t("airspacePrevious")}
                 style={navigationButtonStyle}
               >
                 <ChevronLeft size={20} />
@@ -217,7 +219,7 @@ export default function AirspaceDetails({
               <button
                 type="button"
                 onClick={onNext}
-                aria-label="Espace aérien suivant"
+                aria-label={t("airspaceNext")}
                 style={navigationButtonStyle}
               >
                 <ChevronRight size={20} />
@@ -233,7 +235,7 @@ export default function AirspaceDetails({
               lineHeight: 1.3,
             }}
           >
-            Données indicatives — vérifier l’AIP et les NOTAM officiels.
+            {t("airspaceWarning")}
           </p>
         </div>
       </aside>

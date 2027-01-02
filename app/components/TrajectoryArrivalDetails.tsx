@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "../contexts/LanguageContext";
 import { useWeatherFreshness } from "../hooks/useWeatherFreshness";
 import { HOURLY_POLICY, freshnessLabel, retrievalLabel } from "../lib/weather/weatherFreshness";
 
@@ -19,6 +20,7 @@ const time = (iso: string, timeZone?: string) => formatInTimeZone(iso, timeZone,
 const duration = (seconds: number) => `${Math.round(seconds / 60)} min`;
 
 export default function TrajectoryArrivalDetails({ trace, airspaces, timeZone, onClose }: { trace: WeatherAnalysisTrace; airspaces: AirspaceFeatureCollection; timeZone?: string; onClose(): void }) {
+  const { phase: t, language, locale, label, altitude, retrieval, trackLabel } = useLanguage();
   const [tab, setTab] = useState<"weather" | "airspaces">("weather");
   const units = useUnitPreferences();
   const [landing, setLanding] = useState<LandingWeatherSummary | null>(null);
@@ -44,12 +46,12 @@ export default function TrajectoryArrivalDetails({ trace, airspaces, timeZone, o
     return () => controller.abort();
   }, [end.latitude, end.longitude, end.timestamp, trace.model.providerModelId]);
 
-  return <aside data-airspace-popup-obstacle className={styles.popup} aria-label="Détails de la trajectoire sélectionnée">
-    <div className={styles.top}><div><strong>{trace.label} · {trace.model.label}</strong><span>{time(trace.projection.startedAt, timeZone)} → {time(end.timestamp, timeZone)} · {duration(trace.projection.durationSeconds)}</span></div><button type="button" onClick={onClose} aria-label="Fermer"><X size={18} /></button></div>
-    <div className={styles.tabs}><button type="button" aria-pressed={tab === "weather"} onClick={() => setTab("weather")}>Météo vol</button><button type="button" aria-pressed={tab === "airspaces"} onClick={() => setTab("airspaces")}>Espaces aériens</button></div>
+  return <aside data-airspace-popup-obstacle className={styles.popup} aria-label={t("trackDetails")}>
+    <div className={styles.top}><div><strong>{trackLabel(trace.label)} · {trace.model.label}</strong><span>{time(trace.projection.startedAt, timeZone)} → {time(end.timestamp, timeZone)} · {duration(trace.projection.durationSeconds)}</span></div><button type="button" onClick={onClose} aria-label={t("close")}><X size={18} /></button></div>
+    <div className={styles.tabs}><button type="button" aria-pressed={tab === "weather"} onClick={() => setTab("weather")}>{t("flightWeather")}</button><button type="button" aria-pressed={tab === "airspaces"} onClick={() => setTab("airspaces")}>{t("airspaces")}</button></div>
     {tab === "weather" ? <div className={styles.content}>
-      <dl className={styles.metrics}><div><dt>Distance prévue</dt><dd>{formatFlightDistance(trajectoryDistanceKm(trace), units.flightInstruments.distanceUnit)}</dd></div><div><dt>Vent max</dt><dd>{speed(trajectoryMaximumWindKmh(trace))}</dd></div></dl>
-      <section className={styles.landing}><h3>Atterrissage · rayon 3 km</h3>{landing && <p role="status">Prévision autour de l’arrivée du {formatInTimeZone(landing.forecastAtIso ?? end.timestamp, timeZone, { dateStyle: "short", timeStyle: "short" })} · {freshnessLabel(landingFreshness)} · {retrievalLabel(landing.weatherFetchedAt)} · Run du modèle inconnu</p>}{landingPending ? <p>Analyse…</p> : <dl className={styles.metrics}><div><dt>Vent moyen</dt><dd>{speed(landing?.averageWindKmh ?? null)}</dd></div><div><dt>Vent max</dt><dd>{speed(landing?.maximumWindKmh ?? null)}</dd></div><div><dt>Rafale max</dt><dd>{speed(landing?.maximumGustKmh ?? null)}</dd></div><div><dt>Direction</dt><dd>{landing?.directionLabel ?? "—"}</dd></div></dl>}</section>
-    </div> : <div className={styles.content}>{crossedAirspaces.length === 0 ? <p>Aucun espace aérien identifié sur cette trajectoire.</p> : crossedAirspaces.map((airspace) => <section className={styles.airspace} key={airspace.airspaceCompositeKey || airspace.airspaceId}><h3>{airspace.name}</h3><p>{airspace.typeLabel} · Classe {airspace.icaoClassLabel}</p><strong>{normalizeOpenAipAltitudeLimit(airspace.lowerLimit).displayLabel} → {normalizeOpenAipAltitudeLimit(airspace.upperLimit).displayLabel}</strong><p>{airspaceVerticalNotice(airspace.lowerLimit, airspace.upperLimit)}</p>{airspace.frequencies.filter(({ value }) => value.trim()).map((frequency) => <span key={`${frequency.value}-${frequency.name ?? ""}`}>{frequency.name ? `${frequency.name} · ` : "Fréquence · "}{frequency.value}</span>)}</section>)}</div>}
+      <dl className={styles.metrics}><div><dt>{t("distance")}</dt><dd>{formatFlightDistance(trajectoryDistanceKm(trace), units.flightInstruments.distanceUnit)}</dd></div><div><dt>{t("maxWind")}</dt><dd>{speed(trajectoryMaximumWindKmh(trace))}</dd></div></dl>
+      <section className={styles.landing}><h3>{t("landing")}</h3>{landing && <p role="status">{t("landingForecast", { date: formatInTimeZone(landing.forecastAtIso ?? end.timestamp, timeZone, { dateStyle: "short", timeStyle: "short" }, locale) })} · {label(freshnessLabel(landingFreshness))} · {retrieval(retrievalLabel(landing.weatherFetchedAt))} · {t("unknownRun")}</p>}{landingPending ? <p>{t("analysing")}</p> : <dl className={styles.metrics}><div><dt>{t("meanWind")}</dt><dd>{speed(landing?.averageWindKmh ?? null)}</dd></div><div><dt>{t("maxWind")}</dt><dd>{speed(landing?.maximumWindKmh ?? null)}</dd></div><div><dt>{t("maxGust")}</dt><dd>{speed(landing?.maximumGustKmh ?? null)}</dd></div><div><dt>{t("direction")}</dt><dd>{(language === "en-GB" ? landing?.directionLabel.replaceAll("O", "W") : landing?.directionLabel) ?? "—"}</dd></div></dl>}</section>
+    </div> : <div className={styles.content}>{crossedAirspaces.length === 0 ? <p>{t("noAirspaceOnTrack")}</p> : crossedAirspaces.map((airspace) => <section className={styles.airspace} key={airspace.airspaceCompositeKey || airspace.airspaceId}><h3>{airspace.name}</h3><p>{label(airspace.typeLabel)} · {t("class")} {label(airspace.icaoClassLabel)}</p><strong>{altitude(normalizeOpenAipAltitudeLimit(airspace.lowerLimit).displayLabel)} → {altitude(normalizeOpenAipAltitudeLimit(airspace.upperLimit).displayLabel)}</strong><p>{label(airspaceVerticalNotice(airspace.lowerLimit, airspace.upperLimit))}</p>{airspace.frequencies.filter(({ value }) => value.trim()).map((frequency) => <span key={`${frequency.value}-${frequency.name ?? ""}`}>{frequency.name ? `${frequency.name} · ` : t("frequency") + " · "}{frequency.value}</span>)}</section>)}</div>}
   </aside>;
 }

@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "../contexts/LanguageContext";
 import MoroccoPassengerDialog from "./MoroccoPassengerDialog";
 import type { LoadCalculationInput } from "../lib/loadPerformance/types";
 import { moroccoPassengerDraftKey, type MoroccoDossierLoading } from "../lib/moroccoDossierLoading";
@@ -21,6 +22,7 @@ const time = (iso: string, timeZone?: string) => formatInTimeZone(iso, timeZone,
 const duration = (seconds: number) => `${Math.round(seconds / 60)} min`;
 
 export default function FlightDossierAction({ trace, timeZone, onFlightDossier, moroccoLoadInput, moroccoCanonicalAltitudeAmslM, onMoroccoAltitudeChange }: { moroccoLoadInput?: LoadCalculationInput; moroccoCanonicalAltitudeAmslM?: number | null; onMoroccoAltitudeChange?: (altitudeAmslM: number) => void; trace: WeatherAnalysisTrace; timeZone?: string; onFlightDossier: (traceId: string) => FlightDossierResult }) {
+  const { phase: t, label, trackLabel, formats, coverage } = useLanguage();
   const [passengerDossier, setPassengerDossier] = useState<Extract<FlightDossierResult, { status: "READY" }> | null>(null);
   const [openingReference, setOpeningReference] = useState<ReturnType<typeof moroccoDossierOpeningReference> | null>(null);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -123,10 +125,10 @@ export default function FlightDossierAction({ trace, timeZone, onFlightDossier, 
   return (
     <div className="pointer-events-auto relative shrink-0">
       <div ref={exportMenuRoot}>
-        <button ref={exportButton} type="button" aria-label="Dossier de vol PDF" aria-expanded={exportMenuOpen} aria-controls={exportMenuId} title="Exporter le dossier PDF" aria-busy={dossierPending} disabled={dossierPending} onClick={() => { setFeedbackOpen(false); setExportMenuOpen((open) => !open); }} className="flex h-14 w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full border border-white/20 bg-[var(--bc-color-surface-glass)] text-white shadow-[var(--bc-shadow-high)] backdrop-blur-md disabled:opacity-50">{dossierPending ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <FileDown size={18} aria-hidden="true" />}<span className="text-[10px] font-semibold">PDF</span></button>
-        {exportMenuOpen && <div id={exportMenuId} role="group" aria-label="Pays du dossier PDF" className="absolute bottom-full right-0 z-50 mb-2 w-40 max-w-[calc(100vw-24px)] rounded-xl border border-white/20 bg-slate-950 p-1 text-sm text-white shadow-xl">
-          <button ref={firstExportChoice} type="button" onClick={() => { setExportMenuOpen(false); void requestDossier("FRANCE"); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"><span aria-hidden="true">🇫🇷</span> France</button>
-          <button type="button" onClick={openPassengerListing} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"><span aria-hidden="true">🇲🇦</span> Maroc</button>
+        <button ref={exportButton} type="button" aria-label={t("flightPdf")} aria-expanded={exportMenuOpen} aria-controls={exportMenuId} title={t("exportPdf")} aria-busy={dossierPending} disabled={dossierPending} onClick={() => { setFeedbackOpen(false); setExportMenuOpen((open) => !open); }} className="flex h-14 w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full border border-white/20 bg-[var(--bc-color-surface-glass)] text-white shadow-[var(--bc-shadow-high)] backdrop-blur-md disabled:opacity-50">{dossierPending ? <LoaderCircle size={18} className="animate-spin" aria-hidden="true" /> : <FileDown size={18} aria-hidden="true" />}<span className="text-[10px] font-semibold">PDF</span></button>
+        {exportMenuOpen && <div id={exportMenuId} role="group" aria-label={t("pdfCountry")} className="absolute bottom-full right-0 z-50 mb-2 w-40 max-w-[calc(100vw-24px)] rounded-xl border border-white/20 bg-slate-950 p-1 text-sm text-white shadow-xl">
+          <button ref={firstExportChoice} type="button" onClick={() => { setExportMenuOpen(false); void requestDossier("FRANCE"); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"><span aria-hidden="true">🇫🇷</span> {t("france")}</button>
+          <button type="button" onClick={openPassengerListing} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"><span aria-hidden="true">🇲🇦</span> {t("morocco")}</button>
         </div>}
       </div>
       {passengerDossier && openingReference && <MoroccoPassengerDialog
@@ -146,16 +148,16 @@ export default function FlightDossierAction({ trace, timeZone, onFlightDossier, 
         }}
       />}
       {feedbackOpen && <div className="absolute bottom-full right-0 z-50 mb-2 max-h-[40dvh] w-[min(280px,calc(100vw-88px))] overflow-y-auto rounded-xl border border-white/20 bg-slate-950 p-3 text-xs text-white shadow-xl">
-      <div className="flex items-center justify-between gap-2"><p>{trace.model.label} · {trace.label}</p><button type="button" aria-label="Fermer le suivi du dossier PDF" className="min-h-11 min-w-11" onClick={() => setFeedbackOpen(false)}><X size={16} /></button></div>
-      {dossier && (dossier.status === "INVALID" ? <p role="alert">{dossier.message}</p> : <div role="status">
-        <p>Données de la stratégie sélectionnée.</p>
-        <p>{dossier.data.model.label} · {dossier.data.points.length} points · {time(dossier.data.startedAt, timeZone)} → {time(dossier.data.landingAt, timeZone)} · {duration(dossier.data.durationSeconds)}</p>
+      <div className="flex items-center justify-between gap-2"><p>{trace.model.label} · {trackLabel(trace.label)}</p><button type="button" aria-label={t("dossierClose")} className="min-h-11 min-w-11" onClick={() => setFeedbackOpen(false)}><X size={16} /></button></div>
+      {dossier && (dossier.status === "INVALID" ? <p role="alert">{label(dossier.message)}</p> : <div role="status">
+        <p>{t("strategy")}</p>
+        <p>{dossier.data.model.label} · {t(formats.one(dossier.data.points.length) ? "pointsOne" : "pointsOther", { count: dossier.data.points.length })} · {time(dossier.data.startedAt, timeZone)} → {time(dossier.data.landingAt, timeZone)} · {duration(dossier.data.durationSeconds)}</p>
         <p>{balloonDisplayName(dossier.data.balloon)}</p>
       </div>)}
       {dossier?.status === "READY" && dossier.data.operations && <FlightDossierOperationsSummary data={dossier.data.operations} />}
-      {dossierPending && <p role="status">Préparation et téléchargement du dossier PDF…</p>}
-      {dossierDownload && <p role="status">{dossierDownload}</p>}
-      {dossierWeatherError && <p role="alert">{dossierWeatherError}</p>}
+      {dossierPending && <p role="status">{t("preparingDossier")}</p>}
+      {dossierDownload && <p role="status">{label(dossierDownload)}</p>}
+      {dossierWeatherError && <p role="alert">{coverage(dossierWeatherError)}</p>}
       {dossierWeather && <FlightDossierWeatherSummary data={dossierWeather} />}
       </div>}
     </div>

@@ -33,18 +33,18 @@ test("le header conserve un espacement discret avant les contenus des deux ongle
 });
 
 test("les états vides météo, METAR et TAF sont prévus sans valeurs exemples", () => {
-  assert.match(page, /Aucun lieu météo sélectionné/);
-  assert.match(page, /Aucun aérodrome sélectionné/);
-  assert.match(page, /METAR non disponible/);
-  assert.match(page, /TAF non disponible/);
+  assert.match(page, /t\("noWeatherLocation"\)/);
+  assert.match(page, /t\("noAerodrome"\)/);
+  assert.match(page, /t\("noMetar"\)/);
+  assert.match(page, /t\("noTaf"\)/);
   assert.doesNotMatch(page, /LFQO|Lille|06:12|21:48/);
 });
 
 test("jour et heure ont des contrôles indépendants et une carte météo unique", () => {
   assert.match(weatherContext, /setSelectedDay/);
   assert.match(weatherContext, /setSelectedTime/);
-  assert.match(page, /<Stepper label="Jour"/);
-  assert.match(page, /<Stepper label="Heure"/);
+  assert.match(page, /<Stepper label=\{t\("day"\)\}/);
+  assert.match(page, /<Stepper label=\{t\("flightTime"\)\}/);
   assert.match(page, /<SelectedWeatherCard freshness=\{preferences\.freshness\} slot=\{preferences\.selectedPoint\}/);
   assert.doesNotMatch(page, /Heure par heure/);
 });
@@ -60,9 +60,9 @@ test("le lieu, le chargement et l'erreur météo sont interactifs", () => {
   assert.match(weatherContext, /loadFavoriteWeatherPlaces/);
   assert.match(page, /preferences\.setFavoriteWeatherLocationId/);
   assert.match(page, /aria-pressed=\{favorite\.id === preferences\.favoriteWeatherLocationId\}/);
-  assert.match(page, /Chargement des prévisions/);
-  assert.match(page, /Prévisions indisponibles/);
-  assert.match(page, /Réessayer/);
+  assert.match(page, /t\("forecastLoading"\)/);
+  assert.match(page, /t\("forecastUnavailable"\)/);
+  assert.match(page, /t\("retry"\)/);
 });
 
 test("favoris et modèles utilisent des chips reliées au contexte global", () => {
@@ -82,10 +82,10 @@ test("la grande carte utilise une hiérarchie unique sans encadrés internes", (
   assert.match(page, /WEATHER_LABELS\[slot\.weatherCode\]/);
   assert.match(page, /styles\.windFocus/);
   assert.match(page, /styles\.weatherSecondary/);
-  assert.match(page, /Humidité/);
-  assert.match(page, /Précipitations/);
-  assert.match(page, /Couverture/);
-  assert.match(page, /Visibilité/);
+  assert.match(page, /t\("humidity"\)/);
+  assert.match(page, /t\("precipitation"\)/);
+  assert.match(page, /t\("cloudCover"\)/);
+  assert.match(page, /t\("visibility"\)/);
   assert.doesNotMatch(page, /const details =/);
 });
 

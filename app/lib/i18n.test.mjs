@@ -6,6 +6,8 @@ import ts from "typescript";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { dictionaries, translator, createFormats, languages } from "./i18n/messages.ts";
+import { localiseMapControls } from "./i18n/mapControls.ts";
+import { presentCoverage, presentAltitude, presentLabel, presentLoad, presentFreshness } from "./i18n/phasePresentation.ts";
 import { createPreferences, detectLanguage } from "./i18n/preferences.ts";
 import { releasesEnGB } from "./i18n/releasesEnGB.ts";
 import { releases } from "./whatsNew.ts";
@@ -243,4 +245,49 @@ test("Les cartes suivent le registre et changent la langue sans navigation", () 
   assert.match(source("../more/settings/page.tsx"), /languageSelectionEnabled[\s\S]*href="\/more\/settings\/language"/);
   assert.match(source("../more/settings/language/page.tsx"), /if \(!languageSelectionEnabled\) notFound\(\)/);
   assert.match(source("../components/auth/ProfileChoice.tsx"), /<LanguageSelector \/>/);
+});
+
+test("Les états de Prépa sont traduits à l’affichage et les unités et codes sont conservés", () => {
+  const en = "en-GB";
+  assert.equal(presentCoverage("2 erreur(s) réseau · 1 tuile(s) invalide(s)", en), "2 network errors · 1 invalid tile");
+  assert.equal(presentCoverage("FR/BE : données disponibles · manquant : MA", en), "FR/BE: data available · missing: MA");
+  assert.equal(presentCoverage("1 trajectoire disponible en Vol.", en), "1 projected track available in Flight.");
+  assert.equal(presentCoverage("2 trajectoires disponibles en Vol.", en), "2 projected tracks available in Flight.");
+  assert.equal(presentAltitude("FL 065", en), "FL 065");
+  assert.equal(presentAltitude("500 ft AGL", en), "500 ft AGL");
+  assert.equal(presentAltitude("SFC", en), "SFC");
+  assert.equal(presentLabel("Passager 3 : données invalides.", en), "Passenger 3: invalid details.");
+  assert.equal(presentLabel("Gaz prévu supérieur à la masse totale des cylindres.", en), "Expected gas consumption exceeds the total mass of the cylinders.");
+  assert.equal(presentLabel("Aérodrome de Lille-Marcq", en), "Aérodrome de Lille-Marcq");
+  assert.equal(presentLoad("Masse au décollage inférieure au minimum TOM de 600 kg.", en), "Take-off mass below the minimum TOM of 600 kg.");
+  assert.match(presentFreshness("Émis le 2026-12-30 12:00 UTC · âge 90 min · METAR périmé (90 min ou plus)", en), /METAR expired/);
+  assert.equal(presentCoverage("2 erreur(s) réseau", "fr"), "2 erreur(s) réseau");
+});
+
+test("Les changements de langue ne font pas partie des dépendances de création des cartes", () => {
+  for (const path of ["../components/PreparationMap.tsx", "../components/prepare/LaunchPointMapDialog.tsx"]) {
+    const code = source(path);
+    const start = code.indexOf("new maplibregl.Map(");
+    assert.ok(start > 0);
+    const effect = code.slice(start).match(/\}, \[([^\]]*)\]\);/);
+    assert.ok(effect);
+    assert.doesNotMatch(effect[1], /language|locale|\bt\b/);
+  }
+});
+
+test("Les contrôles de carte changent de langue sans recréer la carte", () => {
+  const control = () => ({ setAttribute(key, value) { this[key] = value; } });
+  const compass = control();
+  const canvas = control();
+  const marker = control();
+  const map = {
+    getContainer: () => ({ querySelector: selector => selector === ".maplibregl-ctrl-compass" ? compass : null }),
+    getCanvas: () => canvas,
+  };
+  localiseMapControls(map, "en-GB", { getElement: () => marker });
+  assert.equal(compass.title, "Reset map bearing to north");
+  assert.equal(canvas["aria-label"], "Interactive map");
+  assert.equal(marker["aria-label"], "Selected point marker");
+  localiseMapControls(map, "fr");
+  assert.equal(canvas["aria-label"], "Carte interactive");
 });

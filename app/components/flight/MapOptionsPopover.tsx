@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import {AirspaceInformation} from "../AirspaceInformation";
 import { PowerLineInformation } from "../PowerLineInformation";
 import type { PreparationPowerLineState } from "../../lib/preparationPowerLines";
@@ -62,6 +63,7 @@ export default function MapOptionsPopover({
   onSettingsChange,
   onClose,
 }: MapOptionsPopoverProps) {
+  const { phase: t, label: translateLabel, coverage } = useLanguage();
   const panelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -89,7 +91,7 @@ export default function MapOptionsPopover({
     <>
       <button
         type="button"
-        aria-label="Fermer les options de carte"
+        aria-label={t("closeOptions")}
         onClick={onClose}
         style={{
           position: "fixed",
@@ -118,7 +120,7 @@ export default function MapOptionsPopover({
           data-airspace-popup-obstacle
           ref={panelRef}
           role="dialog"
-          aria-label="Options de carte"
+          aria-label={t("mapOptions")}
           tabIndex={-1}
           style={{
             position: "relative",
@@ -137,26 +139,26 @@ export default function MapOptionsPopover({
             fontWeight: 900,
           }}
         >
-          Carte
+          {t("map")}
         </h2>
 
-        <p style={sectionLabelStyle}>Fond</p>
+        <p style={sectionLabelStyle}>{t("background")}</p>
         <SegmentedControl
-          aria-label="Fond de carte"
+          aria-label={t("baseMap")}
           className="mb-3"
           value={baseMap}
           onChange={onBaseMapChange}
           options={[
-            { value: "plan", label: "Standard" },
+            { value: "plan", label: t("standard") },
             {
               value: "satellite",
-              label: "Satellite",
+              label: t("satellite"),
               disabled: !satelliteAvailable,
             },
           ]}
         />
 
-        <p style={sectionLabelStyle}>Affichage</p>
+        <p style={sectionLabelStyle}>{t("display")}</p>
         <div style={{ display: "grid", gap: "2px" }}>
           {optionKeys.map(([key, label]) => {
             const checked = Boolean(settings[key]);
@@ -176,7 +178,7 @@ export default function MapOptionsPopover({
                   textAlign: "left",
                 }}
               >
-                <span>{label}</span>
+                <span>{translateLabel(label)}</span>
                 <span
                   aria-hidden="true"
                   style={{
@@ -220,13 +222,13 @@ export default function MapOptionsPopover({
               lineHeight: 1.3,
             }}
           >
-            {satelliteMessage ??
-              (airspacesLoading ? "Chargement…" : airspacesError)}
+            {satelliteMessage ? translateLabel(satelliteMessage) :
+              (airspacesLoading ? t("loading") : coverage(airspacesError ?? ""))}
           </p>
         )}
         {settings.airspaces && airspaceExclusionNotice && airspaceExclusionNotice !== airspacesError && (
           <p role="status" style={{ margin: "8px 4px 0", color: "var(--bc-text-muted)", fontSize: "10px" }}>
-            {airspaceExclusionNotice}
+            {coverage(airspaceExclusionNotice)}
           </p>
         )}
         {settings.airspaces && !airspacesError && (
@@ -238,7 +240,7 @@ export default function MapOptionsPopover({
               lineHeight: 1.25,
             }}
           >
-            Données indicatives — vérifier AIP et NOTAM.
+            {t("indicative")}
           </p>
         )}
         </FloatingPanel>
