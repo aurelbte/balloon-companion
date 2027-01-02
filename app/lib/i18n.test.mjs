@@ -240,8 +240,8 @@ test("Les états de Prépa sont traduits à l’affichage et les unités et code
   const en = "en-GB";
   assert.equal(presentCoverage("2 erreur(s) réseau · 1 tuile(s) invalide(s)", en), "2 network errors · 1 invalid tile");
   assert.equal(presentCoverage("FR/BE : données disponibles · manquant : MA", en), "FR/BE: data available · missing: MA");
-  assert.equal(presentCoverage("1 trajectoire disponible en Vol.", en), "1 projected track available in Flight.");
-  assert.equal(presentCoverage("2 trajectoires disponibles en Vol.", en), "2 projected tracks available in Flight.");
+  assert.equal(presentCoverage("1 trajectoire disponible en Vol.", en), "1 predicted track available in Flight.");
+  assert.equal(presentCoverage("2 trajectoires disponibles en Vol.", en), "2 predicted tracks available in Flight.");
   assert.equal(presentAltitude("FL 065", en), "FL 065");
   assert.equal(presentAltitude("500 ft AGL", en), "500 ft AGL");
   assert.equal(presentAltitude("SFC", en), "SFC");
@@ -249,7 +249,7 @@ test("Les états de Prépa sont traduits à l’affichage et les unités et code
   assert.equal(presentLabel("Gaz prévu supérieur à la masse totale des cylindres.", en), "Expected gas consumption exceeds the total mass of the cylinders.");
   assert.equal(presentLabel("Aérodrome de Lille-Marcq", en), "Aérodrome de Lille-Marcq");
   assert.equal(presentLoad("Masse au décollage inférieure au minimum TOM de 600 kg.", en), "Take-off mass below the minimum TOM of 600 kg.");
-  assert.match(presentFreshness("Émis le 2026-12-30 12:00 UTC · âge 90 min · METAR périmé (90 min ou plus)", en), /METAR expired/);
+  assert.match(presentFreshness("Émis le 2026-12-30 12:00 UTC · âge 90 min · METAR périmé (90 min ou plus)", en), /METAR at least 90 minutes old.*BC/);
   assert.equal(presentCoverage("2 erreur(s) réseau", "fr"), "2 erreur(s) réseau");
 });
 
