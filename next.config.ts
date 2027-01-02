@@ -123,7 +123,7 @@ const nextConfig: NextConfig = {
   }),
   env: {
     NEXT_PUBLIC_BC_TERRAIN_LOCAL_PREVIEW: terrainLocalPreview ? "1" : "0",
-    NEXT_PUBLIC_BC_I18N: production || (preview && process.env.VERCEL_GIT_COMMIT_REF === "feat/i18n-foundation") ? "1" : "0",
+    NEXT_PUBLIC_BC_I18N: production || (preview && ["staging", "feat/i18n-foundation"].includes(process.env.VERCEL_GIT_COMMIT_REF ?? "")) ? "1" : "0",
     NEXT_PUBLIC_BC_VERCEL_ENV: process.env.VERCEL_ENV ?? "local",
   },
   async headers() {
