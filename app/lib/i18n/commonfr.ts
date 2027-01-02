@@ -16,4 +16,6 @@ export const commonfr = {
   newItem: "Nouveau",
   unreadOne: "{count} nouveauté non lue",
   unreadOther: "{count} nouveautés non lues",
+  timeFormat: "Format de l’heure",
+  period: "Matin ou après-midi",
 } as const;

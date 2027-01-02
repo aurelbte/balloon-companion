@@ -1,4 +1,5 @@
 "use client";
+import { useClock } from "../hooks/useClock";
 import { useLanguage } from "../contexts/LanguageContext";
 import MoroccoPassengerDialog from "./MoroccoPassengerDialog";
 import type { LoadCalculationInput } from "../lib/loadPerformance/types";
@@ -18,11 +19,12 @@ import type { WeatherAnalysisTrace } from "../lib/trajectory/weatherAnalysisStor
 import { balloonDisplayName } from "../lib/balloons";
 import { formatInTimeZone } from "../lib/timeZone.ts";
 
-const time = (iso: string, timeZone?: string) => formatInTimeZone(iso, timeZone, { hour: "2-digit", minute: "2-digit" });
+const time = (iso: string, timeZone?: string) => formatInTimeZone(iso, timeZone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const duration = (seconds: number) => `${Math.round(seconds / 60)} min`;
 
 export default function FlightDossierAction({ trace, timeZone, onFlightDossier, moroccoLoadInput, moroccoCanonicalAltitudeAmslM, onMoroccoAltitudeChange }: { moroccoLoadInput?: LoadCalculationInput; moroccoCanonicalAltitudeAmslM?: number | null; onMoroccoAltitudeChange?: (altitudeAmslM: number) => void; trace: WeatherAnalysisTrace; timeZone?: string; onFlightDossier: (traceId: string) => FlightDossierResult }) {
   const { phase: t, label, trackLabel, formats, coverage } = useLanguage();
+  const { clock } = useClock();
   const [passengerDossier, setPassengerDossier] = useState<Extract<FlightDossierResult, { status: "READY" }> | null>(null);
   const [openingReference, setOpeningReference] = useState<ReturnType<typeof moroccoDossierOpeningReference> | null>(null);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -151,7 +153,7 @@ export default function FlightDossierAction({ trace, timeZone, onFlightDossier, 
       <div className="flex items-center justify-between gap-2"><p>{trace.model.label} · {trackLabel(trace.label)}</p><button type="button" aria-label={t("dossierClose")} className="min-h-11 min-w-11" onClick={() => setFeedbackOpen(false)}><X size={16} /></button></div>
       {dossier && (dossier.status === "INVALID" ? <p role="alert">{label(dossier.message)}</p> : <div role="status">
         <p>{t("strategy")}</p>
-        <p>{dossier.data.model.label} · {t(formats.one(dossier.data.points.length) ? "pointsOne" : "pointsOther", { count: dossier.data.points.length })} · {time(dossier.data.startedAt, timeZone)} → {time(dossier.data.landingAt, timeZone)} · {duration(dossier.data.durationSeconds)}</p>
+        <p>{dossier.data.model.label} · {t(formats.one(dossier.data.points.length) ? "pointsOne" : "pointsOther", { count: dossier.data.points.length })} · {clock(time(dossier.data.startedAt, timeZone))} → {clock(time(dossier.data.landingAt, timeZone))} · {duration(dossier.data.durationSeconds)}</p>
         <p>{balloonDisplayName(dossier.data.balloon)}</p>
       </div>)}
       {dossier?.status === "READY" && dossier.data.operations && <FlightDossierOperationsSummary data={dossier.data.operations} />}

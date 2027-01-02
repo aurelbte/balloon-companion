@@ -12,6 +12,7 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback
 export function normalizeUnitPreferences(value: unknown): UnitPreferences {
   const candidate = value && typeof value === "object" ? value as Partial<UnitPreferences> : {};
   return {
+    timeFormat: oneOf(candidate.timeFormat, ["12h", "24h"], DEFAULT_UNIT_PREFERENCES.timeFormat),
     massUnit: oneOf(candidate.massUnit, ["kg", "lb"], DEFAULT_UNIT_PREFERENCES.massUnit),
     weather: {
       windSpeedUnit: oneOf(candidate.weather?.windSpeedUnit, ["km/h", "kt"], DEFAULT_UNIT_PREFERENCES.weather.windSpeedUnit),

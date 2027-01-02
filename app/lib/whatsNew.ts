@@ -1,10 +1,16 @@
 // Ajouter chaque nouvelle publication en tête de liste.
 export const releases = [
   {
+    id: "time-format",
+    date: "2027-01-02",
+    title: "Choisissez le format de l’heure",
+    text: "Dans Plus → Réglages, choisissez 24 h ou 12 h (AM/PM) pour afficher les horaires. Dans Prépa, la saisie reste en 24 h avec l’équivalence AM/PM, la date, le fuseau et l’heure UTC. Le format 24 h reste le choix par défaut, quelle que soit la langue. Les heures aéronautiques en UTC, les durées de vol et les PDF officiels restent inchangés.",
+  },
+  {
     id: "english-uk",
     date: "2027-01-02",
     title: "Balloon Companion est disponible en anglais",
-    text: "Dans Plus, ouvrez Réglages puis Langue pour choisir English (UK). Vous pouvez aussi choisir la langue avant de vous connecter. Le changement est immédiat et vos unités restent inchangées.",
+    text: "Dans Plus, ouvrez Réglages puis Langue pour choisir English (UK). Vous pouvez aussi choisir la langue avant de vous connecter. Le changement est immédiat et vos unités restent inchangées. Dans Réglages → Unités, vous pouvez aussi choisir les kilogrammes (kg) ou les livres (lb) pour saisir et afficher les masses.",
   },
   {
     id: "airspaces-daily",

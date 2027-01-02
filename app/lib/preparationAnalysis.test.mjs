@@ -306,8 +306,8 @@ test("Prépa calcule lever et coucher avec la date et les coordonnées exactes d
   assert.match(source, /form\.launchSite\.latitude/);
   assert.match(source, /form\.launchSite\.longitude/);
   assert.match(source, /resolvedOptions\(\)\.timeZone/);
-  assert.match(source, /t\("sunrise"\)\} \{sunTimes\.sunrise\}/);
-  assert.match(source, /t\("sunset"\)\} \{sunTimes\.sunset\}/);
+  assert.match(source, /t\("sunrise"\)\} \{clock\(sunTimes\.sunrise\)\}/);
+  assert.match(source, /t\("sunset"\)\} \{clock\(sunTimes\.sunset\)\}/);
 });
 
 test("l'Analyse transmet les deux taux convertis au moteur existant", () => {

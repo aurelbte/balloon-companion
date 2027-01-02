@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../../hooks/useClock";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -54,6 +55,7 @@ function QualificationProfileSummary({ profile }: Readonly<{ profile: Qualificat
 
 export default function CloudSyncPage() {
   const { phase: t, label: translate, locale, more } = useLanguage();
+  const { clock } = useClock();
   const auth = useBalloonAuth();
   const [issues, setIssues] = useState<readonly AggregatedCloudSyncConflict[]>([]);
   const [issuesReadError, setIssuesReadError] = useState(false);
@@ -243,8 +245,8 @@ export default function CloudSyncPage() {
     <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 text-slate-950">
       <h2 className="font-semibold">{verdict.checking ? t("checking") : more(verdict.state)}</h2>
       <p className="mt-1 text-sm text-slate-600">{verdict.checking && verdict.reason !== "Vérification en cours…" ? t("lastKnown", { reason: translate(verdict.reason) }) : translate(verdict.reason)}</p>
-      {verdict.verifiedAt && <p>{more("verified", { date: new Date(verdict.verifiedAt).toLocaleString(locale) })}</p>}
-      {verdict.bootstrapAt && <p>{more("bootstrap", { date: new Date(verdict.bootstrapAt).toLocaleString(locale) })}</p>}
+      {verdict.verifiedAt && <p>{more("verified", { date: clock(new Date(verdict.verifiedAt).toLocaleString(locale, { hourCycle: "h23" })) })}</p>}
+      {verdict.bootstrapAt && <p>{more("bootstrap", { date: clock(new Date(verdict.bootstrapAt).toLocaleString(locale, { hourCycle: "h23" })) })}</p>}
       <p className="mt-2 text-sm">{t("syncScope")}</p>
       <p className="mt-2 text-sm">{t("localFiles")}</p>
       <p className="mt-1 text-sm">{t("excluded")}</p>
@@ -269,7 +271,7 @@ export default function CloudSyncPage() {
       {ordinaryIssues.map((issue, index) => { const key = `${issue.entityType}:${issue.entityId}:${issue.mutationId ?? "diagnostic"}:${index}`; return <article key={key} className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-slate-950">
         <h2 className="font-semibold">{label(issue)}</h2>
         <p className="mt-1 break-words text-xs text-slate-600">{issue.entityType} {t("entity")} {shortId(issue.entityId)} {t("mutation")} {translate(shortId(issue.mutationId))}</p>
-        <p className="mt-1 text-xs text-slate-600">{issue.operation ?? t("unknownOp")} · {issue.createdAt ? new Date(issue.createdAt).toLocaleString(locale) : t("dateUnknown")} {t("baseRevision")} {issue.baseRevision ?? "inconnue"}</p>
+        <p className="mt-1 text-xs text-slate-600">{issue.operation ?? t("unknownOp")} · {issue.createdAt ? clock(new Date(issue.createdAt).toLocaleString(locale, { hourCycle: "h23" })) : t("dateUnknown")} {t("baseRevision")} {issue.baseRevision ?? "inconnue"}</p>
         {issue.integrity === "MUTATION_WITHOUT_DIAGNOSTIC" && <p className="mt-2 text-sm font-medium text-amber-900">{t("conflictIncomplete")}</p>}
         {issue.integrity === "DIAGNOSTIC_WITHOUT_MUTATION" && <p className="mt-2 text-sm font-medium text-amber-900">{t("conflictDiagnostic")}</p>}
         {issue.resolution === "FLIGHT_PAYLOAD" ? <>

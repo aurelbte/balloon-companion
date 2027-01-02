@@ -7,7 +7,8 @@ import { createFormats, languages, translator, type Language } from "../lib/i18n
 import { presentRoute, presentLabel, presentCoverage, presentAltitude, presentLoad, presentFreshness, presentRetrieval, presentTrack } from "../lib/i18n/phasePresentation.ts";
 import { createPreferences, detectLanguage } from "../lib/i18n/preferences.ts";
 
-export const languageSelectionEnabled = process.env.NEXT_PUBLIC_BC_I18N === "1" && process.env.NEXT_PUBLIC_BC_VERCEL_ENV === "preview";
+export const languageSelectionEnabled = process.env.NEXT_PUBLIC_BC_I18N === "1" &&
+  (process.env.NEXT_PUBLIC_BC_VERCEL_ENV === "production" || process.env.NEXT_PUBLIC_BC_VERCEL_ENV === "preview");
 
 function messages(language: Language) {
   return {

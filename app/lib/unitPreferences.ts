@@ -4,15 +4,18 @@ export type FlightSpeedUnit = "km/h" | "kt";
 export type AltitudeUnit = "m" | "ft";
 export type DistanceUnit = "km" | "NM";
 
+export type TimeFormat = "12h" | "24h";
 export type MassUnit = "kg" | "lb";
 
 export type UnitPreferences = {
+  timeFormat: TimeFormat;
   massUnit: MassUnit;
   weather: { windSpeedUnit: WeatherWindSpeedUnit; temperatureUnit: TemperatureUnit };
   flightInstruments: { speedUnit: FlightSpeedUnit; altitudeUnit: AltitudeUnit; distanceUnit: DistanceUnit };
 };
 
 export const DEFAULT_UNIT_PREFERENCES: UnitPreferences = {
+  timeFormat: "24h",
   massUnit: "kg",
   weather: { windSpeedUnit: "km/h", temperatureUnit: "°C" },
   flightInstruments: { speedUnit: "km/h", altitudeUnit: "m", distanceUnit: "km" },

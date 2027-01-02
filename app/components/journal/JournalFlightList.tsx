@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../../hooks/useClock";
 import { useLanguage } from "../../contexts/LanguageContext";
 import {
   useEffect,
@@ -157,6 +158,7 @@ function InteractiveFlightCard({
   onDelete,
 }: InteractiveFlightCardProps) {
   const { phase: t, presentRoute } = useLanguage();
+  const { clock } = useClock();
   const router = useRouter();
   const units = useUnitPreferences();
   const {
@@ -200,7 +202,7 @@ function InteractiveFlightCard({
         <div className={styles.flightCardBody}>
           <div className={styles.flightCardInformation}>
           <h2 className={styles.flightRoute}>{displayName}</h2>
-          <p className={styles.flightTakeoffTime}>{customized ? presentRoute(buildFactualFlightLabel(flight)) : t("takeoffAt", { time: flight.takeoffTime })}</p>
+          <p className={styles.flightTakeoffTime}>{customized ? presentRoute(buildFactualFlightLabel(flight)).replace(/ · (\d{2}:\d{2})$/, (_, time) => " · " + clock(time)) : t("takeoffAt", { time: clock(flight.takeoffTime) })}</p>
           <div className={styles.flightMetrics}>
             <span>{flight.durationMinutes} min</span>
             <span>{formatFlightDistance(flight.distanceKm, units.flightInstruments.distanceUnit)}</span>

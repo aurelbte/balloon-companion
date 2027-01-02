@@ -1,4 +1,6 @@
 "use client";
+import TwelveHourInput from "./TwelveHourInput";
+import { useClock } from "../hooks/useClock";
 import { massInUnit } from "../lib/massPresentation";
 import { useMassPresentation } from "../hooks/useMassPresentation";
 import MassInput from "./MassInput";
@@ -16,6 +18,7 @@ import type { LoadCalculationInput } from "../lib/loadPerformance/types";
 type Props = { dossier?: DossierPdfInput["dossier"]; loadInput?: LoadCalculationInput; canonicalAltitudeAmslM?: number | null; onAltitudeChange?: (altitudeAmslM: number) => void; draftKey?: string; reference: ResolvedMoroccoDossierReference; onCancel: () => void; onExport: (passengers: readonly MoroccoPassenger[], reference: MoroccoDossierReference, loading: MoroccoDossierLoading, applicability?: MoroccoLandingMassApplicability, altitudeAmslM?: number) => void };
 export default function MoroccoPassengerDialog({ reference, onCancel, onExport, dossier, loadInput, canonicalAltitudeAmslM, onAltitudeChange, draftKey }: Props) {
   const { phase: t, label: present, formats, locale } = useLanguage();
+  const { clock, timeFormat } = useClock();
   const { mass, massText, massUnit } = useMassPresentation();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -88,10 +91,11 @@ export default function MoroccoPassengerDialog({ reference, onCancel, onExport, 
     }}>
       <header className="shrink-0 border-b px-4 pb-3 pt-[max(16px,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between gap-3"><h2 id={titleId} className="text-base font-semibold">{t("moroccoPassengers")}</h2><button type="button" onClick={onCancel} className="min-h-11 rounded-lg px-3">{t("cancel")}</button></div>
-        <details className="mt-1 text-xs"><summary className="min-h-11 cursor-pointer py-3">{t("dossier")} {referenceDate} · {referenceTime} ({writingTimeZone})</summary>
+        <details className="mt-1 text-xs"><summary className="min-h-11 cursor-pointer py-3">{t("dossier")} {referenceDate} · {clock(referenceTime)} ({writingTimeZone})</summary>
         <div className="mt-2 grid grid-cols-2 gap-3">
           <label className="min-w-0 text-xs">{t("dossierDay")}<input type="date" required value={referenceDate} onChange={event => { setReferenceEdited(true); setReferenceDate(event.target.value); setError(null); }} className="mt-1 min-h-11 w-full min-w-0 rounded-lg border bg-[var(--bc-surface)] px-2 text-base" /></label>
-          <label className="min-w-0 text-xs">{t("dossierTime")}<input type="time" required step="60" value={referenceTime} onChange={event => { setReferenceEdited(true); setReferenceTime(event.target.value); setError(null); }} className="mt-1 min-h-11 w-full min-w-0 rounded-lg border bg-[var(--bc-surface)] px-2 text-base" /></label>
+          <label className="min-w-0 text-xs">{t("dossierTime")}{timeFormat === "12h" ? <TwelveHourInput required label={t("dossierTime")} value={referenceTime}
+            onChange={time => { setReferenceEdited(true); setReferenceTime(time); setError(null); }} /> : <input type="time" lang="fr-FR" required step="60" value={referenceTime} onChange={event => { setReferenceEdited(true); setReferenceTime(event.target.value); setError(null); }} className="mt-1 min-h-11 w-full min-w-0 rounded-lg border bg-[var(--bc-surface)] px-2 text-base" />}</label>
         </div>
         <p className="mt-1 text-xs">{t("writing")} {writingTimeZone}. {t("launchZone")} {dossier?.launchTimeZone ?? t("timezoneMissing")}. {t("timeUnchanged")}</p>
         </details>

@@ -43,7 +43,7 @@ export function createFormats(language: Language) {
   const locale = language === "fr" ? "fr-FR" : language;
   const number = new Intl.NumberFormat(locale);
   const date = new Intl.DateTimeFormat(locale);
-  const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "medium" });
+  const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "medium", hourCycle: "h23" });
   const publication = new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" });
   const plural = new Intl.PluralRules(locale);
   return { number, date, dateTime, publication, one: (count: number) => plural.select(count) === "one" };

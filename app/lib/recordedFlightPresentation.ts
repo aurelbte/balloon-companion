@@ -48,13 +48,13 @@ export function getRecordedFlightPresentation(
   return {
     date: start.toLocaleDateString(locale, flight.timeZone ? { timeZone: flight.timeZone } : undefined),
     startTime: start.toLocaleTimeString(locale, {
-      hour: "2-digit",
+      hour: "2-digit", hourCycle: "h23",
       minute: "2-digit",
       ...(flight.timeZone ? { timeZone: flight.timeZone } : {}),
     }),
     endTime:
       end?.toLocaleTimeString(locale, {
-        hour: "2-digit",
+        hour: "2-digit", hourCycle: "h23",
         minute: "2-digit",
         ...(flight.timeZone ? { timeZone: flight.timeZone } : {}),
       }) ?? "—",

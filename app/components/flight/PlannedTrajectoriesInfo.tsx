@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../../hooks/useClock";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useMemo, useState } from "react";
 import { Route } from "lucide-react";
@@ -20,6 +21,7 @@ export default function PlannedTrajectoriesInfo({
   timeZone,
 }: PlannedTrajectoriesInfoProps) {
   const { phase: t, locale } = useLanguage();
+  const { clock } = useClock();
   const units = useUnitPreferences();
   const [open, setOpen] = useState(false);
   const models = useMemo(
@@ -98,10 +100,10 @@ export default function PlannedTrajectoriesInfo({
           {forecastAtIso && (
             <p className="mt-2 text-[9px] text-white/55">
               {t("forecastColon")}{" "}
-              {formatInTimeZone(forecastAtIso, timeZone, {
+              {clock(formatInTimeZone(forecastAtIso, timeZone, {
                 dateStyle: "short",
-                timeStyle: "short",
-              }, locale)}
+                timeStyle: "short", hourCycle: "h23",
+              }, locale))}
             </p>
           )}
         </FloatingPanel>
