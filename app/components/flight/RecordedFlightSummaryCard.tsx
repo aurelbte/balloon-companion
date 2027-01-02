@@ -1,3 +1,4 @@
+import { useLanguage } from "../../contexts/LanguageContext";
 import type { RecordedFlight } from "../../lib/recordedFlight";
 import { getRecordedFlightPresentation } from "../../lib/recordedFlightPresentation";
 import { useUnitPreferences } from "../../contexts/UnitPreferencesContext";
@@ -7,19 +8,20 @@ export default function RecordedFlightSummaryCard({
 }: {
   flight: RecordedFlight;
 }) {
+  const { phase: t, locale } = useLanguage();
   const units = useUnitPreferences();
-  const presentation = getRecordedFlightPresentation(flight, "fr-FR", units.flightInstruments);
+  const presentation = getRecordedFlightPresentation(flight, locale, units.flightInstruments);
   const rows = [
-    ["Date", presentation.date],
-    ["Départ", presentation.startTime],
-    ["Fin", presentation.endTime],
-    ["Durée", presentation.duration],
-    ["Distance", presentation.distance],
-    ["Altitude min.", presentation.minAltitude],
-    ["Altitude max.", presentation.maxAltitude],
-    ["Vitesse moyenne", presentation.averageGroundSpeed],
-    ["Vitesse maximale", presentation.maxGroundSpeed],
-    ["Points GPS", presentation.pointCount],
+    [t("flightDate"), presentation.date],
+    [t("start"), presentation.startTime],
+    [t("finish"), presentation.endTime],
+    [t("duration"), presentation.duration],
+    [t("logDistance"), presentation.distance],
+    [t("minAltitude"), presentation.minAltitude],
+    [t("logMaxAltitude"), presentation.maxAltitude],
+    [t("averageSpeed"), presentation.averageGroundSpeed],
+    [t("maxSpeed"), presentation.maxGroundSpeed],
+    [t("pointCount"), presentation.pointCount],
   ];
   return (
     <dl

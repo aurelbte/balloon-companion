@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { Balloon } from "lucide-react";
 import type { HeroRingData } from "./types";
 import styles from "./Cockpit.module.css";
@@ -12,12 +13,13 @@ type HeroRingProps = {
 };
 
 export default function HeroRing({ data }: HeroRingProps) {
+  const { phase: t, language } = useLanguage();
   // One flight hour advances the compass arc by one degree.
   const ringAngle = data.totalHours % 360;
   const ringArcLength = (ringAngle / 360) * RING_CIRCUMFERENCE;
 
   return (
-    <section className={styles.hero} aria-label="Expérience de vol">
+    <section className={styles.hero} aria-label={t("flightExperience")}>
       <div className={styles.ringInstrument}>
         <svg
           className={styles.ringBackdrop}
@@ -142,7 +144,7 @@ export default function HeroRing({ data }: HeroRingProps) {
           />
           <strong className={styles.ringValue}>{data.displayHours}</strong>
           <div className={styles.ringStats}>
-            <strong>{data.flights}</strong> vols
+            <strong>{data.flights}</strong> {t(language === "fr" || data.flights !== 1 ? "userFlights" : "userFlight")}
           </div>
         </div>
       </div>

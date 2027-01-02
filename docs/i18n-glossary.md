@@ -53,7 +53,7 @@ dernière synchronisation vérifiée (`verifiedAt`).
 | Vol captif, vol libre | Tethered flight, free flight | Qualifications |
 | Commandant de bord | Pilot-in-command (PIC) | Réglementation applicable |
 | Double commande | Dual instruction / dual flight time | Champ du carnet |
-| Cap, route suivie | Heading, track | Grandeur GPS réellement affichée |
+| Direction GPS, route suivie | Track | Direction du déplacement au sol. Heading désigne l’orientation du ballon. |
 | Vario | Variometer / vertical speed | Instrument ou mesure |
 | Altitude, hauteur | Altitude, height | Référence AMSL ou AGL |
 | Plancher, plafond | Lower limit, upper limit | Référence verticale |
@@ -79,7 +79,17 @@ Les références suivantes ne prouvent pas l’applicabilité à tous les ballon
 | Terrain de décollage / point de décollage | Launch site / launch point | Lieu ou coordonnées choisies |
 | Ville, village ou autre localité | Town, village or other locality | Recherche, y compris les lieux ruraux |
 | Aérodrome / code OACI | Aerodrome / ICAO code | Les noms et les codes restent inchangés |
-| Trajectoire prévisionnelle | Projected track | Prévision issue du modèle |
+| Trajectoire prévisionnelle | Predicted track | Prévision météo issue du modèle |
+| Projection GPS | Projected track | Extrapolation de la position et du mouvement GPS |
+| Analyse de trajectoire | Track analysis | Analyse des trajectoires prévues |
+| Préparation du vol | Flight planning | Préparation dans BC. Flight plan désigne un plan de vol réglementaire. |
+| Dossier de vol | Flight briefing pack | Préparation du pilote, sans modification des PDF |
+| Lignes électriques | Power lines | Libellé de couche commun aux trois écrans |
+| Masse en kg | Mass | Conserver les sigles et définitions constructeur |
+| Capacité en masse / nombre de passagers | Maximum combined pilot and passenger mass / passenger count | Limite en kg et nombre de personnes distincts |
+| Trace GPS | Recorded track | Points effectivement enregistrés |
+| Cap moyen | Mean track | Direction moyenne de la trace au sol |
+| Ouest-sud-ouest | West-south-west (WSW) | OSO en français, même angle |
 | Montée / palier / descente | Climb / level flight / descent | Profil vertical |
 | Taux de montée / descente | Rate of climb / descent | Instruments et réglages |
 | Altitude du terrain | Ground elevation | Référence AMSL conservée |
@@ -89,18 +99,18 @@ Les références suivantes ne prouvent pas l’applicabilité à tous les ballon
 | Brume / brouillard / brume sèche | Mist / fog / haze | BR / FG / HZ |
 | Évolution / temporairement | Becoming / temporarily | BECMG / TEMPO |
 | Plancher / plafond d’espace aérien | Lower limit / upper limit | Référence verticale d’origine |
-| Lignes aériennes / pylône | Overhead lines / electricity pylon | Couverture et obstacles OSM |
+| Lignes aériennes / pylône | Overhead power lines ≥ 63 kV / electricity pylon | Couverture et obstacles OSM |
 | Fond de carte / carte classique | Basemap / standard map | Le plan et le satellite restent distincts |
 | Abaque de charge | Loading chart | Manuel constructeur |
 | Température de l’enveloppe | Envelope temperature | Limite constructeur |
 
 ### Arbitrages à demander à Cameron et aux pilotes
 
-- « Projected track » désigne la trajectoire prévue. Confirmer l’usage de « trajectory analysis » comme titre et de « strategy » pour les variantes de projection.
+- Confirmer l’usage de « strategy » pour les variantes de prévision. « Predicted track » et « Projected track » distinguent les données météo et GPS.
 - « Load margin », « available load », « permissible load » et « theoretical lift » doivent être rapprochés des définitions et masses exactes de chaque manuel. Ne pas assimiler une estimation à une charge autorisée.
 - Vérifier « turning vent », « basket load plate », « frame », les désignations FDS, TOM, MLW, MTOW/RMTOW et MTOM avec les constructeurs concernés. Conserver les références et codes originaux.
-- Confirmer « flight pack » pour le dossier de préparation et « launch site » pour le terrain. Les modèles réglementaires et PDF restent dans leur langue d’origine.
-- Les libellés de visibilité, de nuages et de vent décrivent les bulletins. Ils ne constituent pas une autorisation de vol. Les codes METAR, TAF, CAVOK et les heures UTC restent intacts.
+- Confirmer « Flight briefing pack » et « launch site » auprès des pilotes. Les modèles réglementaires et PDF restent dans leur langue d’origine.
+- Le seuil de fraîcheur METAR de 90 minutes est propre à BC. Les libellés de visibilité, de nuages et de vent décrivent les bulletins. Ils ne constituent pas une autorisation de vol. Les codes METAR, TAF, CAVOK et les heures UTC restent intacts.
 
 Références terminologiques consultées, sans validation constructeur du contenu BC.
 

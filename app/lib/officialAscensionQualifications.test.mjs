@@ -93,11 +93,11 @@ test("supprimer l’ascension conserve et signale l’événement lié", () => {
 
 test("le formulaire expose la nature et conditionne les identités FI/FE", () => {
   const source = readFileSync(new URL("../components/journal/OfficialAscensionForm.tsx", import.meta.url), "utf8");
-  assert.match(source, /Nature du vol/);
-  assert.match(source, /Vol d’entraînement BPL/);
-  assert.match(source, /Contrôle de compétences BPL/);
-  assert.match(source, /Examen pratique/);
-  assert.match(source, /<option value="CAPTIVE">Vol captif<\/option>/);
+  assert.match(source, /t\("flightType"\)/);
+  assert.match(source, /t\("training"\)/);
+  assert.match(source, /t\("bplCheck"\)/);
+  assert.match(source, /t\("skillTest"\)/);
+  assert.match(source, /<option value="CAPTIVE">\{t\("tethered"\)\}<\/option>/);
   assert.doesNotMatch(source, /values\.flightNature !== "STANDARD" && [^\n]*Décollages/);
   assert.match(source, /flightNatureRequiresInstructor/);
   assert.match(source, /flightNatureRequiresExaminer/);

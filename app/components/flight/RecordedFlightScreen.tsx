@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useRouter } from "next/navigation";
 import type { RecordedFlight } from "../../lib/recordedFlight";
 import { getFlightReplayPath } from "../../lib/recordedFlightPresentation";
@@ -12,6 +13,7 @@ export default function RecordedFlightScreen({
   flight: RecordedFlight;
   onReturn: () => void;
 }) {
+  const { phase: t } = useLanguage();
   const router = useRouter();
   const replayPath = getFlightReplayPath(flight.id);
   const openReplay = () => {
@@ -50,10 +52,10 @@ export default function RecordedFlightScreen({
             letterSpacing: ".12em",
           }}
         >
-          VOL ENREGISTRÉ
+          {t("savedFlight")}
         </p>
         <h1 style={{ margin: "8px 0 20px", fontSize: "30px", fontWeight: 950 }}>
-          Enregistrement terminé
+          {t("recordingComplete")}
         </h1>
         <RecordedFlightSummaryCard flight={flight} />
         <div style={{ display: "grid", gap: "10px", marginTop: "18px" }}>
@@ -68,7 +70,7 @@ export default function RecordedFlightScreen({
               color: "var(--bc-accent-foreground)",
             }}
           >
-            VOIR LA TRACE
+            {t("viewTrack")}
           </button>
           <button
             type="button"
@@ -80,7 +82,7 @@ export default function RecordedFlightScreen({
               color: "var(--bc-text-primary)",
             }}
           >
-            RETOUR AU MODE VOL
+            {t("backFlight")}
           </button>
         </div>
       </div>

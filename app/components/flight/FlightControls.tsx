@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { LocateFixed, Map, Maximize2, Play, Square, UsersRound } from "lucide-react";
 import type { LiveSharingConnectionState } from "../../lib/liveFlightUi.ts";
 import { FLIGHT_BOTTOM_LAYOUT } from "../../lib/flightMapPresentation";
@@ -38,6 +39,7 @@ export default function FlightControls({
   onStartTracking,
   onStopTracking,
 }: FlightControlsProps) {
+  const { phase: t } = useLanguage();
   return (
     <div
       className="flight-control-cluster"
@@ -73,11 +75,11 @@ export default function FlightControls({
       >
         <FloatingAction
           onClick={onRecenterMap}
-          title="Suivre ma position"
+          title={t("follow")}
           aria-label={
             followPosition
-              ? "Suivi de position actif"
-              : "Réactiver le suivi de position"
+              ? t("following")
+              : t("resumeFollow")
           }
           aria-pressed={followPosition}
           style={
@@ -94,28 +96,28 @@ export default function FlightControls({
 
         <FloatingAction
           onClick={onFitProjection}
-          title="Vue élargie de la trajectoire"
-          aria-label="Afficher une vue élargie de la trajectoire projetée"
+          title={t("expandProjection")}
+          aria-label={t("expandProjectionHelp")}
         >
           <Maximize2 size={20} />
         </FloatingAction>
 
         <FloatingAction
           onClick={onToggleLiveSharing}
-          title="Amis et partage du vol"
-          aria-label="Amis et partage du vol"
+          title={t("sharing")}
+          aria-label={t("sharing")}
           aria-expanded={liveSharingOpen}
           style={liveSharingOpen || liveRecipientCount > 0 ? { position: "relative", borderColor: "var(--bc-color-action)", color: "var(--bc-color-action)" } : { position: "relative" }}
         >
           <UsersRound size={20} />
           {liveRecipientCount > 0 && <span aria-label={`${liveRecipientCount} destinataire${liveRecipientCount > 1 ? "s" : ""}`} style={{ position: "absolute", top: 1, right: 1, display: "grid", placeItems: "center", minWidth: 16, height: 16, paddingInline: 3, borderRadius: 999, background: "var(--bc-color-action)", color: "#07111f", fontSize: 9, fontWeight: 950 }}>{liveRecipientCount}</span>}
-          {liveConnectionState === "RECONNECTING" && <span aria-label="Reconnexion" style={{ position: "absolute", bottom: 3, right: 3, width: 7, height: 7, borderRadius: "50%", background: "#f59e0b" }} />}
+          {liveConnectionState === "RECONNECTING" && <span aria-label={t("reconnect")} style={{ position: "absolute", bottom: 3, right: 3, width: 7, height: 7, borderRadius: "50%", background: "#f59e0b" }} />}
         </FloatingAction>
 
         <FloatingAction
           onClick={onToggleMapOptions}
-          title="Carte"
-          aria-label="Options de carte"
+          title={t("map")}
+          aria-label={t("mapOptions")}
           aria-expanded={mapOptionsOpen}
           aria-pressed={mapDisplayCustomized}
           style={
@@ -137,11 +139,11 @@ export default function FlightControls({
           onClick={onStartTracking}
           style={{ pointerEvents: "auto" }}
           className="text-[11px] tracking-[0.04em]"
-          title="Démarrer le suivi"
-          aria-label="Démarrer l'enregistrement du vol"
+          title={t("startTracking")}
+          aria-label={t("startRecording")}
         >
           <Play size={20} fill="currentColor" />
-          DÉMARRER
+          {t("startButton")}
         </Button>
       ) : (
         <Button
@@ -150,11 +152,11 @@ export default function FlightControls({
           onClick={onStopTracking}
           style={{ pointerEvents: "auto" }}
           className="text-[11px] tracking-[0.04em]"
-          title="Arrêter le suivi"
-          aria-label="Arrêter l'enregistrement du vol"
+          title={t("stopTracking")}
+          aria-label={t("stopRecording")}
         >
           <Square size={18} fill="currentColor" />
-          ARRÊTER
+          {t("stopButton")}
         </Button>
       )}
     </div>

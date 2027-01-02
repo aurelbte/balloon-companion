@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import styles from "../../journal/Journal.module.css";
 import { buildJournalChartPath, buildJournalTimeAxis, formatJournalTimeTick, formatJournalTooltipTime, formatJournalTooltipValue, journalChartSampleTolerance, journalChartTimeFromPointer, selectJournalChartPoint, type JournalChartPoint, type JournalChartSelection } from "../../lib/journalChart";
@@ -40,6 +41,7 @@ export default function JournalChart({
   tooltipFractionDigits,
   tooltipTimePrefix,
 }: JournalChartProps) {
+  const { phase: t, locale } = useLanguage();
   const { maximumMinutes: maxX, ticks: xTicks } = useMemo(() => buildJournalTimeAxis(durationMinutes), [durationMinutes]);
   const yTicks = ticksUntil(yMaximum, yStep).reverse();
   const path = useMemo(() => buildJournalChartPath(points, maxX, yMaximum), [maxX, points, yMaximum]);
@@ -80,7 +82,7 @@ export default function JournalChart({
         <div className={styles.chartYAxis} aria-hidden="true">
           {yTicks.map((tick, index) => (
             <span key={tick}>
-              {tick.toLocaleString("fr-FR")}
+              {tick.toLocaleString(locale)}
               {index === 0 ? ` ${axisUnit}` : ""}
             </span>
           ))}
@@ -90,7 +92,7 @@ export default function JournalChart({
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
             role="img"
-            aria-label={`${title} au cours du vol`}
+            aria-label={t("chartDuring", { title })}
           >
             {yTicks.map((tick) => {
               const y = 4 + (1 - tick / yMaximum) * 92;
@@ -135,7 +137,7 @@ export default function JournalChart({
           <div
             className={styles.chartInteraction}
             style={{ color }}
-            aria-label={`Explorer le graphique ${title}`}
+            aria-label={t("exploreChart", { title })}
             onPointerDown={(event) => {
               activePointer.current = event.pointerId;
               event.currentTarget.setPointerCapture(event.pointerId);
@@ -158,7 +160,7 @@ export default function JournalChart({
               {markerTop !== null && <span className={styles.chartMarker} style={{ left: `${cursorLeft}%`, top: `${markerTop}%` }} aria-hidden="true" />}
               <output className={styles.chartTooltip}>
                 <strong>{tooltipLabel}</strong>
-                <span>{selectedValue === null ? tooltipUnavailableLabel : formatJournalTooltipValue(selectedValue, axisUnit, tooltipFractionDigits)}</span>
+                <span>{selectedValue === null ? tooltipUnavailableLabel : formatJournalTooltipValue(selectedValue, axisUnit, tooltipFractionDigits, locale)}</span>
                 <span className={styles.chartTooltipTime}>{tooltipTimePrefix}{formatJournalTooltipTime(selection.timePoint.x)}</span>
               </output>
             </>}

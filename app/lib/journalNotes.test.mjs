@@ -24,20 +24,20 @@ test("l'éditeur Notes est local, multiligne et utilisable avec le clavier mobil
   const detail = readFileSync(new URL("../components/journal/JournalFlightDetail.tsx", import.meta.url), "utf8");
   assert.match(dialog, /<textarea/);
   assert.match(dialog, /safe-area-inset-bottom/);
-  assert.match(dialog, /Annuler/);
-  assert.match(dialog, /Enregistrer/);
+  assert.match(dialog, /t\("cancel"\)/);
+  assert.match(dialog, /t\("save"\)/);
   assert.doesNotMatch(dialog, /fetch\(|WebSocket|axios/);
   assert.match(detail, /updateFlightNotes/);
   assert.match(detail, /persistJournalFlightNotes/);
-  assert.match(detail, /Ajouter une note/);
-  assert.match(detail, /Modifier/);
+  assert.match(detail, /t\("addNote"\)/);
+  assert.match(detail, /t\("editNote"\)/);
 });
 
 test("toute la carte Notes ouvre l'éditeur au toucher et au clavier sans bouton imbriqué", () => {
   const detail = readFileSync(new URL("../components/journal/JournalFlightDetail.tsx", import.meta.url), "utf8");
   const noteCard = detail.match(/<article className=\{`\$\{styles\.moduleCard\} \$\{styles\.moduleLink\}`\} role="button"[\s\S]*?<\/article>/)?.[0] ?? "";
   assert.match(noteCard, /tabIndex=\{0\}/);
-  assert.match(noteCard, /aria-label=\{displayedNote \? "Modifier la note de vol" : "Ajouter une note de vol"\}/);
+  assert.match(noteCard, /aria-label=\{displayedNote \? t\("editNote"\) : t\("addNote"\)\}/);
   assert.match(noteCard, /onClick=\{\(\) => setNoteEditorOpen\(true\)\}/);
   assert.match(noteCard, /event\.key === "Enter" \|\| event\.key === " "/);
   assert.match(detail, /initialNote=\{displayedNote \?\? ""\}/);

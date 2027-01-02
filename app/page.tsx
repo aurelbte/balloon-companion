@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "./contexts/LanguageContext";
 import { startNewPreparationSession } from "./lib/preparationSession";
 import Image from "next/image";
 import Link from "next/link";
@@ -20,6 +21,7 @@ import { latestRealJournalFlight } from "./lib/realFlightJournal";
 import styles from "./components/cockpit/Cockpit.module.css";
 
 export default function CockpitPage() {
+  const { phase: t } = useLanguage();
   const auth = useBalloonAuth();
   const completion = useFlightCompletionState();
   const profile = usePilotProfile();
@@ -38,12 +40,12 @@ export default function CockpitPage() {
             height={836}
             priority
           />
-          <h1 className={styles.welcome}>{firstName ? `Bonjour ${firstName} 👋` : "Bonjour 👋"}</h1>
+          <h1 className={styles.welcome}>{firstName ? t("greetingName", { name: firstName }) : t("greeting")}</h1>
         </header>
         <CockpitHeroRing />
         <CockpitExperiencePrompt />
         <div className={`${styles.pair} ${styles.operationalPair}`}><PilotStatusCard /><ConditionsCard href="/weather" /></div>
-        <Button className={styles.cta} href="/prepare" onClick={startNewPreparationSession} fullWidth aria-label="Préparer mon vol"><ClipboardCheck size={19} aria-hidden="true" />Préparer mon vol</Button>
+        <Button className={styles.cta} href="/prepare" onClick={startNewPreparationSession} fullWidth aria-label={t("planMyFlight")}><ClipboardCheck size={19} aria-hidden="true" />{t("planMyFlight")}</Button>
         <div className={`${styles.pair} ${styles.summaryPair}`}>
           <LastFlightCard data={lastFlight ? { date: lastFlight.date, duration: `${lastFlight.durationMinutes} min`, departure: lastFlight.departure, arrival: lastFlight.arrival } : null} href={lastFlight ? `/journal/${encodeURIComponent(lastFlight.id)}` : "/journal"} />
           <MyBalloonsCard href="/more/profile/balloons" />

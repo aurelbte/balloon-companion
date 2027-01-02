@@ -328,9 +328,9 @@ test("le formulaire impose le superviseur uniquement pour un PIC supervisé et p
   const formSource = readFileSync(new URL("../components/journal/OfficialAscensionForm.tsx", import.meta.url), "utf8");
   assert.match(formSource, /values\.regulatoryRole === "PIC" && values\.supervisedByFiB === true/);
   assert.match(formSource, /flightNatureRequiresInstructor\(values\.flightNature\) \|\| supervisedPic/);
-  assert.match(formSource, /Solo sous supervision FI\(B\)/);
+  assert.match(formSource, /t\("supervised"\)/);
   assert.match(formSource, /values\.regulatoryRole === null \? values\.supervisedByFiB/);
-  assert.match(formSource, /fonction réglementaire à préciser/);
+  assert.match(formSource, /t\("roleRequired"\)/);
 });
 
 test("la fin de vol propose les quatre rôles et conserve NON_PILOT", () => {
@@ -374,7 +374,7 @@ test("les cartes du Carnet exposent uniquement la suppression et conservent l’
   assert.match(source, /closeSwipeFromOutside/);
   assert.match(source, /MoreHorizontal/);
   assert.doesNotMatch(source, /Renommer<\/button>|RenameAscensionDialog|customTitles/);
-  assert.match(source, /Supprimer<\/button>/);
+  assert.match(source, /\{t\("delete"\)\}<\/button>/);
   assert.doesNotMatch(source, /\/journal\/ascension\/\$\{ascension\.id\}\/edit/);
 
   const detailSource = readFileSync(

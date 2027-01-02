@@ -12,6 +12,8 @@ export function presentLabel(value: string, language: Language): string {
   if (language === "fr") return value;
   const exact = copy.get(value);
   if (exact) return exact;
+  const shared = /^Partagé avec (\d+) amis?$/.exec(value);
+  if (shared) return translator(language, "phase")(shared[1] === "1" ? "sharedOne" : "sharedOther", { count: shared[1] });
   const passenger = /^Passager (\d+) : (.+)$/.exec(value);
   if (passenger) {
     const t = translator(language, "phase");
@@ -21,6 +23,14 @@ export function presentLabel(value: string, language: Language): string {
     if (passenger[2].startsWith("le poids personnalisé")) return t("passengerInvalidWeight", { number });
   }
   return value;
+}
+
+/** Only generated routes. Custom titles and manually entered locations bypass this function. */
+export function presentRoute(value: string, language: Language): string {
+  if (language === "fr") return value;
+  const t = translator(language, "phase");
+  return value.replace(/^(Départ inconnu)(?= → )/, t("unknownDeparture"))
+    .replace(/ → Arrivée inconnue(?= · |$)/, " → " + t("unknownArrival"));
 }
 
 export function presentAltitude(value: string, language: Language): string {

@@ -4,7 +4,7 @@ import { Check, ChevronDown } from "lucide-react";
 import styles from "../more/More.module.css";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createFormats, languages, translator, type Language } from "../lib/i18n/messages.ts";
-import { presentLabel, presentCoverage, presentAltitude, presentLoad, presentFreshness, presentRetrieval, presentTrack } from "../lib/i18n/phasePresentation.ts";
+import { presentRoute, presentLabel, presentCoverage, presentAltitude, presentLoad, presentFreshness, presentRetrieval, presentTrack } from "../lib/i18n/phasePresentation.ts";
 import { createPreferences, detectLanguage } from "../lib/i18n/preferences.ts";
 
 export const languageSelectionEnabled = process.env.NEXT_PUBLIC_BC_I18N === "1" && process.env.NEXT_PUBLIC_BC_VERCEL_ENV === "preview";
@@ -17,6 +17,7 @@ function messages(language: Language) {
     more: translator(language, "more"),
     phase: translator(language, "phase"),
     locale: language === "fr" ? "fr-FR" : language,
+    presentRoute: (value: string) => presentRoute(value, language),
     label: (value: string) => presentLabel(value, language),
     coverage: (value: string) => presentCoverage(value, language),
     altitude: (value: string) => presentAltitude(value, language),

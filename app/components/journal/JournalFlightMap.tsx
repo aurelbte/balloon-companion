@@ -1,4 +1,6 @@
 "use client";
+import { localiseMapControls } from "../../lib/i18n/mapControls";
+import { useLanguage } from "../../contexts/LanguageContext";
 import {OPENAIP_MAP_ATTRIBUTION} from "../../lib/airspaceLegalNotice.ts";
 
 import {AirspaceInformation} from "../AirspaceInformation";
@@ -82,8 +84,14 @@ function flightGeoJson(flight: JournalFlight): GeoJSON.FeatureCollection {
 }
 
 function JournalFlightMap({ flight }: JournalFlightMapProps) {
+  const { phase: t, language, label: translateLabel } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const languageRef = useRef(language);
+  useEffect(() => {
+    languageRef.current = language;
+    if (mapRef.current) localiseMapControls(mapRef.current, language);
+  }, [language]);
   const [expanded, setExpanded] = useState(false);
   const { points, trackState } = useRecordedFlightJournalPointsState(flight, true);
   const traceRef = useRef<JournalFlight | null>(null);
@@ -159,6 +167,7 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
       "top-left",
     );
     map.on("load", () => {
+      localiseMapControls(map, languageRef.current);
       if (mapTilerKey) {
         map.addSource("journal-satellite", {
           type: "raster",
@@ -360,13 +369,13 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
       }
       role={expanded ? "dialog" : undefined}
       aria-modal={expanded || undefined}
-      aria-label={expanded ? `Trace du vol ${flight.departure} vers ${flight.arrival}` : undefined}
+      aria-label={expanded ? t("flightTrace", { from: flight.departure, to: flight.arrival }) : undefined}
     >
       <div ref={containerRef} className={`h-full w-full ${hasTrace ? "" : "invisible"}`} />
-      {!hasTrace && points.length === 0 && <p className="absolute inset-0 flex items-center justify-center px-5 text-center text-sm text-[var(--bc-text-secondary)]">{trackState === "LOADING_CLOUD" ? "Chargement de la trace…" : trackState === "CLOUD_OFFLINE" ? "Hors ligne — connexion requise pour récupérer la trace." : trackState === "REMOTE_UNAVAILABLE" ? "Trace non disponible dans le Cloud. Vérifiez sa synchronisation sur l’appareil d’origine." : trackState === "DOWNLOAD_ERROR" ? "Impossible de charger la trace. Réessayez en rouvrant le vol." : "Trace indisponible sur cet appareil."}</p>}
+      {!hasTrace && points.length === 0 && <p className="absolute inset-0 flex items-center justify-center px-5 text-center text-sm text-[var(--bc-text-secondary)]">{trackState === "LOADING_CLOUD" ? t("loadingTrack") : trackState === "CLOUD_OFFLINE" ? t("networkTrack") : trackState === "REMOTE_UNAVAILABLE" ? t("cloudTrack") : trackState === "DOWNLOAD_ERROR" ? t("trackError") : t("noTrackDevice")}</p>}
       {expanded && (
         <div className="absolute inset-x-3 bottom-[max(36px,env(safe-area-inset-bottom))] z-10 mx-auto max-w-md rounded-2xl border border-white/20 bg-[var(--bc-color-surface-glass)] p-2 text-white shadow-lg">
-          <div role="group" aria-label="Couches de la carte" className="flex flex-wrap justify-center gap-1">
+          <div role="group" aria-label={t("layers")} className="flex flex-wrap justify-center gap-1">
             {[
               { label: "Satellite", active: satellite, toggle: () => setSatellite((value) => !value), disabled: !mapTilerKey },
               { label: "Espaces aériens", active: showAirspaces, toggle: () => setShowAirspaces((value) => !value), disabled: false },
@@ -374,9 +383,9 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
             ].map(({ label, active, toggle, disabled }) => (
               <div key={label} className="flex items-center">
               <button type="button" aria-pressed={active} disabled={disabled} onClick={toggle}
-                title={disabled ? "Satellite indisponible : fond non configuré" : undefined}
+                title={disabled ? t("logNoSatellite") : undefined}
                 className={`min-h-11 rounded-xl border px-2 text-xs font-semibold disabled:opacity-40 ${active ? "border-sky-300 bg-sky-700" : "border-white/20 bg-black/30"}`}>
-                {label}
+                {translateLabel(label)}
               </button>
               {label === "Espaces aériens" && <AirspaceInformation above />}
               {label === "Lignes électriques" && <PowerLineInformation state={powerState} above />}
@@ -392,7 +401,7 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
           type="button"
           onClick={() => setExpanded(false)}
           className="absolute right-3 top-3 z-10 flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/20 bg-[var(--bc-color-surface-glass)] text-white shadow-[var(--bc-shadow-xs)]"
-          aria-label="Fermer la carte plein écran"
+          aria-label={t("closeFullscreen")}
         >
           <X size={20} />
         </button>
@@ -401,7 +410,7 @@ function JournalFlightMap({ flight }: JournalFlightMapProps) {
           type="button"
           onClick={() => setExpanded(true)}
           className="absolute inset-0 z-10 flex items-start justify-end p-3 text-white"
-          aria-label="Ouvrir la carte plein écran"
+          aria-label={t("openFullscreen")}
         >
           <span className="flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/20 bg-[var(--bc-color-surface-glass)] shadow-[var(--bc-shadow-xs)]">
             <Maximize2 size={19} />

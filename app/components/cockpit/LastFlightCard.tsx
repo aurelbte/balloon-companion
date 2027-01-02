@@ -1,3 +1,6 @@
+"use client";
+
+import { useLanguage } from "../../contexts/LanguageContext";
 import Link from "next/link";
 import { Route } from "lucide-react";
 import { Card } from "../../design-system";
@@ -10,19 +13,20 @@ type LastFlightCardProps = {
 };
 
 export default function LastFlightCard({ data, href }: LastFlightCardProps) {
+  const { phase: t } = useLanguage();
   if (!data) {
     return (
-      <Link className={styles.cardLink} href={href} aria-label="Voir le journal">
+      <Link className={styles.cardLink} href={href} aria-label={t("showJournal")}>
         <Card className={`${styles.card} ${styles.summaryCard}`}>
           <h2 className={styles.cardTitle}>
             <Route size={15} aria-hidden="true" />
-            Dernier vol
+            {t("lastFlight")}
           </h2>
           <div className={styles.emptyFlight}>
-            <strong>Aucun vol enregistré.</strong>
-            <span>Votre prochain vol n’attend que vous.</span>
+            <strong>{t("emptyLog")}</strong>
+            <span>{t("nextFlight")}</span>
           </div>
-          <span className={styles.cardAction}>Voir le journal →</span>
+          <span className={styles.cardAction}>{t("viewLogbook")}</span>
         </Card>
       </Link>
     );
@@ -32,30 +36,30 @@ export default function LastFlightCard({ data, href }: LastFlightCardProps) {
     <Link
       className={styles.cardLink}
       href={href}
-      aria-label={`Ouvrir le dernier vol du ${data.date}`}
+      aria-label={t("openLastFlight", { date: data.date })}
     >
       <Card className={`${styles.card} ${styles.summaryCard}`}>
         <h2 className={styles.cardTitle}>
           <Route size={15} aria-hidden="true" />
-          Dernier vol
+          {t("lastFlight")}
         </h2>
         <div className={styles.lastFlightDetails}>
           <div>
-            <span>Date</span>
+            <span>{t("flightDate")}</span>
             <strong>{data.date}</strong>
           </div>
           <div>
-            <span>Durée</span>
+            <span>{t("duration")}</span>
             <strong>{data.duration}</strong>
           </div>
           <div>
-            <span>Trajet</span>
+            <span>{t("route")}</span>
             <strong>
               {data.departure} → {data.arrival}
             </strong>
           </div>
         </div>
-        <span className={styles.cardAction}>Voir le journal →</span>
+        <span className={styles.cardAction}>{t("viewLogbook")}</span>
       </Card>
     </Link>
   );
