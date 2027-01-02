@@ -9,8 +9,8 @@ const profile = readFileSync(new URL("../more/profile/page.tsx", import.meta.url
 
 test("la page Qualifications est accessible depuis Profil pilote", () => {
   assert.match(profile, /href="\/more\/profile\/qualifications"/);
-  assert.match(profile, /Qualifications &amp; validité/);
-  assert.match(page, /Qualifications &amp; validité/);
+  assert.match(profile, /t\("qualificationTitle"\)/);
+  assert.match(page, /t\("qualificationTitle"\)/);
 });
 
 test("les six statuts ont des libellés français non ambigus", () => {
@@ -29,26 +29,26 @@ test("le résumé multi-classe ne masque jamais un statut plus restrictif", () =
 });
 
 test("le rendu BPL expose les seuils et les explications moteur", () => {
-  assert.match(page, /Expérience récente — 24 mois/);
+  assert.match(page, /t\("recent24"\)/);
   assert.match(page, /\/ 6 h/);
-  assert.match(page, /décollages/);
-  assert.match(page, /atterrissages/);
-  assert.match(page, /Aucune référence de maintien périodique/);
-  assert.match(page, /Voie alternative par contrôle de compétences/);
+  assert.match(page, /t\("takeoffCount"\)/);
+  assert.match(page, /t\("landingCount"\)/);
+  assert.match(page, /t\("noPeriodic"\)/);
+  assert.match(page, /t\("alternativeCheck"\)/);
 });
 
 test("le médical legacy reste clairement identifié avec classe inconnue", () => {
   assert.match(page, /medicalDueDateIso/);
-  assert.match(page, /Échéance antérieure conservée/);
-  assert.match(page, /Classe médicale à renseigner/);
+  assert.match(page, /t\("priorMedical"\)/);
+  assert.match(page, /t\("medicalHistory"\)/);
 });
 
 test("le commercial et les formations sont masqués lorsque l’activité est désactivée", () => {
   const conditions = page.match(/qualifications\.profile\.commercialOperationsEnabled && <section/g) ?? [];
   assert.equal(conditions.length, 1);
-  assert.match(page, /Activité commerciale passagers/);
-  assert.match(page, /Premiers secours \/ PSC1/);
-  assert.match(page, /Formation incendie/);
+  assert.match(page, /t\("commercial"\)/);
+  assert.match(page, /t\("firstAid"\)/);
+  assert.match(page, /t\("fire"\)/);
 });
 
 test("l’historique utilise les libellés aéronautiques français", () => {
@@ -66,37 +66,37 @@ test("le maintien FI(B) expose les trois exigences et leurs formulaires dédiés
   assert.equal(qualificationEventLabel("FI_B_REFRESHER_TRAINING"), "Remise à niveau instructeur FI(B)");
   assert.equal(qualificationEventLabel("FI_B_SUPERVISED_INSTRUCTION"), "Instruction FI(B) sous supervision");
   assert.equal(qualificationEventLabel("FI_B_ASSESSMENT_OF_COMPETENCE"), "Évaluation de compétences FI(B)");
-  assert.match(page, /Maintien FI\(B\)/);
-  assert.match(page, /Instruction récente/);
-  assert.match(page, /Instruction sous supervision/);
+  assert.match(page, /t\("fiMaintenance"\)/);
+  assert.match(page, /t\("recentInstruction"\)/);
+  assert.match(page, /t\("supervisedInstruction"\)/);
 });
 
 test("la validité FE(B) expose certificat, refresher et acte supervisé", () => {
   assert.equal(qualificationEventLabel("FE_B_CERTIFICATE"), "Certificat FE(B)");
   assert.equal(qualificationEventLabel("FE_B_REFRESHER_COURSE"), "Remise à niveau examinateur FE(B)");
   assert.equal(qualificationEventLabel("FE_B_SUPERVISED_ASSESSMENT"), "Acte FE(B) sous supervision");
-  assert.match(page, /Validité FE\(B\)/);
-  assert.match(page, /renouvellement requis/);
-  assert.match(page, /Type d’acte/);
+  assert.match(page, /t\("feValidity"\)/);
+  assert.match(page, /t\("certExpired"\)/);
+  assert.match(page, /t\("actType"\)/);
 });
 
 test("une ascension liée supprimée est signalée sans masquer l’événement", () => {
   assert.match(page, /officialAscensionDeletedAt/);
-  assert.match(page, /Ascension liée supprimée — preuve réglementaire conservée/);
-  assert.match(page, /Voir l’ascension liée/);
+  assert.match(page, /t\("deletedLog"\)/);
+  assert.match(page, /t\("seeLinked"\)/);
 });
 
 test("l’édition reste limitée aux réglages supportés", () => {
-  assert.match(page, /Type de licence/);
-  assert.match(page, /Activité commerciale/);
-  assert.match(page, /Qualification FI\(B\)/);
-  assert.match(page, /Qualification FE\(B\)/);
+  assert.match(page, /t\("licenceType"\)/);
+  assert.match(page, /t\("commercial"\)/);
+  assert.match(page, /t\("fiRole"\)/);
+  assert.match(page, /t\("feRole"\)/);
   assert.doesNotMatch(page, /Créer un événement|Ajouter une qualification/);
 });
 
 test("le premier accès montre la configuration prioritaire et masque les calculs", () => {
   assert.match(page, /!qualifications\.profile\.configured/);
-  assert.match(page, /Configurez votre profil pour calculer vos qualifications et validités\./);
+  assert.match(page, /t\("configProfile"\)/);
   assert.match(page, /<QualificationSettingsForm priority/);
   assert.match(page, /if \(!view\) return null/);
 });
@@ -106,7 +106,7 @@ test("l’enregistrement explicite le profil puis revient à la fiche", () => {
   assert.match(page, /setSettings\(configuredSettings\)/);
   assert.match(page, /setQualifications\(next\)/);
   assert.match(page, /setEditing\(false\)/);
-  assert.match(page, /Modifier ma situation/);
+  assert.match(page, /t\("editStatus"\)/);
   assert.doesNotMatch(page, />Réglages</);
 });
 
@@ -128,7 +128,7 @@ test("le bouton Enregistrer passe exclusivement par un submit de formulaire prot
   assert.match(page, /type="submit"/);
   assert.match(page, /event\.preventDefault\(\)/);
   assert.match(page, /lastSubmittedProfile\.current === submissionKey/);
-  assert.match(page, /<button className=\{styles\.save\} type="submit">Enregistrer<\/button>/);
+  assert.match(page, /<button className=\{styles\.save\} type="submit">\{t\("save"\)\}<\/button>/);
   assert.match(styles, /\.save \{[^}]*pointer-events: auto/);
   assert.match(styles, /\.save \{[^}]*touch-action: manipulation/);
 });
@@ -137,7 +137,7 @@ test("la fiche est ordonnée synthèse, actions, BPL, professionnel puis histori
   const markers = ["Résumé de la situation pilote", 'id="todo-title"', 'id="bpl-title"', 'id="commercial-title"', 'id="history-title"'];
   for (let index = 1; index < markers.length; index += 1) assert.ok(page.indexOf(markers[index - 1]) < page.indexOf(markers[index]));
   assert.match(page, /actionItems\.length > 0/);
-  assert.match(page, /dans l’historique/);
+  assert.match(page, /t\("medicalHistory"\)/);
 });
 
 test("la phase 7A utilise des formulaires natifs compacts et rafraîchit immédiatement les événements", () => {
@@ -149,49 +149,49 @@ test("la phase 7A utilise des formulaires natifs compacts et rafraîchit immédi
   assert.match(page, /upsertQualificationEvent/);
   assert.match(page, /savePilotQualifications\(\{ profile: qualifications\.profile, events: result\.events \}/);
   assert.match(page, /setQualifications\(next\)/);
-  assert.match(page, /Organisme : \{event\.organization\}/);
+  assert.match(page, /\{t\("orgColon"\)\} \{event\.organization\}/);
 });
 
 test("la phase 7B propose les deux origines BPL avec FI/FE et un submit natif", () => {
   assert.match(page, /function BplEventForm/);
-  assert.match(page, /Associer un vol du carnet/);
-  assert.match(page, /Ajouter un vol historique/);
-  assert.match(page, /Ajouter un contrôle historique/);
-  assert.match(page, /Instructeur FI\(B\)/);
-  assert.match(page, /Examinateur FE\(B\)/);
+  assert.match(page, /t\("linkFlight"\)/);
+  assert.match(page, /t\("historicFlight"\)/);
+  assert.match(page, /t\("historicCheck"\)/);
+  assert.match(page, /t\("instructorRole"\)/);
+  assert.match(page, /t\("examinerRole"\)/);
   assert.match(page, /<form className=\{styles\.eventForm\} onSubmit=\{onSubmit\}>/);
   assert.match(page, /linkBplEventToAscension/);
   assert.match(page, /upsertHistoricalBplEvent/);
-  assert.match(page, /Lié au carnet/);
-  assert.match(page, /Historique — non lié au carnet/);
+  assert.match(page, /t\("linkedLog"\)/);
+  assert.match(page, /t\("historicalLog"\)/);
 });
 
 test("les privilèges et preuves hot-air exposent le groupe sans l'inventer pour gas", () => {
-  assert.match(page, /Groupe hot-air maximal détenu/);
+  assert.match(page, /t\("maxGroup"\)/);
   assert.match(page, /settings\.bplBalloonClasses\.includes\("HOT_AIR_BALLOON"\)/);
-  assert.match(page, /Groupe du ballon utilisé/);
-  assert.match(page, /Groupe actuellement exerçable/);
+  assert.match(page, /t\("usedGroup"\)/);
+  assert.match(page, /t\("groupCurrent"\)/);
   assert.match(page, /draft\.classId === "HOT_AIR_BALLOON"/);
 });
 
 test("la phase 7B.1 distingue délivrance, maintien normal et voie alternative", () => {
-  assert.match(page, /Délivrance initiale BPL/);
-  assert.match(page, /Maintien périodique \/ vol d’entraînement/);
-  assert.match(page, /Référence actuelle : délivrance BPL/);
+  assert.match(page, /t\("issueBpl"\)/);
+  assert.match(page, /t\("periodic"\)/);
+  assert.match(page, /t\("refIssue",/);
   assert.match(page, /proficiencyCheckFeB\.status !== "NON_APPLICABLE"/);
-  assert.match(page, /Supprimer cette donnée/);
+  assert.match(page, /t\("deleteData"\)/);
   assert.match(page, /window\.confirm/);
   assert.match(page, /removeQualificationEvent/);
 });
 
 test("la phase 7C expose accès initial et voies professionnelles sans cumul artificiel", () => {
-  assert.match(page, /Délivrance initiale — activité commerciale passagers/);
-  assert.match(page, /Ajouter ma délivrance/);
-  assert.match(page, /Récence — 180 jours/);
-  assert.match(page, /Maintien commercial — 24 mois/);
+  assert.match(page, /t\("initialCommercial"\)/);
+  assert.match(page, /t\("addIssue"\)/);
+  assert.match(page, /t\("recency180"\)/);
+  assert.match(page, /t\("commercial24"\)/);
   assert.match(page, /result=\{commercial\.maintenance\}/);
-  assert.match(page, /Voie retenue/);
-  assert.match(page, /Délivrance initiale/);
+  assert.match(page, /t\("chosenRoute"\)/);
+  assert.match(page, /return "Délivrance initiale"/);
   assert.doesNotMatch(page, /Maintien 24 mois — contrôle de compétences/);
   assert.doesNotMatch(page, /Maintien 24 mois — formation \/ remise à niveau/);
   assert.match(page, /function CommercialEventForm/);
@@ -199,32 +199,32 @@ test("la phase 7C expose accès initial et voies professionnelles sans cumul art
 });
 
 test("la récence commerciale inconnue propose de compléter ou confirmer l’historique antérieur", () => {
-  assert.match(page, /Historique BC incomplet sur les 180 derniers jours/);
-  assert.match(page, /Ajouter un vol antérieur/);
-  assert.match(page, /Confirmer mon historique antérieur/);
+  assert.match(page, /t\("history180"\)/);
+  assert.match(page, /t\("addPrevious"\)/);
+  assert.match(page, /t\("confirmHistory"\)/);
   assert.match(page, /onClick=\{openInitialSituation\}/);
 });
 
 test("le formulaire commercial exige la preuve explicite du FI(B) qualifié", () => {
-  assert.match(page, /FI\(B\) qualifié pour l’activité commerciale/);
+  assert.match(page, /t\("qualifiedFi"\)/);
   assert.match(page, /recentExperience180dStatus|view\.commercial/);
 });
 
 test("le lot commercial passagers expose classes, groupe et contrôle opérateur", () => {
-  assert.match(page, /Activité commerciale passagers/);
+  assert.match(page, /t\("commercial"\)/);
   assert.match(page, /commercialBalloonClasses/);
-  assert.match(page, /CLASSES COMMERCIALES DÉTENUES/);
-  assert.match(page, /Groupe hot-air commercial maximal détenu/);
+  assert.match(page, /t\("heldClasses"\)/);
+  assert.match(page, /t\("maxCommercialGroup"\)/);
   assert.match(page, /commercialBalloonClasses\.includes\("HOT_AIR_BALLOON"\)/);
   assert.match(page, /OPERATOR_PROFICIENCY_CHECK/);
-  assert.match(page, /Contrôle opérateur — 24 mois/);
-  assert.match(page, /Groupe actuellement exerçable/);
+  assert.match(page, /t\("operator24"\)/);
+  assert.match(page, /t\("groupCurrent"\)/);
 });
 
 test("la phase 7C.1 expose la couverture et l’action historique sans faux FE(B)", () => {
-  assert.match(page, /Historique complet depuis/);
+  assert.match(page, /t\("historyFrom"\)/);
   assert.match(page, /historyCoverageStartDate/);
-  assert.match(page, /Compléter mon historique récent/);
+  assert.match(page, /t\("completeHistory"\)/);
   assert.match(page, /href="\/journal\/ascension\/new"/);
   assert.match(page, /view\.bpl\.recentExperience\.status !== "UNKNOWN"/);
   assert.match(page, /event\.type === "INITIAL_BPL_ISSUANCE"/);
@@ -233,13 +233,13 @@ test("la phase 7C.1 expose la couverture et l’action historique sans faux FE(B
 
 test("la phase 7C.2 permet de déclarer, modifier et supprimer la situation initiale", () => {
   assert.match(page, /function InitialSituationForm/);
-  assert.match(page, /Renseigner ma situation initiale/);
-  assert.match(page, /conditions d’expérience récente BPL étaient-elles satisfaites/i);
-  assert.match(page, /Récence commerciale satisfaite/);
-  assert.match(page, /Déclaré par le pilote/);
+  assert.match(page, /t\("initialSituation"\)/);
+  assert.match(page, /t\("recentExperience"\)/i);
+  assert.match(page, /t\("commercialRecency"\)/);
+  assert.match(page, /t\("declared"\)/);
   assert.match(page, /onSubmit=\{onSubmit\}/);
-  assert.match(page, /Supprimer la déclaration BPL/);
-  assert.match(page, /window\.confirm\("Supprimer cette déclaration initiale commerciale passagers/);
+  assert.match(page, /t\("deleteBpl"\)/);
+  assert.match(page, /window\.confirm\(t\("deleteInitialCommercial"/);
 });
 
 test("la phase 7C.3 masque À faire sans obligation et ignore une déclaration valide comme alerte", () => {
@@ -249,7 +249,7 @@ test("la phase 7C.3 masque À faire sans obligation et ignore une déclaration v
   assert.doesNotMatch(page, /text: "Compléter mon historique récent"/);
   assert.match(page, /view\.bpl\.recentExperience\.status === "UNKNOWN" && <Link/);
   assert.match(page, /commercial\.recency\.status === "UNKNOWN" && <>/);
-  assert.match(page, /href="\/journal\/ascension\/new">Ajouter un vol antérieur/);
+  assert.match(page, /href="\/journal\/ascension\/new">\{t\("addPrevious"\)\}/);
 });
 
 test("la phase 7C.3 empile les champs de situation initiale sur iPhone", () => {

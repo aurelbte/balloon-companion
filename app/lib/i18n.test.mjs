@@ -62,7 +62,7 @@ test("Clés, paramètres, libellés de navigation et annonces en parité", () =>
     }
   }
   assert.deepEqual(Object.keys(releasesEnGB), releases.map(item => item.id));
-  assert.equal(releases.length, 11);
+  assert.equal(releases.length, 12);
   for (const entry of Object.values(releasesEnGB)) assert.ok(entry.title && entry.text);
   const t = translator("en-GB", "common");
   assert.deepEqual(["cockpit", "prepare", "flight", "journal", "more"].map(key => t(key)),
@@ -113,7 +113,7 @@ test("Changer de langue conserve unités, identifiants et lecture des annonces",
   values.set(units, '{"speed":"kt"}');
   const prefs = createPreferences();
   prefs.save("A", "en-GB");
-  assert.deepEqual(unreadIds(), ["airspaces-daily"]);
+  assert.deepEqual(unreadIds(), ["english-uk", "airspaces-daily"]);
   markDisplayedRead(unreadIds());
   prefs.save("A", "fr");
   assert.deepEqual(unreadIds(), []);
@@ -291,6 +291,31 @@ test("Les contrôles de carte changent de langue sans recréer la carte", () => 
   assert.equal(marker["aria-label"], "Selected point marker");
   localiseMapControls(map, "fr");
   assert.equal(canvas["aria-label"], "Carte interactive");
+});
+
+test("Profil, documents, qualifications et synchronisation conservent leurs données métier", () => {
+  const t = translator("en-GB", "phase");
+  assert.equal(t("deleteDoc", { title: "Carnet F-HBC" }), "Delete this document?\n\n‘Carnet F-HBC’ will be removed from the balloon’s folder.");
+  assert.equal(t("cylinderOther", { count: 2 }), "2 cylinders");
+  assert.equal(t("fullMass", { name: "T1" }), "Mass of T1 when full");
+  assert.equal(t("equippedMass"), "Equipped balloon mass");
+  assert.equal(t("freeHotAir"), "Free hot-air balloon");
+  assert.equal(t("freeGas"), "Free gas balloon");
+  assert.equal(t("requests"), "Incoming requests");
+  assert.equal(t("stationLicence"), "Aircraft radio station licence — LSA");
+  for (const key of ["balloonQueue", "deleteQueue", "changeQueue"]) assert.match(t(key), /local sync queue/);
+  for (const key of ["declaredRecency", "experienceDeclared"]) assert.match(t(key), /pilot declared/);
+  for (const key of ["thresholdsMet", "thresholdsFailed"]) assert.match(t(key), /flight records/);
+  for (const lang of ["fr", "en-GB"]) assert.match(translator(lang, "phase")("qualificationBasis"), /Part-BFCL.*BFCL.160.*BFCL.445/);
+  assert.equal(presentLabel("Date de référence invalide.", "en-GB"), "Invalid reference date.");
+  assert.equal(presentLabel("Groupes actuellement exerçables : A à C.", "en-GB"), "Groups currently permitted: A to C.");
+  assert.equal(presentLabel("Niveau médical LAPL compatible avec l’exigence LAPL.", "en-GB"), "Medical level LAPL meets the LAPL requirement.");
+  assert.equal(presentLabel("Renseignez au moins 360 minutes de théorie.", "en-GB"), "Enter at least 360 minutes of theory training.");
+  assert.equal(presentLabel("Le fichier est vide.", "fr"), "Le fichier est vide.");
+  assert.equal(presentLabel("Le fichier est vide.", "en-GB"), "The file is empty.");
+  assert.equal(t("duplicateBalloon", { id: "F-HBC" }), "Duplicate balloon registration for F-HBC");
+  assert.match(source("../more/profile/balloons/[id]/documents/[documentId]/page.tsx"), /<h1[^>]*>\{document.title\}/);
+  assert.match(source("../components/balloons/BalloonForm.tsx"), /value=\{cylinder.label\}/);
 });
 
 test("Les directions de la rose des vents gardent leurs angles et leur valeur GPS", () => {

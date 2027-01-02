@@ -42,11 +42,11 @@ function setup(t, unavailable = false) {
   return { pilot, values };
 }
 
-test("première visite et ouverture de Plus : seule la publication du 1er janvier est nouvelle", t => {
+test("première visite et ouverture de Plus : les deux annonces de janvier sont nouvelles", t => {
   const { values } = setup(t);
   assert.equal(new Set(releases.map(x => x.id)).size, releases.length);
-  assert.deepEqual(unreadIds(), ["airspaces-daily"]);
-  assert.deepEqual(unreadIds(), ["airspaces-daily"]);
+  assert.deepEqual(unreadIds(), ["english-uk", "airspaces-daily"]);
+  assert.deepEqual(unreadIds(), ["english-uk", "airspaces-daily"]);
   assert.equal(values.size, 0);
   assert.doesNotMatch(read("../more/page.tsx") + read("../components/NavigationBar.tsx"), /markDisplayedRead/);
   assert.match(read("../more/whats-new/WhatsNewList.tsx"), /markDisplayedRead\(displayed\)/);
@@ -55,13 +55,13 @@ test("première visite et ouverture de Plus : seule la publication du 1er janvie
 test("lecture, actualisation, isolation A/B et nouvelle publication", async t => {
   const { pilot } = setup(t);
   const items = [{ date: "2027-01-02", id: "next" }, ...releases];
-  assert.equal(unreadIds(items).length, 2);
+  assert.equal(unreadIds(items).length, 3);
   markDisplayedRead(unreadIds(items));
   assert.equal(unreadIds(items).length, 0);
   const fresh = await import("./whatsNewRead.ts?reload");
   assert.equal(fresh.unreadIds(items).length, 0);
   pilot("B");
-  assert.equal(fresh.unreadIds(items).length, 2);
+  assert.equal(fresh.unreadIds(items).length, 3);
   pilot("A");
   assert.deepEqual(fresh.unreadIds([{ date: "2027-01-03", id: "later" }, ...items]), ["later"]);
 });
@@ -72,5 +72,5 @@ test("stockage indisponible : lecture locale en mémoire, sans fuite entre compt
   markDisplayedRead(unreadIds());
   assert.equal(unreadIds().length, 0);
   pilot("blocked-B");
-  assert.equal(unreadIds().length, 1);
+  assert.equal(unreadIds().length, 2);
 });

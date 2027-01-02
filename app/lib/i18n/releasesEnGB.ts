@@ -1,6 +1,10 @@
 import type { releases } from "../whatsNew.ts";
 
 export const releasesEnGB = {
+  "english-uk": {
+    title: "Balloon Companion is now available in English",
+    text: "In More, open Settings, then Language and select English (UK). You can also choose your language before signing in. The change takes effect immediately and your units stay the same.",
+  },
   "airspaces-daily": {
     title: "Your airspace data now updates automatically",
     text: "Balloon Companion now updates airspace data for 47 countries every day. Each update is checked automatically before it becomes available. If a problem is detected before publication, the last verified version remains available. You get regular updates without having to do anything.",

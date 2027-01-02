@@ -1,6 +1,12 @@
 // Ajouter chaque nouvelle publication en tête de liste.
 export const releases = [
   {
+    id: "english-uk",
+    date: "2027-01-02",
+    title: "Balloon Companion est disponible en anglais",
+    text: "Dans Plus, ouvrez Réglages puis Langue pour choisir English (UK). Vous pouvez aussi choisir la langue avant de vous connecter. Le changement est immédiat et vos unités restent inchangées.",
+  },
+  {
     id: "airspaces-daily",
     date: "2027-01-01",
     title: "Vos espaces aériens actualisés automatiquement",

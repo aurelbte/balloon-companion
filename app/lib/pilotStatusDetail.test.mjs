@@ -44,8 +44,8 @@ test("Modifier ouvre l'éditeur Qualifications et validité", () => {
 test("Mes informations ne présente plus les anciennes échéances", () => {
   const informationPage = readFileSync(new URL("../more/profile/experience/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(informationPage, /<h2>Échéances<\/h2>|Prochain vol test|Validité médicale/);
-  assert.match(informationPage, /<h2>Identité<\/h2>/);
-  assert.match(informationPage, /<h2>Expérience avant Balloon Companion<\/h2>/);
+  assert.match(informationPage, /<h2>\{t\("identity"\)\}<\/h2>/);
+  assert.match(informationPage, /<h2>\{t\("priorBC"\)\}<\/h2>/);
 });
 
 test("la fiche plein écran respecte les safe areas sans modifier la grille dashboard", () => {

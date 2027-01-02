@@ -12,6 +12,12 @@ export function presentLabel(value: string, language: Language): string {
   if (language === "fr") return value;
   const exact = copy.get(value);
   if (exact) return exact;
+  const group = /^Groupes actuellement exerçables : A à (.+)\.$/.exec(value);
+  if (group) return translator(language, "phase")("groupsAvailable", { group: group[1] });
+  const medical = /^Niveau médical (.+) compatible avec l’exigence (.+)\.$/.exec(value);
+  if (medical) return translator(language, "phase")("medicalCompatible", { actual: medical[1], required: medical[2] });
+  const theory = /^Renseignez au moins (\d+) minutes de théorie\.$/.exec(value);
+  if (theory) return translator(language, "phase")("theoryRequired", { minutes: theory[1] });
   const shared = /^Partagé avec (\d+) amis?$/.exec(value);
   if (shared) return translator(language, "phase")(shared[1] === "1" ? "sharedOne" : "sharedOther", { count: shared[1] });
   const passenger = /^Passager (\d+) : (.+)$/.exec(value);
