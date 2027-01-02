@@ -1,5 +1,6 @@
 "use client";
 
+import { useMassPresentation } from "../../hooks/useMassPresentation";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useId } from "react";
 import type { BalloonWeights } from "../../lib/balloons";
@@ -8,8 +9,9 @@ import { estimateUltramagicRemainingCapacity } from "../../lib/t150CapacityEstim
 
 
 export default function T150CapacityEstimate({ input, weights }: { input: LoadCalculationInput; weights: BalloonWeights }) {
-  const { phase: t, locale, loadCopy } = useLanguage();
-  const kg = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? t("notAvailable") : `${value.toLocaleString(locale, { maximumFractionDigits: 2 })} kg`;
+  const { phase: t } = useLanguage();
+  const { mass, loadCopy } = useMassPresentation();
+  const kg = (value: number | null | undefined) => value == null || !Number.isFinite(value) ? t("notAvailable") : mass(value);
   const id = useId();
   const estimate = estimateUltramagicRemainingCapacity(input, weights);
   if (!estimate) return null;

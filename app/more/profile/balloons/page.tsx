@@ -28,7 +28,7 @@ export default function BalloonsPage() {
     {duplicateBalloonRegistrationKeys(registry.balloons).length > 0 && <p role="alert">{t("duplicateBalloonList")}</p>}
     {registry.balloons.length === 0 && <p className={styles.documentEmpty}>{t("logNoBalloon")}</p>}
     <div className={styles.balloonList}>{registry.balloons.map((balloon) => <div key={balloon.id} className={styles.balloonListItem}>
-      <Link className={styles.balloonCard} href={`/more/profile/balloons/${encodeURIComponent(balloon.id)}`}><span><strong>{balloon.registration}</strong><small>{balloon.manufacturer} {catalogModelDisplayName(balloon.manufacturer, balloon.model)}</small><small>{balloon.category}</small></span><ChevronRight size={19} /></Link>
+      <Link className={styles.balloonCard} href={`/more/profile/balloons/${encodeURIComponent(balloon.id)}`}><span><strong>{balloon.registration}</strong><small>{balloon.manufacturer} {catalogModelDisplayName(balloon.manufacturer, balloon.model)}</small><small>{t(balloon.category === "Libre à gaz" ? "gasType" : "hotAirType")}</small></span><ChevronRight size={19} /></Link>
       <div className={styles.balloonCardAction}>
         {registry.activeBalloonId === balloon.id
           ? <p className={styles.activeBalloonStatus}><span aria-hidden="true">✓</span> {t("activeBalloon")}</p>

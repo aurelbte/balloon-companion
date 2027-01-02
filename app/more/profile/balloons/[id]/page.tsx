@@ -1,4 +1,5 @@
 "use client";
+import { useMassPresentation } from "../../../../hooks/useMassPresentation";
 import { useLanguage } from "../../../../contexts/LanguageContext";
 import { catalogModelDisplayName, balloonUiDisplayName as balloonDisplayName } from "../../../../lib/balloonCatalog";
 
@@ -15,6 +16,7 @@ import styles from "../../../More.module.css";
 
 export default function BalloonDetailPage() {
   const { phase: t, label: translate, locale } = useLanguage();
+  const { mass, massUnit } = useMassPresentation();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const registry = useBalloonRegistry();
@@ -52,8 +54,8 @@ export default function BalloonDetailPage() {
 
     <section className={styles.balloonSummaryGrid} aria-label={t("balloonSummary")}>
       <Link href={editHref} className={styles.balloonSummaryCard}><Tag size={18} /><span><strong>{t("identity")}</strong><b>{balloon.manufacturer} {catalogModelDisplayName(balloon.manufacturer, balloon.model)}</b><small>{balloon.volumeM3.toLocaleString(locale)} m³</small></span><ChevronRight size={16} /></Link>
-      <Link href={editHref} className={styles.balloonSummaryCard}><Scale size={18} /><span><strong>{t("equippedMass")}</strong><b>{total === null ? "— kg" : `${total.toLocaleString(locale, { maximumFractionDigits: 2 })} kg`}</b><small>{t(cylinders > 1 ? "cylinderOther" : "cylinderOne", { count: cylinders })}</small></span><ChevronRight size={16} /></Link>
-      <Link href={editHref} className={styles.balloonSummaryCard}><ShieldCheck size={18} /><span><strong>{t("limits")}</strong><b>{balloon.applicableMtowKg === undefined ? "MTOM —" : `MTOM ${balloon.applicableMtowKg.toLocaleString(locale)} kg`}</b><small>MTOM {balloon.configurationLimitsConfirmed ? t("confirmedMass") : t("toConfirm")}</small><b>MLM {minimumLandingMass.valueKg === null ? "—" : `${minimumLandingMass.valueKg.toLocaleString(locale)} kg`}</b><small>{translate(minimumLandingMass.notice)}</small></span><ChevronRight size={16} /></Link>
+      <Link href={editHref} className={styles.balloonSummaryCard}><Scale size={18} /><span><strong>{t("equippedMass")}</strong><b>{total === null ? "— " + massUnit : mass(total)}</b><small>{t(cylinders > 1 ? "cylinderOther" : "cylinderOne", { count: cylinders })}</small></span><ChevronRight size={16} /></Link>
+      <Link href={editHref} className={styles.balloonSummaryCard}><ShieldCheck size={18} /><span><strong>{t("limits")}</strong><b>{balloon.applicableMtowKg === undefined ? "MTOM —" : "MTOM " + mass(balloon.applicableMtowKg)}</b><small>MTOM {balloon.configurationLimitsConfirmed ? t("confirmedMass") : t("toConfirm")}</small><b>MLM {minimumLandingMass.valueKg === null ? "—" : mass(minimumLandingMass.valueKg)}</b><small>{translate(minimumLandingMass.notice)}</small></span><ChevronRight size={16} /></Link>
       <BalloonDocumentsCard balloonId={balloon.id} />
     </section>
 

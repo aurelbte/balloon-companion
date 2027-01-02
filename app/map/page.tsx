@@ -1,5 +1,6 @@
 "use client";
 
+import { useMassPresentation } from "../hooks/useMassPresentation";
 import { useLanguage } from "../contexts/LanguageContext";
 import {AirspaceInformation} from "../components/AirspaceInformation";
 import { PowerLineInformation } from "../components/PowerLineInformation";
@@ -102,7 +103,8 @@ const ANALYSIS_ALTITUDE_OPTIONS = ALTITUDE_OPTIONS;
 const REQUIRED_ANALYSIS_LAYERS: AnalysisLayerSettings = newAnalysisLayerSettings();
 
 export default function MapPage() {
-  const { phase: t, label, locale, coverage, loadCopy, trackLabel } = useLanguage();
+  const { phase: t, label, locale, coverage, trackLabel } = useLanguage();
+  const { mass, massText, loadCopy } = useMassPresentation();
   const router = useRouter();
   const units = useUnitPreferences();
   const [ready, setReady] = useState(false);
@@ -1109,22 +1111,22 @@ export default function MapPage() {
               {!testLoadEnabled && candidateLoadResult && <span className="mt-0.5 block text-[9px] font-semibold text-[var(--bc-color-text-muted)]">{t("pilotValidation")}</span>}
               {ultramagicEstimate && <div className="mt-0.5 leading-tight">
                 <p className="text-[11px] font-semibold">{t("unvalidated")}</p>
-                <p role="status" className="mt-0.5 text-xl font-semibold tracking-tight" style={{ color: ultramagicMarginColor }} aria-label={t("estimatedMargin")}>{ultramagicMargin === null ? t("notAvailable") : `${ultramagicMargin > 0 ? "+" : ultramagicMargin < 0 ? "−" : ""}${Math.abs(ultramagicMargin).toLocaleString(locale, { maximumFractionDigits: 2 })} kg`}</p>
+                <p role="status" className="mt-0.5 text-xl font-semibold tracking-tight" style={{ color: ultramagicMarginColor }} aria-label={t("estimatedMargin")}>{ultramagicMargin === null ? t("notAvailable") : `${ultramagicMargin > 0 ? "+" : ultramagicMargin < 0 ? "−" : ""}${mass(Math.abs(ultramagicMargin))}`}</p>
                 <p className="text-[10px] text-[var(--bc-color-text-muted)]">{t("marginDetails")}</p>
               </div>}
               {loadEstimate && !ultramagicEstimate && <div className="mt-0.5 leading-tight"><p className="text-[11px] font-semibold">{t("unvalidated")}</p><p className="text-[10px] text-[var(--bc-color-text-muted)]">{loadEstimate.kind === "VALUES" ? t("theoretical") : t("refused")}</p></div>}
               {!testLoadEnabled && !loadEstimate && !ultramagicEstimate && loadResult.status === "UNAVAILABLE" && unavailableLoadCardCopy && <div className="mt-0.5 leading-tight"><p className="text-[11px] font-semibold">{unavailableLoadCardCopy[0]}</p><p className="text-[10px] text-[var(--bc-color-text-muted)]">{unavailableLoadCardCopy[1]}</p>{(loadResult.reasonCode === "UNSUPPORTED_MODEL" || loadSupport.inactiveCandidate) && <p className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{selectedBalloon?.manufacturer} {selectedBalloon?.model} · {t("tapReason")}</p>}</div>}
-              {(!testLoadEnabled && displayedMargin !== null) && <p className="mt-0.5 text-xl font-semibold tracking-tight" style={{ color: marginColor }} aria-label={t("loadMargin", { mass: displayedMargin ?? "—" })}>{`${displayedMargin >= 0 ? "+" : "−"}${Math.abs(displayedMargin)} kg`}</p>}
-              {testLoadEnabled && <p className={`${displayedMargin === null ? "text-sm leading-tight" : "text-2xl"} mt-1 font-semibold tracking-tight`} style={{ color: marginColor }} aria-label={blockingMessage ?? t("loadMargin", { mass: displayedMargin ?? "—" })}>{blockingMessage ?? `${displayedMargin! >= 0 ? "+" : "−"}${Math.abs(displayedMargin!)} kg`}</p>}
+              {(!testLoadEnabled && displayedMargin !== null) && <p className="mt-0.5 text-xl font-semibold tracking-tight" style={{ color: marginColor }} aria-label={massText(t("loadMargin", { mass: displayedMargin ?? "—" }))}>{`${displayedMargin >= 0 ? "+" : "−"}${mass(Math.abs(displayedMargin))}`}</p>}
+              {testLoadEnabled && <p className={`${displayedMargin === null ? "text-sm leading-tight" : "text-2xl"} mt-1 font-semibold tracking-tight`} style={{ color: marginColor }} aria-label={blockingMessage ?? massText(t("loadMargin", { mass: displayedMargin ?? "—" }))}>{blockingMessage ?? `${displayedMargin! >= 0 ? "+" : "−"}${mass(Math.abs(displayedMargin!))}`}</p>}
               {testLoadEnabled && loadResult.status === "AVAILABLE" && !loadDisplay.showSyntheticMargin && <p className="mt-1 text-[9px] font-semibold leading-tight text-[var(--bc-color-text-muted)]">{t("dataset")}</p>}
               {testLoadEnabled && <p className="mt-1 whitespace-nowrap text-[8px] font-semibold tracking-tight text-[var(--bc-color-text-muted)]">{demoDiagnostic}</p>}
               {testLoadEnabled && loadResult.status === "UNAVAILABLE" && (
                 <dl className="mt-1 space-y-0.5 text-[8px] leading-tight text-[var(--bc-color-text-muted)]">
                   <div><dt className="inline">{t("manufacturerLabel")} </dt><dd className="inline">{loadInput.manufacturer ?? "—"}</dd></div>
                   <div><dt className="inline">{t("modelLabel")} </dt><dd className="inline">{loadInput.model ?? "—"}</dd></div>
-                  <div><dt className="inline">{t("massLabel")} </dt><dd className="inline">{loadInput.balloonEquipmentWeightKg === undefined ? "—" : `${loadInput.balloonEquipmentWeightKg} kg`}</dd></div>
-                  <div><dt className="inline">MTOM : </dt><dd className="inline">{loadInput.applicableMtowKg === undefined ? "—" : `${loadInput.applicableMtowKg} kg`}</dd></div>
-                  <div><dt className="inline">{t("occupantsLabel")} </dt><dd className="inline">{loadInput.occupantsWeightKg === undefined ? "—" : `${loadInput.occupantsWeightKg} kg`}</dd></div>
+                  <div><dt className="inline">{t("massLabel")} </dt><dd className="inline">{loadInput.balloonEquipmentWeightKg === undefined ? "—" : mass(loadInput.balloonEquipmentWeightKg)}</dd></div>
+                  <div><dt className="inline">MTOM : </dt><dd className="inline">{loadInput.applicableMtowKg === undefined ? "—" : mass(loadInput.applicableMtowKg)}</dd></div>
+                  <div><dt className="inline">{t("occupantsLabel")} </dt><dd className="inline">{loadInput.occupantsWeightKg === undefined ? "—" : mass(loadInput.occupantsWeightKg)}</dd></div>
                   <div><dt className="inline">{t("elevationLabel")} </dt><dd className="inline">{loadInput.launchElevationMslM === undefined ? "—" : `${loadInput.launchElevationMslM} m AMSL`}</dd></div>
                   <div><dt className="inline">{t("maxLabel")} </dt><dd className="inline">{loadInput.plannedMaximumAltitudeMslM === undefined ? "—" : `${loadInput.plannedMaximumAltitudeMslM} m AMSL`}</dd></div>
                   <div><dt className="inline">{t("tempLabel")} </dt><dd className="inline">{loadInput.groundTemperature === undefined ? "—" : formatWeatherTemperature(loadInput.groundTemperature.temperatureC, units.weather.temperatureUnit)}</dd></div>
@@ -1235,7 +1237,7 @@ export default function MapPage() {
           {loadEstimate ? <div className="mt-3 text-sm">
             <p role="status" className="font-semibold">{loadCopy(loadEstimate.warning)}</p>
             {loadEstimate.kind === "VALUES" ? <dl className="mt-2 space-y-2">
-              {loadEstimate.values.map(({ label, value, unit }) => <div key={label}><dt className="text-xs text-[var(--bc-color-text-muted)]">{loadCopy(label)}</dt><dd>{value.toLocaleString(locale, { maximumFractionDigits: 2 })} {unit}</dd></div>)}
+              {loadEstimate.values.map(({ label, value, unit }) => <div key={label}><dt className="text-xs text-[var(--bc-color-text-muted)]">{loadCopy(label)}</dt><dd>{unit === "kg" ? mass(value) : value.toLocaleString(locale, { maximumFractionDigits: 2 }) + " " + unit}</dd></div>)}
             </dl> : <p className="mt-2">{t("estimateDeclined")} {loadCopy(loadEstimate.reason)}</p>}
             {selectedBalloon && <T150CapacityEstimate key={selectedBalloon.id} input={loadInput} weights={selectedBalloon.weights} />}
             {loadEstimate.kind === "VALUES" && loadEstimate.admissibilityReasonCodes.length > 0 && <p className="mt-2 text-xs text-[var(--bc-color-text-muted)]">{t("notValidated")}</p>}
@@ -1259,16 +1261,16 @@ export default function MapPage() {
               <div className="flex items-center justify-between gap-3"><div><h2 className="text-base font-semibold">{t("flightLoad")}</h2><p className="text-xs text-[var(--bc-color-text-muted)]">{t("pilotValidation")}</p></div><button type="button" className="min-h-11 min-w-11 rounded-full" onClick={() => setLoadDetailOpen(false)} aria-label={t("close")}><X className="mx-auto" size={20} /></button></div>
               <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                 <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("balloon")}</dt><dd>{selectedBalloon.manufacturer} {selectedBalloon.model}<br />{selectedBalloon.registration}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("equipped")}</dt><dd>{loadInput.balloonEquipmentWeightKg} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("occupants")}</dt><dd>{loadInput.occupantsWeightKg} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("mass")}</dt><dd>{Math.floor(candidateLoadResult.actualTotalMassKg)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("equipped")}</dt><dd>{mass(loadInput.balloonEquipmentWeightKg)}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("occupants")}</dt><dd>{mass(loadInput.occupantsWeightKg)}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("mass")}</dt><dd>{mass(Math.floor(candidateLoadResult.actualTotalMassKg))}</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("elevation")}</dt><dd>{Math.round(candidateLoadResult.launchElevationMslM)} m AMSL</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("plannedAltitude")}</dt><dd>{Math.round(candidateLoadResult.maximumAltitudeMslM)} m AMSL</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("groundTemperature")}</dt><dd>{formatWeatherTemperature(candidateLoadResult.groundTemperatureC, units.weather.temperatureUnit, 1)}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("maximumOccupants")}</dt><dd>{Math.floor(candidateLoadResult.availableOccupantsCapacityKg)} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("allowedMass")}</dt><dd>{Math.floor(candidateLoadResult.permittedTotalMassKg)} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("mtom")}</dt><dd>{loadInput.applicableMtowKg} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("margin")}</dt><dd style={{ color: marginColor }}>{displayedMargin! >= 0 ? "+" : "−"}{Math.abs(displayedMargin!)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("maximumOccupants")}</dt><dd>{mass(Math.floor(candidateLoadResult.availableOccupantsCapacityKg))}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("allowedMass")}</dt><dd>{mass(Math.floor(candidateLoadResult.permittedTotalMassKg))}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("mtom")}</dt><dd>{mass(loadInput.applicableMtowKg)}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("margin")}</dt><dd style={{ color: marginColor }}>{displayedMargin! >= 0 ? "+" : "−"}{mass(Math.abs(displayedMargin!))}</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("limitingRule")}</dt><dd>{candidateLoadResult.limitingRule === "APPLICABLE_MTOW" ? t("mtom") : t("performance")}</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("method")}</dt><dd>Cameron A2-1</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("source")}</dt><dd>HABFM Issue 10 — Amendment 18</dd></div>
@@ -1285,14 +1287,14 @@ export default function MapPage() {
               <div className="flex items-center justify-between gap-3"><h2 className="text-sm font-black text-orange-400">TEST — {t("synthetic")}</h2><button type="button" className="min-h-11 min-w-11 rounded-full" onClick={() => setLoadDetailOpen(false)} aria-label={t("close")}><X className="mx-auto" size={20} /></button></div>
               <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                 <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("balloon")}</dt><dd>{balloonDisplayName(selectedBalloon)}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("equipped")}</dt><dd>{loadInput.balloonEquipmentWeightKg} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("occupants")}</dt><dd>{loadInput.occupantsWeightKg} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("mass")}</dt><dd>{Math.round(loadResult.actualTotalMassKg)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("equipped")}</dt><dd>{mass(loadInput.balloonEquipmentWeightKg)}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("occupants")}</dt><dd>{mass(loadInput.occupantsWeightKg)}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("mass")}</dt><dd>{mass(Math.round(loadResult.actualTotalMassKg))}</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("elevation")}</dt><dd>{Math.round(loadResult.launchElevationMslM)} m AMSL</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("plannedAltitude")}</dt><dd>{Math.round(loadInput.plannedMaximumAltitudeMslM!)} m AMSL</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("usedTemperature")}</dt><dd>{formatWeatherTemperature(loadResult.groundTemperatureC, units.weather.temperatureUnit)}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("demoMass")}</dt><dd>{Math.floor(loadResult.permittedTotalMassKg)} kg</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("demoMargin")}</dt><dd style={{ color: marginColor }}>{displayedMargin! >= 0 ? "+" : "−"}{Math.abs(displayedMargin!)} kg</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("demoMass")}</dt><dd>{mass(Math.floor(loadResult.permittedTotalMassKg))}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("demoMargin")}</dt><dd style={{ color: marginColor }}>{displayedMargin! >= 0 ? "+" : "−"}{mass(Math.abs(displayedMargin!))}</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{temperatureMode === "manual" ? t("manualEntry") : t("forecast")}</dt><dd>{temperatureMode === "manual" ? t("notForecast") : formatInTimeZone(groundTemperature.validTime, automaticGroundTemperature?.requestIdentity.timeZone, { hour: "2-digit", minute: "2-digit" })}</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("offset")}</dt><dd>{temperatureMode === "manual" ? t("unavailable") : `${(groundTemperature.forecastOffsetMinutes ?? 0) >= 0 ? "+" : "−"}${Math.abs(Math.round(groundTemperature.forecastOffsetMinutes ?? 0))} min`}</dd></div>
                 <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("source")}</dt><dd>{groundTemperature.provider ?? "Open-Meteo"} · {groundTemperature.sourceModel}</dd></div>

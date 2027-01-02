@@ -2016,4 +2016,12 @@ export const phasefr = {
   licenceMissing: "Le profil ne confirme pas une licence BPL.",
   lapl: "Le niveau LAPL connu ne satisfait pas une exigence CLASS_2.",
   qualificationBasis: "BC applique les critères européens Part-BFCL (notamment BFCL.160 et BFCL.445) et les critères médicaux LAPL ou classe 2. La langue choisie ne modifie pas ce référentiel.",
+  massUnit: "Masse",
+  reducedLimit: "· réduite",
+  individualLimits: "Limites applicables selon la configuration et le manuel individuel.",
+
+  minConfirmed: "Minimum confirmé pour la configuration enregistrée.",
+  confirmManufacturer: "Valeur constructeur à confirmer",
+  confirmEntered: "Valeur saisie à confirmer",
+  modelMtow: "MTOW du modèle",
 } as const;

@@ -1,13 +1,15 @@
+import { useMassPresentation } from "../hooks/useMassPresentation";
 import { useLanguage } from "../contexts/LanguageContext";
 import type { FlightDossierOperations } from "../lib/flightDossierOperations";
 
 export default function FlightDossierOperationsSummary({ data }: { data: FlightDossierOperations }) {
-  const { phase: t, label, loadCopy, altitude } = useLanguage();
+  const { phase: t, label, altitude } = useLanguage();
+  const { mass, loadCopy, massText } = useMassPresentation();
   const load = data.load;
   return <details>
     <summary>{t("flightPack")}</summary>
     <p>{t("flightLoad")} · {load.status === "UNAVAILABLE" ? t("unavailable") : load.calculationStatus === "CANDIDATE_PILOT_VALIDATION" ? t("candidate") : load.calculationStatus === "OFFICIAL_VALIDATED" ? t("validated") : load.calculationStatus === "PENDING_VERIFICATION" ? t("pendingVerification") : t("unavailable")}</p>
-    <p>{t("plannedMass")} {load.plannedMassKg === null ? t("lowerUnavailable") : `${load.plannedMassKg} kg`} · {t("limitLabel")} {load.applicableLimitKg === null ? t("lowerUnavailable") : `${load.applicableLimitKg} kg`} · {t("marginLabel")} {load.signedMarginKg ?? t("lowerUnavailable")}</p>
+    <p>{t("plannedMass")} {load.plannedMassKg === null ? t("lowerUnavailable") : mass(load.plannedMassKg)} · {t("limitLabel")} {load.applicableLimitKg === null ? t("lowerUnavailable") : mass(load.applicableLimitKg)} · {t("marginLabel")} {load.signedMarginKg === null ? t("lowerUnavailable") : massText(load.signedMarginKg)}</p>
     {load.message && <p>{loadCopy(load.message)}</p>}
     <p>{t("curve")} {load.curve.status === "SOURCE_DATA_AVAILABLE" ? t("sourcePoints") : t("lowerUnavailable")}.</p>
     {data.airspaces.notices.map((notice) => <p key={notice}>{label(notice)}</p>)}

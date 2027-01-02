@@ -1,5 +1,7 @@
 "use client";
 
+import { useMassPresentation } from "../hooks/useMassPresentation";
+import MassInput from "../components/MassInput";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -168,6 +170,7 @@ function displayDuration(value: string): string {
 
 export default function PreparePage() {
   const { phase: t, locale, label } = useLanguage();
+  const { massUnit, massText } = useMassPresentation();
   const balloonRegistry = useBalloonRegistry();
   const balloons = balloonRegistry.balloons;
   const router = useRouter();
@@ -774,27 +777,27 @@ export default function PreparePage() {
               </span>
             </span>
             <span className="flex shrink-0 items-baseline gap-1">
-              <input
+              <MassInput
                 type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
+                inputMode={massUnit === "kg" ? "numeric" : "decimal"}
+                pattern={massUnit === "kg" ? "[0-9]*" : undefined}
                 disabled={!form.balloonName}
-                value={form.occupantsWeightKg}
-                onChange={(event) =>
+                valueKg={form.occupantsWeightKg}
+                onChangeKg={(value) =>
                   update(
                     "occupantsWeightKg",
-                    event.target.value.replace(/\D/g, ""),
+                    massUnit === "kg" ? value.replace(/\D/g, "") : value,
                   )
                 }
                 className="w-20 border-0 bg-transparent p-0 text-right text-xl font-semibold outline-none disabled:cursor-not-allowed"
                 placeholder="—"
-                aria-label={t("occupantsMass")}
+                aria-label={massText(t("occupantsMass"))}
               />
               <span
                 className="text-sm"
                 style={{ color: "var(--bc-color-text-muted)" }}
               >
-                kg
+                {massUnit}
               </span>
             </span>
           </label>}

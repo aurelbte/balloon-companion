@@ -117,3 +117,18 @@ Références terminologiques consultées, sans validation constructeur du conten
 - [Met Office, METARs & TAFs](https://www.metoffice.gov.uk/services/transport/aviation/regulated/training-resources-for-aviation/metars-and-tafs)
 - [CAA, Danger Areas](https://infringements.caa.co.uk/tutorial/danger-areas/)
 - [Cameron, Flight Manual, amendement 18, sections 2.8 et 5.2](https://www.cameronballoons.co.uk/c/download/Hot-Air-Balloon-Flight-Manual-Amendment-18-Updated-pages-only.pdf)
+
+### Cameron Flight Manual Issue 10 — affichage
+
+| Français | EN-GB | Contexte |
+| --- | --- | --- |
+| Montgolfière / ballon à gaz | Hot-air balloon / Gas balloon | Mes ballons, catégories enregistrées inchangées |
+| Vol libre / vol captif | Free flight / Tethered flight | Mode de vol |
+| Cylindre / cylindres pleins | Fuel cylinder / Full fuel cylinders | Équipement |
+| Consommation de carburant | Fuel consumption | Masse consommée |
+| Cadre du brûleur | Burner frame | Uniquement lorsque le cadre est celui du brûleur |
+| Calcul de charge / abaque de charge | Loading calculation / Loading chart | Préparation |
+| Marge disponible | Remaining load margin | Résultat selon la méthode applicable |
+| TOM / MTOM / MLM | Take-off mass / Maximum take-off mass / Minimum landing mass | Définitions et limites du manuel conservées |
+
+La préférence kg/lb concerne la présentation et la saisie. Les valeurs en kg restent la référence des calculs et des documents officiels.
