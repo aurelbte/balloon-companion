@@ -219,7 +219,7 @@ test("map exposes the warning next to values/refusal, and excludes estimates fro
   assert.ok(panel.indexOf("{loadCopy(loadEstimate.warning)}") < panel.indexOf('loadEstimate.kind === "VALUES"'));
   assert.match(panel, /t\("notValidated"\)/);
   assert.match(panel, /t\("estimateDeclined"\)\} \{loadCopy\(loadEstimate.reason\)\}/);
-  assert.match(panel, /value.toLocaleString\(locale.*\{unit\}/);
+  assert.match(panel, /unit === "kg" \? mass\(value\) : value.toLocaleString\(locale.*\+ unit/);
   assert.doesNotMatch(panel, /marginKg|permittedTotalMassKg|availableOccupantsCapacityKg|Charge disponible/);
   assert.equal(PREPARATION_LOAD_ESTIMATE_WARNING.includes("ne pas utiliser pour déterminer la charge admissible"), true);
 });

@@ -1,4 +1,7 @@
 "use client";
+import { massInUnit } from "../lib/massPresentation";
+import { useMassPresentation } from "../hooks/useMassPresentation";
+import MassInput from "./MassInput";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useEffect, useId, useRef, useState } from "react";
 import { moroccoReferenceDraftEdited, resolveMoroccoDossierReference, type MoroccoDossierReference, type ResolvedMoroccoDossierReference } from "../lib/moroccoDossierReference";
@@ -13,6 +16,7 @@ import type { LoadCalculationInput } from "../lib/loadPerformance/types";
 type Props = { dossier?: DossierPdfInput["dossier"]; loadInput?: LoadCalculationInput; canonicalAltitudeAmslM?: number | null; onAltitudeChange?: (altitudeAmslM: number) => void; draftKey?: string; reference: ResolvedMoroccoDossierReference; onCancel: () => void; onExport: (passengers: readonly MoroccoPassenger[], reference: MoroccoDossierReference, loading: MoroccoDossierLoading, applicability?: MoroccoLandingMassApplicability, altitudeAmslM?: number) => void };
 export default function MoroccoPassengerDialog({ reference, onCancel, onExport, dossier, loadInput, canonicalAltitudeAmslM, onAltitudeChange, draftKey }: Props) {
   const { phase: t, label: present, formats, locale } = useLanguage();
+  const { mass, massText, massUnit } = useMassPresentation();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [restored] = useState(() => draftKey ? readMoroccoPassengerDraft(draftKey) : null);
@@ -96,23 +100,23 @@ export default function MoroccoPassengerDialog({ reference, onCancel, onExport, 
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
         <div className="mb-3 grid grid-cols-2 gap-3">
-          <label className="min-w-0 text-xs">{t("pilotKg")}<input aria-label={t("pilotKg")} type="number" min="0.01" step="any" required value={pilot} onChange={event => { setPilot(event.target.value); setError(null); }} className="mt-1 min-h-11 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base" /></label>
-          <label className="min-w-0 text-xs">{t("equipmentKg")}<input aria-label={t("equipmentKg")} type="number" min="0" step="any" required value={equipment} onChange={event => { setEquipment(event.target.value); setError(null); }} className="mt-1 min-h-11 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base" /></label>
-          <label className="min-w-0 text-xs">{t("gasKg")}<input aria-label={t("gasKg")} type="number" min="0" step="any" value={gas} onChange={event => { setGas(event.target.value); setError(null); }} className="mt-1 min-h-11 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base" /></label>
+          <label className="min-w-0 text-xs">{massText(t("pilotKg"))}<MassInput aria-label={massText(t("pilotKg"))} type="number" min={massInUnit(0.01, massUnit)} step="any" required valueKg={pilot} onChangeKg={value => { setPilot(value); setError(null); }} className="mt-1 min-h-11 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base" /></label>
+          <label className="min-w-0 text-xs">{massText(t("equipmentKg"))}<MassInput aria-label={massText(t("equipmentKg"))} type="number" min="0" step="any" required valueKg={equipment} onChangeKg={value => { setEquipment(value); setError(null); }} className="mt-1 min-h-11 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base" /></label>
+          <label className="min-w-0 text-xs">{massText(t("gasKg"))}<MassInput aria-label={massText(t("gasKg"))} type="number" min="0" step="any" valueKg={gas} onChangeKg={value => { setGas(value); setError(null); }} className="mt-1 min-h-11 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base" /></label>
           <label className="min-w-0 text-xs">{t("projectedAltitude")}<input aria-label={t("projectedAltitude")} type="text" inputMode="decimal" required value={altitude} onChange={event => {
             setAltitudeDraft(event.target.value); setError(null);
           }} onBlur={() => { try { validateAltitude(); setError(null); } catch (cause) { setError(cause instanceof Error ? cause.message : "Altitude invalide."); } }} className="mt-1 min-h-11 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base" /></label>
           {altitudeDraft !== null && <p className="col-span-2 text-xs">{t("editingAltitude")}</p>}
           <p className="col-span-2 text-xs">{t("extraEquipment")}</p>
-          {dossier && moroccoDefaultGasConsumption(dossier.balloon) !== undefined && <p className="col-span-2 text-xs">{t("gasProposed")}</p>}
+          {dossier && moroccoDefaultGasConsumption(dossier.balloon) !== undefined && <p className="col-span-2 text-xs">{massText(t("gasProposed"))}</p>}
           <div aria-live="polite" className="col-span-2 rounded-lg border p-3 text-xs">
             <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
-              <dt>{t("takeoffMass")}</dt><dd>{preview?.load.plannedMassKg == null ? t("notAvailable") : `${preview.load.plannedMassKg.toLocaleString(locale)} kg`}</dd>
-              <dt>{t("gas")}</dt><dd>{loading.expectedGasConsumptionKg !== undefined && Number.isFinite(loading.expectedGasConsumptionKg) ? `${loading.expectedGasConsumptionKg.toLocaleString(locale)} kg` : t("unspecified")}</dd>
-              <dt>{t("estimatedLandingMass")}</dt><dd>{landingPreview?.landingKg === null || landingPreview?.landingKg === undefined ? t("notAvailable") : `${landingPreview.landingKg.toLocaleString(locale)} kg`}</dd>
+              <dt>{t("takeoffMass")}</dt><dd>{preview?.load.plannedMassKg == null ? t("notAvailable") : mass(preview.load.plannedMassKg)}</dd>
+              <dt>{t("gas")}</dt><dd>{loading.expectedGasConsumptionKg !== undefined && Number.isFinite(loading.expectedGasConsumptionKg) ? mass(loading.expectedGasConsumptionKg) : t("unspecified")}</dd>
+              <dt>{t("estimatedLandingMass")}</dt><dd>{landingPreview?.landingKg === null || landingPreview?.landingKg === undefined ? t("notAvailable") : mass(landingPreview.landingKg)}</dd>
             </dl>
-            {landingPreview && <p className="mt-2">{present(landingPreview.notice)}</p>}
-            <p className="mt-2">{minimum?.kg == null ? t("checkMinimum") : `${t("manufacturerMinimum")} ${minimum.kg.toLocaleString(locale)} kg`}</p>
+            {landingPreview && <p className="mt-2">{massText(present(landingPreview.notice))}</p>}
+            <p className="mt-2">{minimum?.kg == null ? t("checkMinimum") : `${t("manufacturerMinimum")} ${mass(minimum.kg)}`}</p>
           </div>
         </div>
         <div className="grid gap-3 lg:grid-cols-2">
@@ -121,8 +125,7 @@ export default function MoroccoPassengerDialog({ reference, onCancel, onExport, 
             <div className="grid grid-cols-2 gap-2">
               {([ ["lastName", "Nom"], ["firstName", "Prénom"], ["nationality", "Nationalité"] ] as const).map(([key, label]) => <label key={key} className={`min-w-0 text-xs ${key === "nationality" ? "col-span-2" : ""}`}>{present(label)}<input autoFocus={index === 0 && key === "lastName"} type="text" autoComplete="off" value={row[key]} onChange={event => update(index, { [key]: event.target.value })} className="mt-1 min-h-11 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base" /></label>)}
               <label className="min-w-0 text-xs">{t("sex")}<select value={row.sex} onChange={event => update(index, { sex: event.target.value as MoroccoPassengerSex })} className="mt-1 min-h-11 w-full rounded-lg border bg-[var(--bc-surface)] px-2 text-base"><option value="">—</option>{["H", "F", "E"].map(sex => <option key={sex}>{sex}</option>)}</select></label>
-              <div className="min-w-0 text-xs"><label>{t("weight")}<input type="text" inputMode="decimal" aria-invalid={row.customWeightKg !== undefined && (!Number.isFinite(row.customWeightKg) || row.customWeightKg <= 0)} value={weightDrafts[index] ?? (weight(row) === null ? "" : String(weight(row)))} onChange={event => {
-                const raw = event.target.value;
+              <div className="min-w-0 text-xs"><label>{massText(t("weight"))}<MassInput type="text" inputMode="decimal" aria-invalid={row.customWeightKg !== undefined && (!Number.isFinite(row.customWeightKg) || row.customWeightKg <= 0)} valueKg={weightDrafts[index] ?? (weight(row) === null ? "" : String(weight(row)))} onChangeKg={raw => {
                 setWeightDrafts(current => ({ ...current, [index]: raw }));
                 const normalized = raw.trim().replace(",", ".");
                 update(index, { customWeightKg: /^\d+(?:\.\d*)?$/.test(normalized) ? Number(normalized) : NaN });
@@ -136,10 +139,10 @@ export default function MoroccoPassengerDialog({ reference, onCancel, onExport, 
         </div>
       </div>
       <footer className="shrink-0 border-t px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-3">
-        <p aria-live="polite" className="text-sm font-semibold">{t(formats.one(count) ? "passengerOne" : "passengerOther", { count })} · {summary === null ? t("checkWeight") : t("passengerWeight", { weight: summary.passengersKg.toLocaleString(locale) })}</p>
+        <p aria-live="polite" className="text-sm font-semibold">{t(formats.one(count) ? "passengerOne" : "passengerOther", { count })} · {summary === null ? t("checkWeight") : massText(t("passengerWeight", { weight: massUnit === "kg" ? summary.passengersKg.toLocaleString(locale) : summary.passengersKg }))}</p>
         <p className="mt-1 text-xs">{t("savedDraft")}</p>
         {!draftSaved && <p role="status" className="mt-1 text-xs">{t("draftError")}</p>}
-        {(error || validationError) && <p role="alert" className="mt-2 text-sm text-red-600">{present(error || validationError || "")}</p>}
+        {(error || validationError) && <p role="alert" className="mt-2 text-sm text-red-600">{massText(present(error || validationError || ""))}</p>}
         <button type="submit" className="mt-3 min-h-12 w-full rounded-xl bg-[var(--bc-accent)] px-4 font-semibold text-[var(--bc-accent-foreground)]">{t("exportMorocco")}</button>
       </footer>
     </form>

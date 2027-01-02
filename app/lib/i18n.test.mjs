@@ -247,7 +247,7 @@ test("Les états de Prépa sont traduits à l’affichage et les unités et code
   assert.equal(presentAltitude("500 ft AGL", en), "500 ft AGL");
   assert.equal(presentAltitude("SFC", en), "SFC");
   assert.equal(presentLabel("Passager 3 : données invalides.", en), "Passenger 3: invalid details.");
-  assert.equal(presentLabel("Gaz prévu supérieur à la masse totale des cylindres.", en), "Expected gas consumption exceeds the total mass of the cylinders.");
+  assert.equal(presentLabel("Gaz prévu supérieur à la masse totale des cylindres.", en), "Expected fuel consumption exceeds the total mass of the fuel cylinders.");
   assert.equal(presentLabel("Aérodrome de Lille-Marcq", en), "Aérodrome de Lille-Marcq");
   assert.equal(presentLoad("Masse au décollage inférieure au minimum TOM de 600 kg.", en), "Take-off mass below the minimum TOM of 600 kg.");
   assert.match(presentFreshness("Émis le 2026-12-30 12:00 UTC · âge 90 min · METAR périmé (90 min ou plus)", en), /METAR at least 90 minutes old.*BC/);
@@ -285,7 +285,7 @@ test("Les contrôles de carte changent de langue sans recréer la carte", () => 
 test("Profil, documents, qualifications et synchronisation conservent leurs données métier", () => {
   const t = translator("en-GB", "phase");
   assert.equal(t("deleteDoc", { title: "Carnet F-HBC" }), "Delete this document?\n\n‘Carnet F-HBC’ will be removed from the balloon’s folder.");
-  assert.equal(t("cylinderOther", { count: 2 }), "2 cylinders");
+  assert.equal(t("cylinderOther", { count: 2 }), "2 fuel cylinders");
   assert.equal(t("fullMass", { name: "T1" }), "Mass of T1 when full");
   assert.equal(t("equippedMass"), "Equipped balloon mass");
   assert.equal(t("freeHotAir"), "Free hot-air balloon");
@@ -346,4 +346,20 @@ test("Seuls les libellés de repli des routes automatiques sont traduits", () =>
   assert.match(source("../components/journal/JournalFlightTitle.tsx"), /customized \? title : presentRoute\(title\)/);
   assert.match(source("../components/journal/JournalFlightList.tsx"), /customTitle \?\? presentRoute/);
   assert.match(source("../components/journal/OfficialAscensionForm.tsx"), /value="Libre à gaz">\{t\("gasBalloon"\)\}/);
+});
+
+test("Terminologie des charges et catégories de ballon", () => {
+  const t = translator("en-GB", "phase");
+  assert.equal(t("hotAirType"), "Hot-air balloon");
+  assert.equal(t("gasType"), "Gas balloon");
+  assert.equal(t("fullCylinders"), "Full fuel cylinders");
+  assert.equal(t("gas"), "Fuel consumption");
+  assert.equal(t("margin"), "Remaining load margin");
+  assert.equal(t("curve"), "Loading chart:");
+  assert.equal(t("standardFlight"), "Free flight");
+  assert.equal(t("tethered"), "Tethered flight");
+  assert.match(t("equipmentMissing"), /burner frame and burner/);
+  const form = source("../components/balloons/BalloonForm.tsx");
+  assert.match(form, /value="Libre à air chaud">\{t\("hotAirType"\)\}/);
+  assert.match(form, /value="Libre à gaz">\{t\("gasType"\)\}/);
 });

@@ -17,7 +17,8 @@ import {
   nauticalMilesToKilometres,
   preserveOfficialAviationUnit,
 } from "./unitPreferences.ts";
-import { loadUnitPreferences, saveUnitPreferences } from "./unitPreferencesStorage.ts";
+import { massInUnit, kilogramsFromInput, massInputValue, formatMass, presentMassText } from "./massPresentation.ts";
+import { loadUnitPreferences, saveUnitPreferences, normalizeUnitPreferences } from "./unitPreferencesStorage.ts";
 
 const user = (id) => ({ id, email: `${id}@example.com`, firstName: "", lastName: "" });
 function storage() { const values = new Map(); return { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) }; }
@@ -32,8 +33,8 @@ test("les valeurs par défaut conservent les unités françaises actuelles", () 
 test("les unités météo et instruments restent indépendantes et persistantes", () => {
   globalThis.localStorage = storage();
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("pilot") });
-  saveUnitPreferences({ weather: { windSpeedUnit: "kt", temperatureUnit: "°F" }, flightInstruments: { speedUnit: "km/h", altitudeUnit: "ft", distanceUnit: "NM" } });
-  assert.deepEqual(loadUnitPreferences(), { weather: { windSpeedUnit: "kt", temperatureUnit: "°F" }, flightInstruments: { speedUnit: "km/h", altitudeUnit: "ft", distanceUnit: "NM" } });
+  saveUnitPreferences({ massUnit: "lb", weather: { windSpeedUnit: "kt", temperatureUnit: "°F" }, flightInstruments: { speedUnit: "km/h", altitudeUnit: "ft", distanceUnit: "NM" } });
+  assert.deepEqual(loadUnitPreferences(), { massUnit: "lb", weather: { windSpeedUnit: "kt", temperatureUnit: "°F" }, flightInstruments: { speedUnit: "km/h", altitudeUnit: "ft", distanceUnit: "NM" } });
   delete globalThis.localStorage;
 });
 
@@ -73,4 +74,34 @@ test("les conventions aéronautiques officielles restent hors des préférences 
   assert.equal(preserveOfficialAviationUnit("1500 ft → FL65"), "1500 ft → FL65");
   const settings = readFileSync(new URL("../more/settings/units/page.tsx", import.meta.url), "utf8");
   assert.match(settings, /t\("originalUnits"\)/);
+});
+
+test("Les anciennes préférences et les unités inconnues restent en kg", () => {
+  assert.equal(normalizeUnitPreferences({}).massUnit, "kg");
+  assert.equal(normalizeUnitPreferences({ massUnit: "invalid" }).massUnit, "kg");
+  assert.equal(normalizeUnitPreferences({ massUnit: "lb" }).massUnit, "lb");
+  assert.equal(DEFAULT_UNIT_PREFERENCES.massUnit, "kg");
+});
+
+test("Masse : conversion exacte des saisies, arrondi réservé à la présentation", () => {
+  assert.equal(kilogramsFromInput("1", "lb"), "0.45359237");
+  assert.equal(Number(kilogramsFromInput("2,5", "lb")), 2.5 * 0.45359237);
+  assert.equal(kilogramsFromInput("12,5", "kg"), "12,5");
+  assert.equal(kilogramsFromInput("", "lb"), "");
+  assert.equal(massInputValue("", "lb"), "");
+  assert.equal(massInputValue("0.45359237", "lb"), "1");
+  assert.equal(formatMass(100, "lb", "en-GB"), "220.46 lb");
+  assert.equal(formatMass(100, "lb", "fr-FR"), "220,46 lb");
+  assert.equal(presentMassText("MTOM 952 kg", "lb", "en-GB"), "MTOM 2,098.8 lb");
+  assert.equal(presentMassText("MTOM 952 kg", "kg", "en-GB"), "MTOM 952 kg");
+  for (const limit of [476, 952, 1247, 1999, 2494]) {
+    for (const delta of [-0.001, 0, 0.001]) {
+      const kg = limit + delta;
+      const pounds = massInUnit(kg, "lb");
+      const restored = Number(kilogramsFromInput(String(pounds), "lb"));
+      assert.ok(Math.abs(restored - kg) < 1e-10);
+      if (delta !== 0) assert.equal(Math.sign(restored - limit), Math.sign(delta));
+    }
+  }
+  assert.notEqual(formatMass(0.001, "lb", "en-GB"), "0 lb");
 });

@@ -26,6 +26,9 @@ export default function UnitsPage() {
       <Segmented label={t("altitude")} value={units.flightInstruments.altitudeUnit} options={["m", "ft"]} onChange={(altitudeUnit) => units.updateUnitPreferences({ flightInstruments: { ...units.flightInstruments, altitudeUnit } })} />
       <Segmented label={t("logDistance")} value={units.flightInstruments.distanceUnit} options={["km", "NM"]} onChange={(distanceUnit) => units.updateUnitPreferences({ flightInstruments: { ...units.flightInstruments, distanceUnit } })} />
     </section>
+    <section className={styles.unitSection}><h2>{t("balloonMasses")}</h2>
+      <Segmented label={t("massUnit")} value={units.massUnit} options={["kg", "lb"]} onChange={(massUnit) => units.updateUnitPreferences({ massUnit })} />
+    </section>
     <p className={styles.note}>{t("originalUnits")}</p>
   </div><NavigationBar activeItem="Plus" /></main>;
 }
