@@ -2024,6 +2024,7 @@ export const phaseenGB = {
   confirmManufacturer: "Check the manufacturer’s value",
   confirmEntered: "Check the entered value",
   modelMtow: "Model MTOW",
+  confirmDeviceZone: "Departure time zone unknown. Confirm the device time zone for this departure",
   deviceZone: "Device time zone",
   departureZone: "Time zone",
   ambiguousTime: "Non-existent or ambiguous time, or invalid date. Check the departure date and time.",

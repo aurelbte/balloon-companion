@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clockParts, formatClock, toCivilTime } from "./clock.ts";
+import { confirmedDepartureZone, clockParts, formatClock, toCivilTime } from "./clock.ts";
 import { civilDateTimeToIso } from "./timeZone.ts";
 
 test("minuit, midi et retour à la saisie civile 24 h", () => {
@@ -26,4 +26,12 @@ test("Prépa : date UTC, heure inexistante et heure répétée selon le fuseau d
   assert.equal(paris("2027-10-31", "02:30"), null);
   assert.equal(paris("2027-10-31", "03:30"), "2027-10-31T02:30:00.000Z");
   assert.equal(civilDateTimeToIso("2027-10-31", "02:30", "Europe/London"), "2027-10-31T02:30:00.000Z");
+});
+
+test("Prépa : le fuseau du site prévaut, le fuseau de l’appareil exige un accord explicite", () => {
+  const device = "Europe/Paris";
+  assert.equal(confirmedDepartureZone(undefined, device, null), undefined);
+  assert.equal(confirmedDepartureZone(undefined, device, "Europe/London"), undefined);
+  assert.equal(confirmedDepartureZone(undefined, device, device), device);
+  assert.equal(confirmedDepartureZone("Africa/Casablanca", device, device), "Africa/Casablanca");
 });
