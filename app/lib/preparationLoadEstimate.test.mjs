@@ -216,10 +216,10 @@ test("map exposes the warning next to values/refusal, and excludes estimates fro
   assert.match(source, /const candidateLoadResult = !loadEstimate && loadResult.status === "AVAILABLE"/);
   assert.match(source, /const displayedMargin = !loadEstimate && loadResult.status === "AVAILABLE"/);
   const panel = source.slice(source.indexOf('{loadEstimate ? <div className="mt-3 text-sm">'), source.indexOf('</div> : <p className="mt-3 text-sm">'));
-  assert.ok(panel.indexOf("{loadEstimate.warning}") < panel.indexOf('loadEstimate.kind === "VALUES"'));
-  assert.match(panel, /Configuration et justificatifs individuels non validés/);
-  assert.match(panel, /Estimation refusée : \{loadEstimate.reason\}/);
-  assert.match(panel, /value.toLocaleString\("fr-FR".*\{unit\}/);
+  assert.ok(panel.indexOf("{loadCopy(loadEstimate.warning)}") < panel.indexOf('loadEstimate.kind === "VALUES"'));
+  assert.match(panel, /t\("notValidated"\)/);
+  assert.match(panel, /t\("estimateDeclined"\)\} \{loadCopy\(loadEstimate.reason\)\}/);
+  assert.match(panel, /unit === "kg" \? mass\(value\) : value.toLocaleString\(locale.*\+ unit/);
   assert.doesNotMatch(panel, /marginKg|permittedTotalMassKg|availableOccupantsCapacityKg|Charge disponible/);
   assert.equal(PREPARATION_LOAD_ESTIMATE_WARNING.includes("ne pas utiliser pour déterminer la charge admissible"), true);
 });

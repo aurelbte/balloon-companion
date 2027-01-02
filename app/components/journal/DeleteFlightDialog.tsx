@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useEffect, useRef } from "react";
 type DeleteFlightDialogProps = {
   flightName: string;
@@ -20,6 +21,7 @@ export default function DeleteFlightDialog({
   onCancel,
   onConfirm,
 }: DeleteFlightDialogProps) {
+  const { phase: t, label } = useLanguage();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
@@ -46,18 +48,18 @@ export default function DeleteFlightDialog({
       }}
     >
       <h2 id="delete-flight-title" className="text-xl font-semibold tracking-tight">
-        Supprimer {entityLabel === "ascension" ? "cette ascension" : "ce vol"} ?
+        {t(entityLabel === "ascension" ? "deleteAscent" : "deleteFlight")}
       </h2>
       <p
         id="delete-flight-description"
         className="mt-2 text-sm leading-relaxed text-[var(--bc-text-secondary)]"
       >
-        <span className="sr-only">Élément concerné : {flightName}. </span>
-        {entityLabel === "ascension" ? "Cette ascension sera retirée de votre Carnet." : "Ce vol et sa trace seront supprimés du Journal."}
-        {entityLabel === "ascension" && linkedAscension && " Le vol enregistré et sa trace resteront dans le Journal."}
-        {entityLabel === "vol" && linkedAscension && " Une ascension officielle est liée : choisissez explicitement de la conserver ou de la supprimer."}
+        <span className="sr-only">{t("affected")} {flightName}. </span>
+        {entityLabel === "ascension" ? t("entryRemoved") : t("flightRemoved")}
+        {entityLabel === "ascension" && linkedAscension && " " + t("flightRetained")}
+        {entityLabel === "vol" && linkedAscension && " " + t("linkedEntry")}
       </p>
-      {error && <p role="alert" className="mt-2 text-sm text-[var(--bc-danger)]">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-[var(--bc-danger)]">{label(error)}</p>}
       <div className={`mt-5 grid gap-2 ${linkedAscension && entityLabel === "vol" ? "grid-cols-1" : "grid-cols-2"}`}>
         <button
           ref={cancelRef}
@@ -65,21 +67,21 @@ export default function DeleteFlightDialog({
           onClick={onCancel}
           className="min-h-12 rounded-full border border-[var(--bc-border)] bg-[var(--bc-surface)] px-4 text-sm font-semibold"
         >
-          Annuler
+          {t("cancel")}
         </button>
         {linkedAscension && entityLabel === "vol" && <button
           type="button"
           onClick={() => onConfirm(false)}
           className="min-h-12 rounded-full border border-[var(--bc-border)] bg-[var(--bc-surface)] px-4 text-sm font-semibold"
         >
-          Supprimer le vol uniquement
+          {t("deleteOnly")}
         </button>}
         <button
           type="button"
           onClick={() => onConfirm(linkedAscension)}
           className="min-h-12 rounded-full bg-[color-mix(in_srgb,var(--bc-danger)_72%,var(--bc-surface))] px-4 text-sm font-semibold text-white"
         >
-          {linkedAscension && entityLabel === "vol" ? "Supprimer le vol et l’ascension" : "Supprimer"}
+          {linkedAscension && entityLabel === "vol" ? t("deleteBoth") : t("delete")}
         </button>
       </div>
     </dialog>

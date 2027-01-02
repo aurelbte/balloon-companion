@@ -6,10 +6,7 @@ const entrySource = readFileSync(new URL("../../auth/page.tsx", import.meta.url)
 
 test("l'écran Auth affiche le contenu et les trois actions", () => {
   assert.match(entrySource, /Balloon Companion/);
-  assert.match(entrySource, /Construit par un pilote, pour des pilotes\./);
-  assert.match(entrySource, /Créer un compte/);
-  assert.match(entrySource, /Se connecter/);
-  assert.match(entrySource, /Mot de passe oublié/);
+  for (const key of ["tagline", "signUp", "signIn", "forgot"]) assert.ok(entrySource.includes(`authText("${key}")`));
 });
 
 test("aucune entrée sans compte sur la page Auth", () => {

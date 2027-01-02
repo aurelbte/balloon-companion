@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useEffect, useRef } from "react";
 
 interface ActiveFlightNavigationDialogProps {
@@ -15,6 +16,7 @@ export default function ActiveFlightNavigationDialog({
   onContinue,
   onFinalize,
 }: ActiveFlightNavigationDialogProps) {
+  const { phase: t } = useLanguage();
   const dialogRef = useRef<HTMLDivElement>(null);
   const stayButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -77,7 +79,7 @@ export default function ActiveFlightNavigationDialog({
           id="active-flight-navigation-title"
           style={{ fontSize: "24px", fontWeight: 950 }}
         >
-          Vol en cours
+          {t("flightInProgress")}
         </h2>
         <p
           style={{
@@ -87,9 +89,7 @@ export default function ActiveFlightNavigationDialog({
             lineHeight: 1.45,
           }}
         >
-          L’enregistrement continuera pendant que Balloon Companion reste
-          active. Sur iPhone, garder l’application au premier plan et l’écran
-          allumé pour assurer le meilleur suivi possible.
+          {t("recordingNote")}
         </p>
         <div style={{ display: "grid", gap: "10px", marginTop: "20px" }}>
           <button
@@ -104,7 +104,7 @@ export default function ActiveFlightNavigationDialog({
               color: "var(--bc-text-primary)",
             }}
           >
-            RESTER SUR LE VOL
+            {t("stayFlight")}
           </button>
           <button
             type="button"
@@ -117,7 +117,7 @@ export default function ActiveFlightNavigationDialog({
               color: "var(--bc-accent-foreground)",
             }}
           >
-            QUITTER ET CONTINUER
+            {t("leaveFlight")}
           </button>
           <button
             type="button"
@@ -130,7 +130,7 @@ export default function ActiveFlightNavigationDialog({
               color: "var(--bc-danger)",
             }}
           >
-            ARRÊTER ET ENREGISTRER
+            {t("stopSave")}
           </button>
         </div>
       </section>

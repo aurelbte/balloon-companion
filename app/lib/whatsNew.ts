@@ -1,6 +1,12 @@
 // Ajouter chaque nouvelle publication en tête de liste.
 export const releases = [
   {
+    id: "english-uk",
+    date: "2027-01-02",
+    title: "Balloon Companion est disponible en anglais",
+    text: "Dans Plus, ouvrez Réglages puis Langue pour choisir English (UK). Vous pouvez aussi choisir la langue avant de vous connecter. Le changement est immédiat et vos unités restent inchangées. Dans Réglages → Unités, vous pouvez aussi choisir les kilogrammes (kg) ou les livres (lb) pour saisir et afficher les masses.",
+  },
+  {
     id: "airspaces-daily",
     date: "2027-01-01",
     title: "Vos espaces aériens actualisés automatiquement",
@@ -66,4 +72,4 @@ export const releases = [
     title: "Des espaces aériens dans 47 pays",
     text: "La couverture s’étend à 47 pays, dont la France, la Belgique, le Royaume-Uni et le Maroc. Consultez les espaces aériens sur la carte de Prépa ou de Vol.",
   },
-];
+] as const;

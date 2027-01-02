@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "../../contexts/LanguageContext";
 import { catalogModelDisplayName } from "../../lib/balloonCatalog";
 
 import { Balloon, ChevronDown } from "lucide-react";
@@ -19,6 +20,7 @@ export default function BalloonSelector({
   onChange,
   onAddBalloon,
 }: BalloonSelectorProps) {
+  const { phase: t } = useLanguage();
   const selected = balloons.find(
     (balloon) => balloon.id === selectedBalloonId,
   );
@@ -39,7 +41,7 @@ export default function BalloonSelector({
         className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em]"
         style={{ color: "var(--bc-color-text-muted)" }}
       >
-        Ballon
+        {t("balloon")}
       </h2>
 
       {balloons.length > 0 ? (
@@ -53,7 +55,7 @@ export default function BalloonSelector({
           <Balloon size={20} style={{ color: "var(--bc-accent)" }} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-base font-semibold">
-              {selected?.registration || "Non renseigné"}
+              {selected?.registration || t("unspecified")}
             </span>
             <span
               className="mt-0.5 block truncate text-xs"
@@ -61,7 +63,7 @@ export default function BalloonSelector({
             >
               {selected
                 ? `${selected.manufacturer} ${catalogModelDisplayName(selected.manufacturer, selected.model)}`
-                : "Sélection facultative"}
+                : t("optionalSelection")}
             </span>
           </span>
           <ChevronDown
@@ -72,9 +74,9 @@ export default function BalloonSelector({
             value={selectedBalloonId}
             onChange={(event) => onChange(event.target.value)}
             className="absolute inset-0 cursor-pointer opacity-0"
-            aria-label="Choisir un ballon"
+            aria-label={t("chooseBalloon")}
           >
-            <option value="">Non renseigné</option>
+            <option value="">{t("unspecified")}</option>
             {balloons.map((balloon) => (
               <option key={balloon.id} value={balloon.id}>
                 {balloon.registration} — {balloon.manufacturer} {catalogModelDisplayName(balloon.manufacturer, balloon.model)}
@@ -84,7 +86,7 @@ export default function BalloonSelector({
         </label>
       ) : (
         <div>
-          <p className="text-base font-semibold">Non renseigné</p>
+          <p className="text-base font-semibold">{t("unspecified")}</p>
           {onAddBalloon && (
             <button
               type="button"
@@ -92,7 +94,7 @@ export default function BalloonSelector({
               className="mt-2 text-sm font-semibold"
               style={{ color: "var(--bc-accent)" }}
             >
-              Ajouter un ballon
+              {t("addBalloon")}
             </button>
           )}
         </div>

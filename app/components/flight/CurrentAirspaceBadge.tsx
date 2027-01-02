@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import {
   type AirspaceBadgePresentation,
 } from "../../lib/flightContext";
@@ -33,7 +34,11 @@ export default function CurrentAirspaceBadge({
   onOpenCurrentAirspace,
 }: CurrentAirspaceBadgeProps) {
   const tone = TONE_STYLES[presentation.tone];
+  const { language, label: translate, phase: t } = useLanguage();
   const label = presentation.label.replace(/ · \?$/, "");
+  const ariaLabel = presentation.interactive && language === "en-GB"
+    ? presentation.ariaLabel.replace("Présence horizontale détectée, position verticale non confirmée", t("uncertainVertical"))
+    : translate(presentation.ariaLabel);
 
   return (
     <div
@@ -54,7 +59,7 @@ export default function CurrentAirspaceBadge({
       {presentation.interactive ? (
         <Chip
           onClick={onOpenCurrentAirspace}
-          aria-label={presentation.ariaLabel}
+          aria-label={ariaLabel}
           style={{
             maxWidth: "min(82vw, 440px)",
             overflow: "hidden",
@@ -65,12 +70,12 @@ export default function CurrentAirspaceBadge({
             whiteSpace: "nowrap",
           }}
         >
-          {label}
+          {presentation.interactive ? label : translate(label)}
         </Chip>
       ) : (
         <div
           className="bc-chip"
-          aria-label={presentation.ariaLabel}
+          aria-label={ariaLabel}
           style={{
             maxWidth: "min(82vw, 440px)",
             overflow: "hidden",
@@ -82,7 +87,7 @@ export default function CurrentAirspaceBadge({
             whiteSpace: "nowrap",
           }}
         >
-          {label}
+          {presentation.interactive ? label : translate(label)}
         </div>
       )}
     </div>

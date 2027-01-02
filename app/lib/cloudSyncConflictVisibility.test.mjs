@@ -27,14 +27,14 @@ test("chaque source CONFLICT de C1 produit au moins un détail agrégé", async 
 
 test("l'UI explique les orphelins, les erreurs de lecture et réserve les actions sûres", () => {
   const page = readFileSync(new URL("../more/cloud-sync/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /Impossible de lire les détails du conflit/);
-  assert.match(page, /Conflit local incomplet/);
-  assert.match(page, /Diagnostic de conflit sans mutation associée/);
+  assert.match(page, /t\("conflictRead"\)/);
+  assert.match(page, /t\("conflictIncomplete"\)/);
+  assert.match(page, /t\("conflictDiagnostic"\)/);
   assert.match(page, /issue\.resolution === "REVISION"/);
   assert.match(page, /issue\.resolution === "DUPLICATE_REGISTRATION"/);
-  assert.match(page, /Immatriculation déjà utilisée/);
-  assert.match(page, /Modifier le ballon concerné/);
-  assert.match(page, /Aucune résolution automatique sûre/);
+  assert.match(page, /t\("duplicateReg"\)/);
+  assert.match(page, /t\("editAffected"\)/);
+  assert.match(page, /t\("noSafeResolution"\)/);
 });
 
 test("une inspection rejetée après ses retries quitte obligatoirement checking", () => {

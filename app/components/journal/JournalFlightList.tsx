@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import {
   useEffect,
   useMemo,
@@ -93,6 +94,7 @@ function FlightActionMenu({
   onEdit,
   onDelete,
 }: FlightActionMenuProps) {
+  const { phase: t } = useLanguage();
   const menuRef = useRef<HTMLDivElement>(null);
   const firstActionRef = useRef<HTMLButtonElement>(null);
 
@@ -117,13 +119,13 @@ function FlightActionMenu({
       ref={menuRef}
       className={styles.flightActionMenu}
       role="menu"
-      aria-label={`Actions pour ${flightName}`}
+      aria-label={t("flightActions", { name: flightName })}
     >
       <button ref={firstActionRef} type="button" role="menuitem" onClick={onEdit}>
-        <Pencil size={16} aria-hidden="true" /> Modifier
+        <Pencil size={16} aria-hidden="true" /> {t("edit")}
       </button>
       <button type="button" role="menuitem" onClick={onDelete}>
-        <Trash2 size={16} aria-hidden="true" /> Supprimer
+        <Trash2 size={16} aria-hidden="true" /> {t("delete")}
       </button>
     </div>
   );
@@ -154,6 +156,7 @@ function InteractiveFlightCard({
   onEdit,
   onDelete,
 }: InteractiveFlightCardProps) {
+  const { phase: t, presentRoute } = useLanguage();
   const router = useRouter();
   const units = useUnitPreferences();
   const {
@@ -169,13 +172,13 @@ function InteractiveFlightCard({
 
   return (
     <article className={styles.flightCardShell} data-journal-flight-shell>
-      <div className={styles.flightSwipeActions} aria-hidden={!swipeOpen}><button type="button" tabIndex={swipeOpen ? 0 : -1} onClick={onEdit} aria-label={`Modifier le vol du ${flight.date}`}><Pencil size={18} />Modifier</button><button type="button" tabIndex={swipeOpen ? 0 : -1} onClick={onDelete} aria-label={`Supprimer le vol du ${flight.date}`}><Trash2 size={18} />Supprimer</button></div>
+      <div className={styles.flightSwipeActions} aria-hidden={!swipeOpen}><button type="button" tabIndex={swipeOpen ? 0 : -1} onClick={onEdit} aria-label={t("editDate", { date: flight.date })}><Pencil size={18} />{t("edit")}</button><button type="button" tabIndex={swipeOpen ? 0 : -1} onClick={onDelete} aria-label={t("deleteDate", { date: flight.date })}><Trash2 size={18} />{t("delete")}</button></div>
       <div
         ref={contentRef}
         role="link"
         tabIndex={0}
         className={`${styles.flightCard} ${menuOpen ? styles.flightCardSelected : ""}`}
-        aria-label={`Ouvrir le vol ${displayName}`}
+        aria-label={t("openFlight", { name: displayName })}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -192,22 +195,22 @@ function InteractiveFlightCard({
       >
         <div className={styles.flightCardHeader}>
           <p className={styles.flightDate}>{flight.date}</p>
-          <button type="button" className={styles.flightMoreButton} aria-label={`Actions pour le vol du ${flight.date}`} aria-haspopup="menu" aria-expanded={menuOpen} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onOpenMenu(event.currentTarget); }}><MoreHorizontal size={19} /></button>
+          <button type="button" className={styles.flightMoreButton} aria-label={t("actionsDate", { date: flight.date })} aria-haspopup="menu" aria-expanded={menuOpen} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onOpenMenu(event.currentTarget); }}><MoreHorizontal size={19} /></button>
         </div>
         <div className={styles.flightCardBody}>
           <div className={styles.flightCardInformation}>
           <h2 className={styles.flightRoute}>{displayName}</h2>
-          <p className={styles.flightTakeoffTime}>{customized ? buildFactualFlightLabel(flight) : `Décollage ${flight.takeoffTime}`}</p>
+          <p className={styles.flightTakeoffTime}>{customized ? presentRoute(buildFactualFlightLabel(flight)) : t("takeoffAt", { time: flight.takeoffTime })}</p>
           <div className={styles.flightMetrics}>
             <span>{flight.durationMinutes} min</span>
             <span>{formatFlightDistance(flight.distanceKm, units.flightInstruments.distanceUnit)}</span>
-            {"logbookStatus" in flight && <span className={styles.pendingLogbook}>{flight.logbookStatus === "CARNET_VALIDATED" ? "CARNET ✓" : flight.logbookStatus === "JOURNAL_ONLY" ? "JOURNAL" : "À VALIDER"}</span>}
+            {"logbookStatus" in flight && <span className={styles.pendingLogbook}>{flight.logbookStatus === "CARNET_VALIDATED" ? t("confirmed") : flight.logbookStatus === "JOURNAL_ONLY" ? t("journalUpper") : t("logPending")}</span>}
           </div>
           </div>
           <div className={styles.thumbnail}>
           <JournalTraceThumbnail
             flight={flight}
-            label={`Miniature de la trace ${automaticLabel(flight.departure)} vers ${automaticLabel(flight.arrival)}`}
+            label={t("thumb", { from: automaticLabel(flight.departure), to: automaticLabel(flight.arrival) })}
           />
           </div>
         </div>
@@ -225,6 +228,7 @@ function InteractiveFlightCard({
 }
 
 export default function JournalFlightList() {
+  const { phase: t, presentRoute } = useLanguage();
   const units = useUnitPreferences();
   const completionState = useFlightCompletionState();
   const [demoState, setDemoState] = useState<JournalDemoState>(EMPTY_STATE);
@@ -374,8 +378,8 @@ export default function JournalFlightList() {
             enterKeyHint="search"
             value={query}
             onChange={(event) => { setOpenSwipeFlightId(null); setQuery(event.target.value); }}
-            placeholder="Rechercher un vol..."
-            aria-label="Rechercher un vol"
+            placeholder={t("searchFlightHint")}
+            aria-label={t("searchFlight")}
             autoComplete="off"
           />
         </label>
@@ -387,35 +391,35 @@ export default function JournalFlightList() {
           aria-controls="journal-filters"
         >
           <SlidersHorizontal size={18} aria-hidden="true" />
-          <span>Filtres</span>
-          {filtersActive && <span className={styles.filterIndicator} aria-label="Filtres actifs" />}
+          <span>{t("filters")}</span>
+          {filtersActive && <span className={styles.filterIndicator} aria-label={t("activeFilters")} />}
         </button>
       </div>
 
       <div className={styles.journalSummary} aria-live="polite">
-        <p><strong>{visibleFlights.length}</strong><span>vol{visibleFlights.length > 1 ? "s" : ""}</span></p>
+        <p><strong>{visibleFlights.length}</strong><span>{t(visibleFlights.length > 1 ? "userFlights" : "userFlight")}</span></p>
         <p><strong>{Math.round(summary.minutes / 60)}</strong><span>h</span></p>
         <p><strong>{Math.round(units.flightInstruments.distanceUnit === "NM" ? kilometresToNauticalMiles(summary.distanceKm) : summary.distanceKm)}</strong><span>{units.flightInstruments.distanceUnit}</span></p>
       </div>
 
       {filtersOpen && (
-        <section id="journal-filters" className={styles.filterPanel} aria-label="Filtres des vols">
-          <label><span>Date</span><select value={dateFilter} onChange={(event) => { setOpenSwipeFlightId(null); setDateFilter(event.target.value as DateFilter); }}><option value="all">Toutes</option><option value="today">Aujourd’hui</option><option value="30-days">30 derniers jours</option><option value="this-year">Cette année</option><option value="year">Choisir une année</option><option value="date">Choisir une date</option></select></label>
-          {dateFilter === "year" && <label><span>Année</span><select value={selectedYear} onChange={(event) => { setOpenSwipeFlightId(null); setSelectedYear(event.target.value); }}><option value="">Sélectionner</option>{years.map((year) => <option key={year} value={year}>{year}</option>)}</select></label>}
-          {dateFilter === "date" && <label><span>Date précise</span><input type="date" value={selectedDate} onChange={(event) => { setOpenSwipeFlightId(null); setSelectedDate(event.target.value); }} /></label>}
-          <label><span>Terrain</span><select value={terrain} onChange={(event) => { setOpenSwipeFlightId(null); setTerrain(event.target.value); }}><option value="all">Tous</option><optgroup label="Départ">{departureTerrains.map((value) => <option key={`departure-${value}`} value={`departure:${value}`}>{value}</option>)}</optgroup><optgroup label="Arrivée">{arrivalTerrains.map((value) => <option key={`arrival-${value}`} value={`arrival:${value}`}>{value}</option>)}</optgroup></select></label>
-          <label><span>Ballon</span><select value={balloon} onChange={(event) => { setOpenSwipeFlightId(null); setBalloon(event.target.value); }}><option value="all">Tous</option>{balloons.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-          <label><span>Durée</span><select value={duration} onChange={(event) => { setOpenSwipeFlightId(null); setDuration(event.target.value as DurationFilter); }}><option value="all">Toutes</option><option value="under-45">&lt; 45 min</option><option value="45-to-60">45–60 min</option><option value="over-60">&gt; 60 min</option></select></label>
-          <label><span>Tri</span><select value={sortOrder} onChange={(event) => { setOpenSwipeFlightId(null); setSortOrder(event.target.value as SortOrder); }}><option value="recent">Plus récents</option><option value="oldest">Plus anciens</option><option value="duration">Durée la plus longue</option><option value="distance">Distance la plus longue</option></select></label>
-          <button type="button" onClick={resetFilters} disabled={!filtersActive} className={styles.resetFilters}>Réinitialiser</button>
+        <section id="journal-filters" className={styles.filterPanel} aria-label={t("flightFilters")}>
+          <label><span>{t("flightDate")}</span><select value={dateFilter} onChange={(event) => { setOpenSwipeFlightId(null); setDateFilter(event.target.value as DateFilter); }}><option value="all">{t("allF")}</option><option value="today">{t("today")}</option><option value="30-days">{t("last30")}</option><option value="this-year">{t("yearThis")}</option><option value="year">{t("selectYear")}</option><option value="date">{t("selectDate")}</option></select></label>
+          {dateFilter === "year" && <label><span>{t("year")}</span><select value={selectedYear} onChange={(event) => { setOpenSwipeFlightId(null); setSelectedYear(event.target.value); }}><option value="">{t("select")}</option>{years.map((year) => <option key={year} value={year}>{year}</option>)}</select></label>}
+          {dateFilter === "date" && <label><span>{t("specificDate")}</span><input type="date" value={selectedDate} onChange={(event) => { setOpenSwipeFlightId(null); setSelectedDate(event.target.value); }} /></label>}
+          <label><span>{t("site")}</span><select value={terrain} onChange={(event) => { setOpenSwipeFlightId(null); setTerrain(event.target.value); }}><option value="all">{t("allM")}</option><optgroup label={t("start")}>{departureTerrains.map((value) => <option key={`departure-${value}`} value={`departure:${value}`}>{value}</option>)}</optgroup><optgroup label={t("arrivalPlace")}>{arrivalTerrains.map((value) => <option key={`arrival-${value}`} value={`arrival:${value}`}>{value}</option>)}</optgroup></select></label>
+          <label><span>{t("balloon")}</span><select value={balloon} onChange={(event) => { setOpenSwipeFlightId(null); setBalloon(event.target.value); }}><option value="all">{t("allM")}</option>{balloons.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          <label><span>{t("duration")}</span><select value={duration} onChange={(event) => { setOpenSwipeFlightId(null); setDuration(event.target.value as DurationFilter); }}><option value="all">{t("allF")}</option><option value="under-45">&lt; 45 min</option><option value="45-to-60">45–60 min</option><option value="over-60">&gt; 60 min</option></select></label>
+          <label><span>{t("sort")}</span><select value={sortOrder} onChange={(event) => { setOpenSwipeFlightId(null); setSortOrder(event.target.value as SortOrder); }}><option value="recent">{t("newest")}</option><option value="oldest">{t("oldest")}</option><option value="duration">{t("longestDuration")}</option><option value="distance">{t("longestDistance")}</option></select></label>
+          <button type="button" onClick={resetFilters} disabled={!filtersActive} className={styles.resetFilters}>{t("logReset")}</button>
         </section>
       )}
 
-      <section className={styles.flightList} aria-label="Liste des vols">
+      <section className={styles.flightList} aria-label={t("flightList")}>
         {visibleFlights.length > 0 ? (
           visibleFlights.map((flight) => {
             const customTitle = demoState.customNames[flight.id] ?? flight.customTitle;
-            const displayName = customTitle ?? getJournalFlightDisplayTitle(flight);
+            const displayName = customTitle ?? presentRoute(getJournalFlightDisplayTitle(flight));
             return (
               <InteractiveFlightCard
                 key={flight.id}
@@ -452,7 +456,7 @@ export default function JournalFlightList() {
           })
         ) : (
           <p className={styles.emptyState}>
-            {query || filtersActive ? "Aucun vol trouvé" : "Aucun vol enregistré"}
+            {query || filtersActive ? t("noneFound") : t("noneSaved")}
           </p>
         )}
       </section>
@@ -501,7 +505,7 @@ export default function JournalFlightList() {
                 await deleteRecordedJournalFlight(pendingDelete.id, removeLinkedAscension);
               }
             } catch {
-              window.alert("Le vol et sa trace n’ont pas pu être supprimés.");
+              window.alert(t("flightDeleteFailed"));
               return;
             }
             const nextState = {
@@ -516,8 +520,8 @@ export default function JournalFlightList() {
         />
       )}
 
-      <p role="status" aria-live="polite" className={`${styles.toast} ${toastVisible ? styles.toastVisible : ""}`}>Vol supprimé</p>
-      {!storageReady && <span className="sr-only">Chargement du journal</span>}
+      <p role="status" aria-live="polite" className={`${styles.toast} ${toastVisible ? styles.toastVisible : ""}`}>{t("flightDeleted")}</p>
+      {!storageReady && <span className="sr-only">{t("loadingJournal")}</span>}
     </>
   );
 }

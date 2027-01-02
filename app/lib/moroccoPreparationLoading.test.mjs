@@ -102,13 +102,27 @@ test('canonical altitude drives the existing constructor calculation and guard w
 });
 
 // Execute the real dialog handlers with persistent hooks and session storage, without browser/network dependencies.
-function harness(props) {
+import { translator, createFormats } from "./i18n/messages.ts";
+import * as massPresentation from "./massPresentation.ts";
+
+function harness(props, massUnit = "kg") {
   const slots=[];let cursor=0,effects=[];
   const react={useState(init){const i=cursor++;if(!(i in slots))slots[i]=typeof init==='function'?init():init;return[slots[i],v=>{slots[i]=typeof v==='function'?v(slots[i]):v;}];},
     useRef(v){const i=cursor++;return slots[i]??(slots[i]={current:v});},useId(){return 'dialog-title';},
     useEffect(fn,deps){const i=cursor++,old=slots[i];if(!old||deps.some((v,j)=>v!==old[j])){slots[i]=deps;effects.push(fn);}}};
-  const jsx=(type,props)=>({type,props});
+  const jsx=(type,props)=>type === "input" && props.onChangeKg
+    ? { type, props: { ...props, value: massPresentation.massInputValue(props.valueKg, massUnit),
+      onChange: event => props.onChangeKg(massPresentation.kilogramsFromInput(event.target.value, massUnit)) } }
+    : {type,props};
   const mocks={'react':react,'react-dom':{createPortal:v=>v},'react/jsx-runtime':{jsx,jsxs:jsx},
+    '../contexts/LanguageContext': { useLanguage: () => ({ phase: translator("fr", "phase"), label: value => value, formats: createFormats("fr"), locale: "fr-FR" }) },
+    '../lib/massPresentation': massPresentation,
+    '../hooks/useMassPresentation': { useMassPresentation: () => ({
+      massUnit,
+      mass: kg => massPresentation.formatMass(kg, massUnit, "fr-FR"),
+      massText: text => massPresentation.presentMassText(text, massUnit, "fr-FR"),
+    }) },
+    './MassInput': { default: "input" },
     '../lib/moroccoDossierReference':referenceModule,'../lib/moroccoPassengers':passengersModule,'../lib/moroccoDossierLoading':loadingModule,'../lib/moroccoMinimumLandingMass':minimumModule};
   const js=ts.transpileModule(readFileSync(new URL('../components/MoroccoPassengerDialog.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
   const exports={};new Function('require','exports',js)(id=>{assert.ok(id in mocks,id);return mocks[id];},exports);

@@ -23,7 +23,7 @@ test("Prépa et gestion partagent la recherche locale, le réseau de lieux exige
   assert.match(selector, /useTerrainSearch\(query, favoriteTerrains\)/);
   assert.doesNotMatch(selector + read("../hooks/useTerrainSearch.ts"), /searchPlace|createPlaceSearch|geocoding\/search|Rechercher un autre lieu/);
   assert.match(selector, /suggestions\.map/);
-  assert.match(selector, /aria-label="Utiliser ma position"/);
+  assert.match(selector, /aria-label=\{t\("usePosition"\)\}/);
   assert.match(selector, /terrain-search-feedback/);
   assert.match(page, /DATA_SCOPE_CHANGED_EVENT/);
   assert.match(page, /key=\{terrainScope\}/);

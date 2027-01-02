@@ -100,7 +100,7 @@ test("les contrôles vol et documents restent best-effort avant l'écriture rée
   const flight = readFileSync(new URL("../flight/page.tsx", import.meta.url), "utf8");
   const add = readFileSync(new URL("../more/profile/balloons/[id]/documents/new/page.tsx", import.meta.url), "utf8");
   const replace = readFileSync(new URL("../more/profile/balloons/[id]/documents/[documentId]/page.tsx", import.meta.url), "utf8");
-  assert.match(flight, /void refreshStorageEstimate\(\);[\s\S]*await startTracking/);
+  assert.match(flight, /void refreshStorageEstimate\(\);[\s\S]*await auth\.protectFlightStart\(\(\) => startTracking/);
   assert.doesNotMatch(flight, /await refreshStorageEstimate\(\)/);
   assert.match(add, /void refreshStorageEstimate\(\)[\s\S]*addDocument/);
   assert.match(replace, /void refreshStorageEstimate\(\)[\s\S]*replaceDocumentFile/);

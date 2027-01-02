@@ -13,13 +13,13 @@ const validDraft = {
 
 test("le formulaire de création rend les cinq champs et les actions", () => {
   const source = readFileSync(new URL("../../auth/sign-up/page.tsx", import.meta.url), "utf8");
-  for (const label of ["Prénom", "Nom", "Adresse e-mail", "Mot de passe", "Confirmation du mot de passe", "Créer mon compte", "J’ai déjà un compte"]) {
-    assert.match(source, new RegExp(label));
+  for (const key of ["firstName", "lastName", "email", "password", "confirmation", "create", "already"]) {
+    assert.ok(source.includes(`authText("${key}")`));
   }
   assert.match(source, /AUTH_SIGN_IN_ROUTE/);
   assert.match(source, /\/branding\/balloon-companion-logo-account\.png/);
   assert.match(source, /alt="Balloon Companion"/);
-  assert.match(source, /message: \$\{error\.message\}.*code:.*error\.code.*status:.*error\.status/);
+  assert.match(source, /message: error\.message.*code:.*error\.code.*status:.*error\.status/);
   assert.doesNotMatch(source, /fetch\s*\(|XMLHttpRequest|WebSocket|localStorage|sessionStorage|indexedDB|supabase/i);
 });
 

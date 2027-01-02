@@ -37,8 +37,8 @@ test("le contrôle Amis est entre vue élargie et Carte et les deux sens sont ex
   const panel = readFileSync(new URL("../components/flight/LiveSharingPanel.tsx", import.meta.url), "utf8");
   assert.ok(controls.indexOf("onFitProjection") < controls.indexOf("onToggleLiveSharing"));
   assert.ok(controls.lastIndexOf("onToggleLiveSharing") < controls.lastIndexOf("onToggleMapOptions"));
-  assert.match(panel, /Partager mon vol/);
-  assert.match(panel, /Arrêter mon partage/);
-  assert.match(panel, /Partage son vol avec moi/);
-  assert.match(panel, /Aucun ami disponible/);
+  assert.match(panel, /t\("shareFlight"\)/);
+  assert.match(panel, /t\("stopSharing"\)/);
+  assert.match(panel, /t\("sharingWithMe"\)/);
+  assert.match(panel, /t\("noFriends"\)/);
 });

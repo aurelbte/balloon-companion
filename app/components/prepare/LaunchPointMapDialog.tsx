@@ -1,5 +1,7 @@
 "use client";
 
+import { localiseMapControls } from "../../lib/i18n/mapControls";
+import { useLanguage } from "../../contexts/LanguageContext";
 import { PowerLineInformation, PowerLineWarning } from "../PowerLineInformation";
 
 import { useEffect, useRef, useState } from "react";
@@ -36,10 +38,11 @@ export default function LaunchPointMapDialog({
   onConfirm,
   allowBaseMapSelection = false,
   weatherSelection = false,
-  title = "Point de décollage",
-  instruction = "Touchez la carte ou déplacez le marqueur",
-  confirmLabel = "Valider ce point",
+  title,
+  instruction,
+  confirmLabel,
 }: LaunchPointMapDialogProps) {
+  const { phase: t, language } = useLanguage();
   const mapTilerKey = allowBaseMapSelection ? (process.env.NEXT_PUBLIC_MAPTILER_KEY?.trim() ?? "") : "";
   const [chosen, setChosen] = useState(!weatherSelection);
   const [showPowerLines, setShowPowerLines] = useState(false);
@@ -51,6 +54,11 @@ export default function LaunchPointMapDialog({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
+  const languageRef = useRef(language);
+  useEffect(() => {
+    languageRef.current = language;
+    if (mapRef.current) localiseMapControls(mapRef.current, language, markerRef.current);
+  }, [language]);
   const [coordinates, setCoordinates] = useState({
     latitude: initialPoint.latitude,
     longitude: initialPoint.longitude,
@@ -85,6 +93,7 @@ export default function LaunchPointMapDialog({
     let markerVisible = !weatherSelection;
     if (markerVisible) marker.addTo(map);
     markerRef.current = marker;
+    localiseMapControls(map, languageRef.current, marker);
     const updateCoordinates = (longitude: number, latitude: number) => {
       if (!markerVisible) {
         marker.addTo(map);
@@ -205,17 +214,17 @@ export default function LaunchPointMapDialog({
           type="button"
           onClick={onCancel}
           className="flex h-11 w-11 items-center justify-center rounded-full"
-          aria-label="Annuler la sélection"
+          aria-label={t("cancelSelection")}
         >
           <X size={20} />
         </button>
         <div className="min-w-0 px-2 text-center">
-          <h2 className="truncate text-sm font-semibold">{title}</h2>
+          <h2 className="truncate text-sm font-semibold">{title ?? t("launchPoint")}</h2>
           <p
             className="mt-0.5 text-[10px]"
             style={{ color: "var(--bc-color-text-muted)" }}
           >
-            {instruction}
+            {instruction ?? t("moveMarker")}
           </p>
         </div>
         <span className="h-11 w-11" />
@@ -223,18 +232,18 @@ export default function LaunchPointMapDialog({
 
       {!weatherSelection && <div className="shrink-0 border-b px-3 py-2" style={{ borderColor: "var(--bc-border)" }}>
         <fieldset className="flex min-w-0 items-center justify-center gap-1 sm:gap-2">
-          <legend className="sr-only">Fond de carte du terrain favori</legend>
+          <legend className="sr-only">{t("favouriteMap")}</legend>
           {allowBaseMapSelection && (["plan", "satellite"] as const).map((value) => <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-1 rounded-xl border px-1 text-[11px] sm:gap-2 sm:px-4 sm:text-sm ${value === "satellite" && !mapTilerKey ? "opacity-50" : ""}`} style={{ borderColor: baseMap === value ? "var(--bc-accent)" : "var(--bc-border)" }}>
             <input type="radio" name="favorite-launch-base-map" value={value} checked={baseMap === value} disabled={value === "satellite" && !mapTilerKey} onChange={() => selectBaseMap(value)} className="h-4 w-4 accent-[var(--bc-accent)]" />
-            {value === "plan" ? "Plan" : "Satellite"}
+            {value === "plan" ? t("plan") : t("satellite")}
           </label>)}
           <label className="flex min-h-11 cursor-pointer items-center gap-1 whitespace-nowrap rounded-xl border px-1 text-[11px] sm:gap-2 sm:px-4 sm:text-sm" style={{ borderColor: showPowerLines ? "var(--bc-accent)" : "var(--bc-border)" }}>
             <input type="checkbox" checked={showPowerLines} onChange={event => setShowPowerLines(event.target.checked)} className="h-4 w-4 accent-[var(--bc-accent)]" />
-            Lignes électriques
+            {t("powerLines")}
           </label>
           <PowerLineInformation state={powerState} />
         </fieldset>
-        {allowBaseMapSelection && (!mapTilerKey || satelliteError) && <p role="status" className="mt-1 text-center text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{satelliteError ?? "Fond satellite non configuré."}</p>}
+        {allowBaseMapSelection && (!mapTilerKey || satelliteError) && <p role="status" className="mt-1 text-center text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{satelliteError ? t("satelliteLost") : t("noSatellite")}</p>}
       </div>}
 
       <div className="relative min-h-0 flex-1">
@@ -242,8 +251,8 @@ export default function LaunchPointMapDialog({
         {!weatherSelection && <div className="pointer-events-none absolute bottom-2 left-2 right-2 z-10"><PowerLineWarning enabled={showPowerLines} state={powerState} /></div>}
         {baseMap === "satellite" && <a href="https://www.maptiler.com/" target="_blank" rel="noreferrer" className="absolute bottom-8 left-2 z-10 rounded bg-white/90 p-1" aria-label="MapTiler"><Image unoptimized src="https://api.maptiler.com/resources/logo.svg" alt="MapTiler" width={88} height={22} /></a>}
         {!weatherSelection && <div className="absolute right-3 top-3 z-10 grid gap-2">
-          <button type="button" onClick={() => mapRef.current?.easeTo({ center: [coordinates.longitude, coordinates.latitude], zoom: Math.max(mapRef.current.getZoom(), 14), duration: 250 })} className="grid h-11 w-11 place-items-center rounded-full border bg-[var(--bc-color-canvas-elevated)]" style={{ borderColor: "var(--bc-border)" }} aria-label="Recentrer sur le point choisi"><Navigation size={18} /></button>
-          <button type="button" onClick={() => navigator.geolocation?.getCurrentPosition((position) => { const next = { latitude: position.coords.latitude, longitude: position.coords.longitude }; setCoordinates(next); markerRef.current?.setLngLat([next.longitude, next.latitude]); mapRef.current?.easeTo({ center: [next.longitude, next.latitude], zoom: 15, duration: 250 }); })} className="grid h-11 w-11 place-items-center rounded-full border bg-[var(--bc-color-canvas-elevated)]" style={{ borderColor: "var(--bc-border)" }} aria-label="Utiliser ma position"><LocateFixed size={18} /></button>
+          <button type="button" onClick={() => mapRef.current?.easeTo({ center: [coordinates.longitude, coordinates.latitude], zoom: Math.max(mapRef.current.getZoom(), 14), duration: 250 })} className="grid h-11 w-11 place-items-center rounded-full border bg-[var(--bc-color-canvas-elevated)]" style={{ borderColor: "var(--bc-border)" }} aria-label={t("recenterPoint")}><Navigation size={18} /></button>
+          <button type="button" onClick={() => navigator.geolocation?.getCurrentPosition((position) => { const next = { latitude: position.coords.latitude, longitude: position.coords.longitude }; setCoordinates(next); markerRef.current?.setLngLat([next.longitude, next.latitude]); mapRef.current?.easeTo({ center: [next.longitude, next.latitude], zoom: 15, duration: 250 }); })} className="grid h-11 w-11 place-items-center rounded-full border bg-[var(--bc-color-canvas-elevated)]" style={{ borderColor: "var(--bc-border)" }} aria-label={t("usePosition")}><LocateFixed size={18} /></button>
         </div>}
       </div>
 
@@ -258,7 +267,7 @@ export default function LaunchPointMapDialog({
           className="mb-3 text-center font-mono text-[11px]"
           style={{ color: "var(--bc-color-text-secondary)" }}
         >
-          {chosen ? `${coordinates.latitude.toFixed(6)} · ${coordinates.longitude.toFixed(6)}` : "Touchez la carte pour choisir un point."}
+          {chosen ? `${coordinates.latitude.toFixed(6)} · ${coordinates.longitude.toFixed(6)}` : t("tapPoint")}
         </p>
         <button
           type="button"
@@ -279,7 +288,7 @@ export default function LaunchPointMapDialog({
             color: "var(--bc-accent-foreground)",
           }}
         >
-          <Check size={18} /> {confirmLabel}
+          <Check size={18} /> {confirmLabel ?? t("confirmPoint")}
         </button>
       </footer>
     </div>

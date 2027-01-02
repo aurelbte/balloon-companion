@@ -100,6 +100,6 @@ export function formatJournalTooltipTime(elapsedMinutes: number): string {
   return hours > 0 ? `${hours} h ${String(minutes).padStart(2, "0")} min ${String(seconds).padStart(2, "0")} s` : `${minutes} min ${String(seconds).padStart(2, "0")} s`;
 }
 
-export function formatJournalTooltipValue(value: number, unit: string, fractionDigits: number): string {
-  return `${value.toLocaleString("fr-FR", { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits })} ${unit}`;
+export function formatJournalTooltipValue(value: number, unit: string, fractionDigits: number, locale = "fr-FR"): string {
+  return `${value.toLocaleString(locale, { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits })} ${unit}`;
 }

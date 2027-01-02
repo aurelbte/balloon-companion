@@ -1,9 +1,10 @@
 const WIND_DIRECTIONS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSO", "SO", "OSO", "O", "ONO", "NO", "NNO"] as const;
 
-export function cockpitWindDirection(degrees: number | undefined): string {
+export function cockpitWindDirection(degrees: number | undefined, language: "fr" | "en-GB" = "fr"): string {
   if (degrees === undefined || !Number.isFinite(degrees)) return "—";
   const normalized = ((degrees % 360) + 360) % 360;
-  return `${WIND_DIRECTIONS[Math.round(normalized / 22.5) % 16]} · ${degrees}°`;
+  const direction = WIND_DIRECTIONS[Math.round(normalized / 22.5) % 16];
+  return `${language === "en-GB" ? direction.replaceAll("O", "W") : direction} · ${degrees}°`;
 }
 
 export function cockpitWindSpeed(speedKmh: number | undefined, unit: WeatherWindSpeedUnit = "km/h"): string {

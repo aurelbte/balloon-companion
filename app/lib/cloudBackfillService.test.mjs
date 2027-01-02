@@ -130,7 +130,7 @@ test("runtime et page Plus réutilisent le contrôleur pour backfill, PUSH, PULL
   assert.match(runtime, /synchronizeCloudNowThroughRuntimeController/);
   assert.match(runtime, /discoverPendingJobs[\s\S]*drainFlightTrackQueue/);
   assert.match(runtime, /discoverMissingDownloadJobs[\s\S]*drainFlightTrackQueue/);
-  assert.match(more, /Synchroniser maintenant/);
+  assert.match(more, /more\("syncNow"\)/);
   assert.match(more, /synchronizeCloudNowThroughRuntimeController/);
   assert.doesNotMatch(more, /syncPendingMutations|\.rpc\(|syncMutationById|drainFlightTrackQueue/);
 });

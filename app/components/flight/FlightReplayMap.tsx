@@ -1,5 +1,7 @@
 "use client";
 
+import { localiseMapControls } from "../../lib/i18n/mapControls";
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -11,8 +13,14 @@ import {
 } from "../../lib/cartographyStyle";
 
 export default function FlightReplayMap({ flight }: { flight: RecordedFlight }) {
+  const { phase: t, language } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const languageRef = useRef(language);
+  useEffect(() => {
+    languageRef.current = language;
+    if (mapRef.current) localiseMapControls(mapRef.current, language);
+  }, [language]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current || flight.points.length === 0) {
@@ -42,6 +50,7 @@ export default function FlightReplayMap({ flight }: { flight: RecordedFlight }) 
     });
     mapRef.current = map;
     map.on("load", () => {
+      localiseMapControls(map, languageRef.current);
       map.addSource("recorded-flight", {
         type: "geojson",
         data: {
@@ -157,7 +166,7 @@ export default function FlightReplayMap({ flight }: { flight: RecordedFlight }) 
           color: "var(--bc-text-secondary)",
         }}
       >
-        Trace indisponible
+        {t("trackUnavailable")}
       </div>
     );
   }
@@ -171,7 +180,7 @@ export default function FlightReplayMap({ flight }: { flight: RecordedFlight }) 
         border: "1px solid var(--bc-border)",
         borderRadius: "16px",
       }}
-      aria-label="Trace du vol enregistré"
+      aria-label={t("recordedTrack")}
     />
   );
 }

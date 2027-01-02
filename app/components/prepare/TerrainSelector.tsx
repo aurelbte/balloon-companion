@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { TERRAIN_LOCAL_PREVIEW } from "../../lib/terrainLocalPreview.ts";
 import { Fragment, useState } from "react";
 import { useTerrainSearch } from "../../hooks/useTerrainSearch";
@@ -49,6 +50,7 @@ export default function TerrainSelector({
   favoriteTerrains = [],
   onRequestMapSelection,
 }: TerrainSelectorProps) {
+  const { phase: t, label } = useLanguage();
   const [editor, setEditor] = useState<FavoriteEditor>({ mode: "closed" });
   const [managerQuery, setManagerQuery] = useState("");
   const [mapDraft, setMapDraft] = useState<{ point: GeocodingResult; favorite?: FavoriteLaunchSite } | null>(null);
@@ -69,16 +71,16 @@ export default function TerrainSelector({
   const results = query.trim() && (
     <div className="mt-2 grid min-w-0 grid-cols-1 gap-1">
       <div id="terrain-search-feedback" role="status" className="px-1 text-xs" style={{ color: "var(--bc-color-text-secondary)" }}>
-        {catalogMessage && <p>{catalogMessage}</p>}
-        {localityMessage && <p>{localityMessage}</p>}
-        {!suggestions.length && !catalogMessage && !localityMessage && <p>Aucun terrain local trouvé.</p>}
+        {catalogMessage && <p>{label(catalogMessage)}</p>}
+        {localityMessage && <p>{label(localityMessage)}</p>}
+        {!suggestions.length && !catalogMessage && !localityMessage && <p>{t("noSite")}</p>}
       </div>
       {suggestions.map(({ kind, point, locality }, index) => {
         const quickAdd = !managerOpen && (kind === "Aérodrome" || kind === "Localité");
         const saved = quickAdd && Boolean(findFavoriteForSite(favoriteTerrains, point));
         return <Fragment key={kind + ":" + point.id}>
         {suggestions[index - 1]?.kind !== kind && <h3 className="mt-1 px-2 text-xs font-semibold">
-          {kind === "Favori" ? "Favoris" : kind === "Aérodrome" ? "Aérodromes" : kind === "Localité" ? "Localités" : "Lieux"}
+          {kind === "Favori" ? t("favourites") : kind === "Aérodrome" ? t("aerodromes") : kind === "Localité" ? t("localities") : t("places")}
         </h3>}
         <div className="flex min-w-0 items-center">
         <button type="button"
@@ -94,14 +96,14 @@ export default function TerrainSelector({
           <span className="min-w-0 [overflow-wrap:anywhere]">
             <span className="block font-semibold">{point.name}</span>
             {(point.icaoCode || locality) && <span className="block text-xs" style={{ color: "var(--bc-color-text-secondary)" }}>
-              {[point.icaoCode && "OACI " + point.icaoCode, locality].filter(Boolean).join(" · ")}
+              {[point.icaoCode && t("icao") + " " + point.icaoCode, locality].filter(Boolean).join(" · ")}
             </span>}
           </span>
         </button>
         {quickAdd && <button type="button"
           className="grid h-11 w-11 shrink-0 place-items-center rounded-xl"
           style={{ color: "var(--bc-accent)" }}
-          aria-label={saved ? point.name + " déjà en favoris" : "Ajouter " + point.name + " aux favoris"}
+          aria-label={saved ? t("saved", { name: point.name }) : t("addNamed", { name: point.name })}
           disabled={saved}
           onClick={() => {
             setFavoriteError(null);
@@ -118,27 +120,27 @@ export default function TerrainSelector({
 
   return (
     <div className="relative mb-2">
-      {TERRAIN_LOCAL_PREVIEW && <p className="mb-1 text-xs">Recherche locale uniquement</p>}
+      {TERRAIN_LOCAL_PREVIEW && <p className="mb-1 text-xs">{t("localOnly")}</p>}
       <div className="flex gap-2">
         <label className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl border px-3" style={{ background: "rgb(255 255 255 / 3%)", borderColor: "var(--bc-border)" }}>
           <MapPin size={19} style={{ color: "var(--bc-accent)" }} />
           <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--bc-color-text-muted)" }}>Terrain</span>
-            <input type="search" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search" value={value} onChange={(event) => onValueChange(event.target.value)} className="mt-0.5 w-full truncate border-0 bg-transparent p-0 text-base font-semibold outline-none" placeholder="Rechercher un terrain" aria-label="Rechercher un terrain" aria-describedby={query.trim() ? "terrain-search-feedback" : undefined} />
+            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--bc-color-text-muted)" }}>{t("site")}</span>
+            <input type="search" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search" value={value} onChange={(event) => onValueChange(event.target.value)} className="mt-0.5 w-full truncate border-0 bg-transparent p-0 text-base font-semibold outline-none" placeholder={t("searchSite")} aria-label={t("searchSite")} aria-describedby={query.trim() ? "terrain-search-feedback" : undefined} />
           </span>
         </label>
-        <button type="button" onClick={onLocate} disabled={locating} className="flex h-12 w-11 shrink-0 items-center justify-center rounded-2xl border" style={{ borderColor: "var(--bc-border)" }} aria-label="Utiliser ma position">{hasSelectedTerrain ? <Check size={19} style={{ color: "var(--bc-success)" }} /> : <LocateFixed size={19} />}</button>
+        <button type="button" onClick={onLocate} disabled={locating} className="flex h-12 w-11 shrink-0 items-center justify-center rounded-2xl border" style={{ borderColor: "var(--bc-border)" }} aria-label={t("usePosition")}>{hasSelectedTerrain ? <Check size={19} style={{ color: "var(--bc-success)" }} /> : <LocateFixed size={19} />}</button>
       </div>
 
       {!managerOpen && results}
 
       <div className="mt-2">
         <div className="mb-1 flex items-center justify-between">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--bc-color-text-muted)" }}>Favoris</p>
-          <button type="button" onClick={() => setEditor({ mode: "list" })} className="min-h-9 px-1 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>Gérer</button>
+          <p className="text-[9px] font-semibold uppercase tracking-[0.12em]" style={{ color: "var(--bc-color-text-muted)" }}>{t("favourites")}</p>
+          <button type="button" onClick={() => setEditor({ mode: "list" })} className="min-h-9 px-1 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>{t("manage")}</button>
         </div>
         {favoriteTerrains.length > 0 ? (
-          <div className="flex flex-wrap gap-1.5" role="listbox" aria-label="Terrains favoris">
+          <div className="flex flex-wrap gap-1.5" role="listbox" aria-label={t("favouriteSites")}>
             {favoriteTerrains.map((terrain) => {
               const selected = sameLaunchSite(selectedTerrain, terrain);
               return (
@@ -148,22 +150,22 @@ export default function TerrainSelector({
               );
             })}
           </div>
-        ) : <p className="text-xs" style={{ color: "var(--bc-color-text-muted)" }}>Aucun favori enregistré.</p>}
+        ) : <p className="text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{t("noFavourites")}</p>}
       </div>
 
-      {onRequestMapSelection && <button type="button" onClick={onRequestMapSelection} disabled={!hasSelectedTerrain} className="mt-1 flex min-h-11 items-center gap-2 text-xs font-semibold disabled:opacity-40" style={{ color: "var(--bc-accent)" }}><Map size={15} /> Préciser le point sur la carte</button>}
+      {onRequestMapSelection && <button type="button" onClick={onRequestMapSelection} disabled={!hasSelectedTerrain} className="mt-1 flex min-h-11 items-center gap-2 text-xs font-semibold disabled:opacity-40" style={{ color: "var(--bc-accent)" }}><Map size={15} /> {t("refine")}</button>}
 
       {managerOpen && (
         <div className="fixed inset-0 z-[100] flex items-end bg-black/55 p-3 sm:items-center sm:justify-center" role="dialog" aria-modal="true" aria-labelledby="favorite-manager-title">
           <div className="max-h-[82dvh] w-full max-w-md overflow-y-auto rounded-[24px] border p-4 shadow-2xl" style={{ background: "var(--bc-background-elevated)", borderColor: "var(--bc-border)" }}>
             <div className="flex items-center justify-between">
-              <h2 id="favorite-manager-title" className="text-lg font-semibold">{editor.mode === "add" ? "Ajouter un favori" : "Gérer les favoris"}</h2>
-              <button type="button" onClick={() => setEditor({ mode: "closed" })} className="grid min-h-11 min-w-11 place-items-center" aria-label="Fermer"><X size={20} /></button>
+              <h2 id="favorite-manager-title" className="text-lg font-semibold">{editor.mode === "add" ? t("addFavourite") : t("manageFavourites")}</h2>
+              <button type="button" onClick={() => setEditor({ mode: "closed" })} className="grid min-h-11 min-w-11 place-items-center" aria-label={t("close")}><X size={20} /></button>
             </div>
 
             {editor.mode === "list" && (
               <>
-                <button type="button" onClick={() => { setEditSearchTarget(null); setManagerQuery(""); setFavoriteError(null); setEditor({ mode: "add", terrain: null, name: "" }); }} className="mt-2 flex min-h-11 items-center gap-2 font-semibold" style={{ color: "var(--bc-accent)" }}><Plus size={18} /> Ajouter un favori</button>
+                <button type="button" onClick={() => { setEditSearchTarget(null); setManagerQuery(""); setFavoriteError(null); setEditor({ mode: "add", terrain: null, name: "" }); }} className="mt-2 flex min-h-11 items-center gap-2 font-semibold" style={{ color: "var(--bc-accent)" }}><Plus size={18} /> {t("addFavourite")}</button>
                 <div className="mt-2 grid gap-2">
                   {favoriteTerrains.map((terrain) => (
                     <div key={terrain.id} className="rounded-2xl border p-3" style={{ borderColor: "var(--bc-border)" }}>
@@ -173,8 +175,8 @@ export default function TerrainSelector({
                       </p>
                       <p className="mt-0.5 text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{terrain.latitude.toFixed(5)}, {terrain.longitude.toFixed(5)}</p>
                       <div className="mt-2 flex gap-4">
-                        <button type="button" onClick={() => setMapDraft({ point: terrain, favorite: terrain })} className="flex min-h-10 items-center gap-1.5 text-xs font-semibold"><Pencil size={15} /> Modifier</button>
-                        <button type="button" onClick={() => { if (window.confirm(`Supprimer le favori « ${terrain.name} » ?`)) onRemoveFavorite(terrain); }} className="flex min-h-10 items-center gap-1.5 text-xs font-semibold" style={{ color: "var(--bc-danger)" }}><Trash2 size={15} /> Supprimer</button>
+                        <button type="button" onClick={() => setMapDraft({ point: terrain, favorite: terrain })} className="flex min-h-10 items-center gap-1.5 text-xs font-semibold"><Pencil size={15} /> {t("edit")}</button>
+                        <button type="button" onClick={() => { if (window.confirm(t("deleteFavourite", { name: terrain.name }))) onRemoveFavorite(terrain); }} className="flex min-h-10 items-center gap-1.5 text-xs font-semibold" style={{ color: "var(--bc-danger)" }}><Trash2 size={15} /> {t("delete")}</button>
                       </div>
                     </div>
                   ))}
@@ -186,8 +188,8 @@ export default function TerrainSelector({
               <div className="mt-3">
                 {!editor.terrain ? (
                   <>
-                    {TERRAIN_LOCAL_PREVIEW && <p className="mb-1 text-xs">Recherche locale uniquement</p>}
-                    <label htmlFor="favorite-terrain-search" className="text-xs font-semibold">Rechercher un terrain</label>
+                    {TERRAIN_LOCAL_PREVIEW && <p className="mb-1 text-xs">{t("localOnly")}</p>}
+                    <label htmlFor="favorite-terrain-search" className="text-xs font-semibold">{t("searchSite")}</label>
                     <input id="favorite-terrain-search" type="search" autoCorrect="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search" value={managerQuery}
                       onChange={(event) => setManagerQuery(event.target.value)}
                       className="mt-1 min-h-11 w-full rounded-xl border bg-transparent px-3" style={{ borderColor: "var(--bc-border)" }} />
@@ -195,15 +197,15 @@ export default function TerrainSelector({
                   </>
                 ) : (
                   <>
-                    <label className="text-xs font-semibold" htmlFor="favorite-name">Nom du favori</label>
+                    <label className="text-xs font-semibold" htmlFor="favorite-name">{t("favouriteName")}</label>
                     <input id="favorite-name" autoFocus value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} maxLength={40} className="mt-1 min-h-11 w-full rounded-xl border bg-transparent px-3" style={{ borderColor: "var(--bc-border)" }} />
                     <p className="mt-2 text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{editor.terrain.latitude.toFixed(5)}, {editor.terrain.longitude.toFixed(5)}</p>
                     <button type="button" className="mt-1 flex min-h-11 items-center gap-2 text-sm font-semibold"
                       onClick={() => setMapDraft({ point: editor.terrain! })}>
-                      <Map size={16} aria-hidden="true" /> Préciser le point sur la carte
+                      <Map size={16} aria-hidden="true" /> {t("refine")}
                     </button>
-                    {favoriteError && <><p className="mt-2 text-xs" style={{ color: "var(--bc-danger)" }}>{favoriteError}</p>{duplicateFavorite && <button type="button" onClick={() => { setFavoriteError(null); setMapDraft({ point: duplicateFavorite, favorite: duplicateFavorite }); }} className="mt-1 min-h-10 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>Modifier le favori existant</button>}</>}
-                    <button type="button" disabled={!editor.name.trim()} onClick={() => { const error = onAddFavorite(editor.terrain!, editor.name); if (error) setFavoriteError(error); else { setFavoriteError(null); setEditor({ mode: "list" }); } }} className="mt-3 min-h-11 rounded-xl px-4 font-semibold disabled:opacity-40" style={{ background: "var(--bc-accent)", color: "white" }}>Enregistrer</button>
+                    {favoriteError && <><p className="mt-2 text-xs" style={{ color: "var(--bc-danger)" }}>{label(favoriteError)}</p>{duplicateFavorite && <button type="button" onClick={() => { setFavoriteError(null); setMapDraft({ point: duplicateFavorite, favorite: duplicateFavorite }); }} className="mt-1 min-h-10 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>{t("editExisting")}</button>}</>}
+                    <button type="button" disabled={!editor.name.trim()} onClick={() => { const error = onAddFavorite(editor.terrain!, editor.name); if (error) setFavoriteError(error); else { setFavoriteError(null); setEditor({ mode: "list" }); } }} className="mt-3 min-h-11 rounded-xl px-4 font-semibold disabled:opacity-40" style={{ background: "var(--bc-accent)", color: "white" }}>{t("save")}</button>
                   </>
                 )}
               </div>
@@ -211,12 +213,12 @@ export default function TerrainSelector({
 
             {editor.mode === "edit" && (
               <div className="mt-3">
-                <label className="text-xs font-semibold" htmlFor="favorite-rename">Nom du favori</label>
+                <label className="text-xs font-semibold" htmlFor="favorite-rename">{t("favouriteName")}</label>
                 <input id="favorite-rename" autoFocus value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} maxLength={40} className="mt-1 min-h-11 w-full rounded-xl border bg-transparent px-3" style={{ borderColor: "var(--bc-border)" }} />
                 <p className="mt-2 text-xs" style={{ color: "var(--bc-color-text-muted)" }}>{editor.terrain.latitude.toFixed(5)}, {editor.terrain.longitude.toFixed(5)}</p>
-                {favoriteError && <p className="mt-2 text-xs" style={{ color: "var(--bc-danger)" }}>{favoriteError}</p>}
-                <button type="button" onClick={() => { setEditSearchTarget(editor.original); setManagerQuery(""); setEditor({ mode: "add", terrain: null, name: editor.name }); }} className="mt-2 min-h-10 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>Rechercher un autre terrain</button>
-                <button type="button" disabled={!editor.name.trim()} onClick={() => { const error = onUpdateFavorite(editor.original.id, editor.terrain, editor.name); if (error) setFavoriteError(error); else { setFavoriteError(null); setEditor({ mode: "list" }); } }} className="mt-3 min-h-11 w-full rounded-xl px-4 font-semibold disabled:opacity-40" style={{ background: "var(--bc-accent)", color: "white" }}>Enregistrer</button>
+                {favoriteError && <p className="mt-2 text-xs" style={{ color: "var(--bc-danger)" }}>{label(favoriteError)}</p>}
+                <button type="button" onClick={() => { setEditSearchTarget(editor.original); setManagerQuery(""); setEditor({ mode: "add", terrain: null, name: editor.name }); }} className="mt-2 min-h-10 text-xs font-semibold" style={{ color: "var(--bc-accent)" }}>{t("anotherSite")}</button>
+                <button type="button" disabled={!editor.name.trim()} onClick={() => { const error = onUpdateFavorite(editor.original.id, editor.terrain, editor.name); if (error) setFavoriteError(error); else { setFavoriteError(null); setEditor({ mode: "list" }); } }} className="mt-3 min-h-11 w-full rounded-xl px-4 font-semibold disabled:opacity-40" style={{ background: "var(--bc-accent)", color: "white" }}>{t("save")}</button>
               </div>
             )}
           </div>
@@ -228,8 +230,8 @@ export default function TerrainSelector({
           allowBaseMapSelection
           initialPoint={mapDraft.point}
           title={mapDraft.favorite?.name ?? proposeFavoriteDisplayName(mapDraft.point)}
-          instruction="Déplacez le point sur le lieu exact de décollage"
-          confirmLabel="Utiliser ce point"
+          instruction={t("precise")}
+          confirmLabel={t("usePoint")}
           onCancel={() => setMapDraft(null)}
           onConfirm={(point) => {
             if (mapDraft.favorite) {

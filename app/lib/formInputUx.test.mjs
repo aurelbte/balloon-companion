@@ -29,7 +29,7 @@ test("les identifiants techniques désactivent correction et orthographe", () =>
     assert.match(source, /spellCheck=\{false\}/);
   }
   assert.match(balloon, /autoCapitalize="characters"/);
-  assert.match(ascension, /Immatriculation[\s\S]*?autoCapitalize="characters"/);
+  assert.match(ascension, /t\("registration"\)[\s\S]*?autoCapitalize="characters"/);
   assert.match(friends, /autoCapitalize="none"[\s\S]*?enterKeyHint="done"/);
 });
 

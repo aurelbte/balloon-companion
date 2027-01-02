@@ -29,15 +29,15 @@ test("VENTS sépare Prévu météo et Observé instruments et convertit uniqueme
   assert.match(panel, /formatWeatherWind\([^\n]+units\.weather\.windSpeedUnit/);
   assert.match(panel, /formatFlightSpeed\([^\n]+units\.flightInstruments\.speedUnit/);
   assert.match(panel, /formatFlightAltitude\(level, units\.flightInstruments\.altitudeUnit\)/);
-  assert.match(panel, /level === 0 \? "Sol"/);
+  assert.match(panel, /level === 0 \? t\("ground"\)/);
 });
 
 test("Prépa et popup gardent les couches météo en mètres, avec distance en km/NM", () => {
   const popup = source("../components/TrajectoryArrivalDetails.tsx");
   const preparation = source("../map/page.tsx");
   assert.match(popup, /formatFlightDistance/);
-  assert.match(popup, /<strong>\{trace\.label\} · \{trace\.model\.label\}/);
-  assert.match(preparation, /altitude === "ground" \? "Sol" : `\$\{altitude\} m`/);
+  assert.match(popup, /<strong>\{trackLabel\(trace\.label\)\} · \{trace\.model\.label\}/);
+  assert.match(preparation, /altitude === "ground" \? t\("ground"\) : `\$\{altitude\} m`/);
   assert.doesNotMatch(preparation, /formatFlightAltitude|flightInstruments\.altitudeUnit/);
   assert.doesNotMatch(popup, /formatFlightAltitude|flightInstruments\.altitudeUnit/);
   assert.match(popup, /normalizeOpenAipAltitudeLimit\(airspace\.lowerLimit\)\.displayLabel/);

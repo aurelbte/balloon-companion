@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage, LanguageSelector } from "../../contexts/LanguageContext";
 import Link from "next/link";
 import Image from "next/image";
 import { useState } from "react";
@@ -17,16 +18,17 @@ const initialDraft: SignUpDraft = {
 };
 
 export default function SignUpPage() {
+  const { auth: authText, register } = useLanguage();
   const auth = useBalloonAuth();
   const [draft, setDraft] = useState(initialDraft);
   const [touched, setTouched] = useState<Partial<Record<SignUpField, boolean>>>({});
-  const [placeholderSuccess, setPlaceholderSuccess] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [placeholderSuccess, setPlaceholderSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState<{ message: string; code: string; status: string } | true | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const validation = validateSignUpDraft(draft);
+  const validation = validateSignUpDraft(draft, authText);
   const update = (field: SignUpField, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));
-    setPlaceholderSuccess(null);
+    setPlaceholderSuccess(false);
     setSubmitError(null);
   };
   const field = (name: SignUpField, label: string, options: Readonly<{ type?: string; autoComplete?: string; inputMode?: "email" }> = {}) => {
@@ -53,7 +55,7 @@ export default function SignUpPage() {
   return (
     <main className={styles.screen}>
       <section className={styles.panel} aria-labelledby="sign-up-title">
-        <Link className={styles.backLink} href={AUTH_ENTRY_ROUTE}>← Retour</Link>
+        <Link className={styles.backLink} href={AUTH_ENTRY_ROUTE}>← {authText("back")}</Link>
         <Image
           className={styles.logo}
           src="/branding/balloon-companion-logo-account.png"
@@ -62,7 +64,8 @@ export default function SignUpPage() {
           height={854}
           priority
         />
-        <h1 id="sign-up-title">Créer un compte</h1>
+        <LanguageSelector />
+        <h1 id="sign-up-title">{authText("signUp")}</h1>
         <form
           className={styles.form}
           noValidate
@@ -73,14 +76,15 @@ export default function SignUpPage() {
             setSubmitting(true);
             setSubmitError(null);
             try {
-              await auth.signUp(validation.value);
+              const id = await auth.signUp(validation.value);
+              register(id);
               setDraft((current) => ({ ...current, firstName: validation.value.firstName, lastName: validation.value.lastName, email: validation.value.email }));
-              setPlaceholderSuccess("Vérifiez votre boîte mail afin d'activer votre compte.");
+              setPlaceholderSuccess(true);
             } catch (error) {
               if (error instanceof Error && "code" in error && "status" in error) {
-                setSubmitError(`message: ${error.message} · code: ${String(error.code ?? "null")} · status: ${String(error.status ?? "null")}`);
+                setSubmitError({ message: error.message, code: String(error.code ?? "null"), status: String(error.status ?? "null") });
               } else {
-                setSubmitError("Création impossible. Vérifiez vos informations.");
+                setSubmitError(true);
               }
             } finally {
               setSubmitting(false);
@@ -88,17 +92,17 @@ export default function SignUpPage() {
           }}
         >
           <div className={styles.nameGrid}>
-            {field("firstName", "Prénom", { autoComplete: "given-name" })}
-            {field("lastName", "Nom", { autoComplete: "family-name" })}
+            {field("firstName", authText("firstName"), { autoComplete: "given-name" })}
+            {field("lastName", authText("lastName"), { autoComplete: "family-name" })}
           </div>
-          {field("email", "Adresse e-mail", { type: "email", autoComplete: "email", inputMode: "email" })}
-          {field("password", "Mot de passe", { type: "password", autoComplete: "new-password" })}
-          {field("passwordConfirmation", "Confirmation du mot de passe", { type: "password", autoComplete: "new-password" })}
-          <button className={styles.submit} type="submit" disabled={!validation.valid || submitting}>{submitting ? "Création…" : "Créer mon compte"}</button>
-          {placeholderSuccess && <p className={styles.success} role="status">{placeholderSuccess}</p>}
-          {submitError && <p className={styles.error} role="alert">{submitError}</p>}
+          {field("email", authText("email"), { type: "email", autoComplete: "email", inputMode: "email" })}
+          {field("password", authText("password"), { type: "password", autoComplete: "new-password" })}
+          {field("passwordConfirmation", authText("confirmation"), { type: "password", autoComplete: "new-password" })}
+          <button className={styles.submit} type="submit" disabled={!validation.valid || submitting}>{submitting ? authText("creating") : authText("create")}</button>
+          {placeholderSuccess && <p className={styles.success} role="status">{authText("activate")}</p>}
+          {submitError && <p className={styles.error} role="alert">{submitError === true ? authText("createFailed") : authText("diagnostic", submitError)}</p>}
         </form>
-        <Link className={styles.signInLink} href={AUTH_SIGN_IN_ROUTE}>J’ai déjà un compte</Link>
+        <Link className={styles.signInLink} href={AUTH_SIGN_IN_ROUTE}>{authText("already")}</Link>
       </section>
     </main>
   );

@@ -5,7 +5,7 @@ import test from "node:test";
 const details = readFileSync(new URL("../components/flight/AirspaceDetails.tsx", import.meta.url), "utf8");
 
 test("la fiche conserve les informations aéronautiques et le carrousel", () => {
-  for (const label of ["PLANCHER", "PLAFOND", "PAYS", "Espace aérien précédent", "Espace aérien suivant"]) assert.match(details, new RegExp(label));
+  for (const key of ["lowerLimit", "upperLimit", "country", "airspacePrevious", "airspaceNext"]) assert.ok(details.includes(`t("${key}")`));
 });
 
 test("la fiche ne contient plus le bloc de position verticale", () => {

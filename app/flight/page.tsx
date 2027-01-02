@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../contexts/LanguageContext";
 import type { PreparationPowerLineState } from "../lib/preparationPowerLines";
 import { authorizeWeatherLaunch, launchNeedsWeatherConfirmation } from "../lib/weather/weatherLaunch";
 import { getTrajectoryAnalysisRequest } from "../lib/trajectory/projectionStorage";
@@ -85,6 +86,7 @@ import { resolvePreparationBalloon } from "../lib/preparationBalloonSelection";
 import { useBalloonRegistry } from "../hooks/useBalloons.ts";
 
 export default function FlightPage() {
+  const { phase: t, locale, label, retrieval, coverage, language } = useLanguage();
   const router = useRouter();
   const auth = useBalloonAuth();
   const balloonRegistry = useBalloonRegistry();
@@ -856,13 +858,19 @@ export default function FlightPage() {
         predictedModelLabel={predictedModelLabel}
         predictedForecastAt={historicalWeatherSnapshot?.forecastAtIso ?? null}
         predictedTimeZone={historicalWeatherSnapshot?.launchTimeZone}
-        predictedWeatherStatus={`${activeFlight ? "Référence historique du vol · " : ""}${freshnessLabel(historicalFreshness)} · ${retrievalLabel(historicalWeatherSnapshot?.weatherFetchedAt)} · ${historicalWeatherSnapshot?.calculatedAtIso ? `Calcul commencé le ${new Date(historicalWeatherSnapshot.calculatedAtIso).toLocaleString("fr-FR")} · ` : ""}Run du modèle inconnu`}
+        predictedWeatherStatus={[
+          activeFlight ? t("historicWeather") : null,
+          label(freshnessLabel(historicalFreshness)),
+          retrieval(retrievalLabel(historicalWeatherSnapshot?.weatherFetchedAt)),
+          historicalWeatherSnapshot?.calculatedAtIso ? t("calculatedAt", { date: new Date(historicalWeatherSnapshot.calculatedAtIso).toLocaleString(locale) }) : null,
+          t("unknownRun"),
+        ].filter(Boolean).join(" · ")}
         onToggle={() => { setIsLiveSharingOpen(false); setIsMapOptionsOpen(false); setIsWindProfileOpen((open) => !open); }}
         onClose={() => setIsWindProfileOpen(false)}
       />
       <FlightInstruments
         session={flightSession}
-        qnhStatus={qnhWeather ? `${qnhWeather.airport} · ${qnhAgeMinutes === null ? "âge inconnu" : `il y a ${qnhAgeMinutes} min`}` : "QNH Aviation indisponible"}
+        qnhStatus={qnhWeather ? `${qnhWeather.airport} · ${qnhAgeMinutes === null ? t("unknownAge") : t("ago", { minutes: qnhAgeMinutes })}` : t("qnhMissing")}
         staleQnhHpa={qnhFreshness?.usable ? null : lastQnhHpa}
         highContrast={layerSettings.highContrast}
         geolocationState={geoState}
@@ -892,13 +900,13 @@ export default function FlightPage() {
             gap: "7px",
           }}
         >
-          <span aria-label="Mode test, position GPS simulée" style={{ color: "rgba(253, 230, 138, 0.82)", fontSize: "8px", fontWeight: 800, letterSpacing: "0.08em" }}>TEST</span>
+          <span aria-label={t("testMode")} style={{ color: "rgba(253, 230, 138, 0.82)", fontSize: "8px", fontWeight: 800, letterSpacing: "0.08em" }}>TEST</span>
           <button
             type="button"
             onClick={handleDemoFlightEnd}
             style={{ minHeight: "44px", padding: "0 12px", border: "1px solid rgba(253,230,138,.35)", borderRadius: "999px", background: "rgba(7,17,31,.9)", color: "#fde68a", fontSize: "10px", fontWeight: 750 }}
           >
-            Simuler la fin du vol
+            {t("simulateEnd")}
           </button>
         </div>
       )}
@@ -906,9 +914,9 @@ export default function FlightPage() {
       {demoFlightEnding && (
         <div role="status" aria-live="polite" style={{ position: "fixed", inset: 0, zIndex: 120, display: "grid", placeItems: "center", background: "var(--bc-background)" }}>
           <div style={{ textAlign: "center" }}>
-            <p style={{ color: "var(--bc-accent)", fontSize: "11px", fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase" }}>Vol terminé</p>
+            <p style={{ color: "var(--bc-accent)", fontSize: "11px", fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase" }}>{t("flightEnded")}</p>
             <strong style={{ display: "block", marginTop: "8px", fontSize: "34px", fontWeight: 600 }}>57 min</strong>
-            <p style={{ marginTop: "7px", color: "var(--bc-text-secondary)", fontSize: "14px" }}>17,8 km · 982 m max</p>
+            <p style={{ marginTop: "7px", color: "var(--bc-text-secondary)", fontSize: "14px" }}>{language === "fr" ? "17,8" : "17.8"} km · 982 m max</p>
           </div>
         </div>
       )}
@@ -933,7 +941,7 @@ export default function FlightPage() {
             textAlign: "center",
           }}
         >
-          {russiaCoverageNotice ?? "Chargement des espaces…"}
+          {russiaCoverageNotice ? coverage(russiaCoverageNotice) : t("flightLoading")}
         </div>
       )}
 
@@ -979,7 +987,7 @@ export default function FlightPage() {
             fontWeight: 800,
           }}
         >
-          {storageError}
+          {label(storageError)}
         </div>
       )}
 
@@ -987,7 +995,7 @@ export default function FlightPage() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Confirmer l’arrêt du vol"
+          aria-label={t("confirmStop")}
           style={{
             position: "fixed",
             inset: 0,
@@ -1005,7 +1013,7 @@ export default function FlightPage() {
             }}
           >
             <h2 style={{ fontSize: "23px", fontWeight: 950 }}>
-              Arrêter et enregistrer ce vol
+              {t("stopAndSave")}
             </h2>
             <div style={{ display: "grid", gap: "10px", marginTop: "20px" }}>
               <Button
@@ -1014,7 +1022,7 @@ export default function FlightPage() {
                 onClick={() => setStopConfirmationOpen(false)}
                 fullWidth
               >
-                CONTINUER LE VOL
+                {t("continueFlight")}
               </Button>
               <Button
                 variant="danger"
@@ -1022,7 +1030,7 @@ export default function FlightPage() {
                 onClick={() => void handleConfirmStopTracking()}
                 fullWidth
               >
-                ARRÊTER ET ENREGISTRER
+                {t("stopSave")}
               </Button>
             </div>
           </FloatingPanel>
@@ -1046,16 +1054,16 @@ export default function FlightPage() {
         />
       )}
 
-      {weatherLaunchNotice && !weatherFlightAlreadyActive && <p data-airspace-popup-obstacle role="status" style={{ position: "fixed", bottom: "110px", left: "16px", zIndex: 60, background: "#101c2c", color: "white", padding: "12px" }}>{weatherLaunchNotice}</p>}
+      {weatherLaunchNotice && !weatherFlightAlreadyActive && <p data-airspace-popup-obstacle role="status" style={{ position: "fixed", bottom: "110px", left: "16px", zIndex: 60, background: "#101c2c", color: "white", padding: "12px" }}>{weatherLaunchNotice.split(" · ").map(label).join(" · ").replace(/Données récupérées il y a \d+ min · [^·]+/, retrieval)}</p>}
       {weatherLaunchConfirmation && !weatherFlightAlreadyActive && <div role="dialog" aria-modal="true" aria-labelledby="weather-launch-title" aria-describedby="weather-launch-description" style={{ position: "fixed", inset: 0, zIndex: 100, background: "var(--bc-color-surface-overlay)", display: "grid", placeItems: "center", padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))" }}>
         <section style={{ width: "min(100%, 400px)", maxHeight: "100%", overflowY: "auto", border: "1px solid var(--bc-color-border-strong)", borderRadius: "24px", background: "var(--bc-color-canvas-elevated)", color: "var(--bc-color-text)", padding: "clamp(20px, 6vw, 28px)", boxShadow: "var(--bc-shadow-floating)" }}>
-          <h2 id="weather-launch-title" style={{ margin: 0, fontSize: "clamp(1.3rem, 6vw, 1.65rem)", lineHeight: 1.15 }}>Données météo non vérifiables</h2>
-          <p id="weather-launch-description" style={{ margin: "14px 0 0", color: "var(--bc-color-text-secondary)", lineHeight: 1.5 }}>L’heure de récupération de ces données est inconnue et leur actualisation a échoué.</p>
-          <p style={{ margin: "14px 0 0", borderLeft: "3px solid var(--bc-color-warning)", padding: "10px 12px", borderRadius: "0 10px 10px 0", background: "color-mix(in srgb, var(--bc-color-warning) 12%, transparent)", color: "var(--bc-color-text)", lineHeight: 1.4 }}>Ces données peuvent ne plus représenter les conditions actuelles.</p>
+          <h2 id="weather-launch-title" style={{ margin: 0, fontSize: "clamp(1.3rem, 6vw, 1.65rem)", lineHeight: 1.15 }}>{t("weatherUnverified")}</h2>
+          <p id="weather-launch-description" style={{ margin: "14px 0 0", color: "var(--bc-color-text-secondary)", lineHeight: 1.5 }}>{t("weatherUnverifiedReason")}</p>
+          <p style={{ margin: "14px 0 0", borderLeft: "3px solid var(--bc-color-warning)", padding: "10px 12px", borderRadius: "0 10px 10px 0", background: "color-mix(in srgb, var(--bc-color-warning) 12%, transparent)", color: "var(--bc-color-text)", lineHeight: 1.4 }}>{t("weatherOutdated")}</p>
           <div style={{ display: "grid", gap: "10px", marginTop: "22px" }}>
-            {typeof navigator !== "undefined" && navigator.onLine && <Button fullWidth style={{ minHeight: "48px" }} onClick={() => { weatherLaunchConfirmation.resolve(false); weatherDecisionRef.current = null; setWeatherLaunchConfirmation(null); router.push("/map"); }}>Actualiser</Button>}
-            <Button fullWidth variant="secondary" style={{ minHeight: "48px" }} onClick={() => { weatherLaunchConfirmation.resolve(true); weatherDecisionRef.current = null; setWeatherLaunchConfirmation(null); }}>Continuer avec ces données</Button>
-            <Button fullWidth variant="secondary" style={{ minHeight: "44px", background: "transparent", color: "var(--bc-color-text-secondary)" }} onClick={() => { weatherLaunchConfirmation.resolve(false); weatherDecisionRef.current = null; setWeatherLaunchConfirmation(null); }}>Annuler</Button>
+            {typeof navigator !== "undefined" && navigator.onLine && <Button fullWidth style={{ minHeight: "48px" }} onClick={() => { weatherLaunchConfirmation.resolve(false); weatherDecisionRef.current = null; setWeatherLaunchConfirmation(null); router.push("/map"); }}>{t("refresh")}</Button>}
+            <Button fullWidth variant="secondary" style={{ minHeight: "48px" }} onClick={() => { weatherLaunchConfirmation.resolve(true); weatherDecisionRef.current = null; setWeatherLaunchConfirmation(null); }}>{t("continueWeather")}</Button>
+            <Button fullWidth variant="secondary" style={{ minHeight: "44px", background: "transparent", color: "var(--bc-color-text-secondary)" }} onClick={() => { weatherLaunchConfirmation.resolve(false); weatherDecisionRef.current = null; setWeatherLaunchConfirmation(null); }}>{t("cancel")}</Button>
           </div>
         </section>
       </div>}
@@ -1076,9 +1084,9 @@ export default function FlightPage() {
         satelliteAvailable={satelliteConfigured && satelliteError === null}
         reliefAvailable={satelliteConfigured}
         satelliteMessage={
-          satelliteError ??
+          satelliteError ? label(satelliteError) :
           (!satelliteConfigured
-            ? "Fond satellite non configuré"
+            ? t("satelliteMissing")
             : null)
         }
         airspacesLoading={airspaceCoverage.visibleLoading}

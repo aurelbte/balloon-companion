@@ -52,7 +52,7 @@ test('contrat: récupération projection après parsing, confirmation locale, sn
  const route=readFileSync(new URL('../api/trajectory/project/route.ts',import.meta.url),'utf8');assert.match(route,/weatherFetchedAt = retrievals.sort/);
  const flight=readFileSync(new URL('../flight/page.tsx',import.meta.url),'utf8');
  assert.match(flight,/activeFlight \? activeFlight.weatherSnapshot \?\? null : flightWeatherSnapshot/);
- assert.match(flight,/!storageReady \|\| isTracking \|\| activeFlight/);assert.match(flight,/Continuer avec ces données/);
+ assert.match(flight,/!storageReady \|\| isTracking \|\| activeFlight/);assert.match(flight,/t\("continueWeather"\)/);
  assert.match(flight,/weatherLaunchConfirmation.resolve\(false\)/);assert.match(flight,/weatherLaunchConfirmation.resolve\(true\)/);
  const types=readFileSync(new URL('./trajectory/weatherAnalysisStorage.ts',import.meta.url),'utf8');assert.match(types,/weatherFetchedAt\?: string/);assert.match(types,/value.version === 1/);
 });

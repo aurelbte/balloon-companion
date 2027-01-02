@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useEffect, useState } from "react";
 import styles from "../../journal/Journal.module.css";
 import AscensionLog from "./AscensionLog";
@@ -9,6 +10,7 @@ type JournalView = "flights" | "logbook";
 const SESSION_KEY = "balloon-companion-journal-view";
 
 export default function JournalHub() {
+  const { phase: t } = useLanguage();
   const [activeView, setActiveView] = useState<JournalView>("flights");
 
   useEffect(() => {
@@ -26,7 +28,7 @@ export default function JournalHub() {
 
   return (
     <>
-      <div className={styles.segmentedControl} role="tablist" aria-label="Vue du Journal">
+      <div className={styles.segmentedControl} role="tablist" aria-label={t("journalView")}>
         <span
           className={styles.segmentedSelection}
           data-position={activeView}
@@ -38,7 +40,7 @@ export default function JournalHub() {
           aria-selected={activeView === "flights"}
           onClick={() => selectView("flights")}
         >
-          Mes vols
+          {t("myFlights")}
         </button>
         <button
           type="button"
@@ -46,7 +48,7 @@ export default function JournalHub() {
           aria-selected={activeView === "logbook"}
           onClick={() => selectView("logbook")}
         >
-          Carnet
+          {t("log")}
         </button>
       </div>
 

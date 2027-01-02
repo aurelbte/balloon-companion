@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage, LanguageSelector } from "../../contexts/LanguageContext";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -11,6 +12,7 @@ import styles from "../sign-in/SignIn.module.css";
 type RecoveryState = "CHECKING" | "READY" | "INVALID" | "SUCCESS";
 
 export default function ResetPasswordPage() {
+  const { auth: authText } = useLanguage();
   const auth = useBalloonAuth();
   const router = useRouter();
   const [code, setCode] = useState<string | null>(null);
@@ -18,7 +20,7 @@ export default function ResetPasswordPage() {
   const [draft, setDraft] = useState({ password: "", passwordConfirmation: "" });
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const validation = validatePasswordRecoveryDraft(draft);
+  const validation = validatePasswordRecoveryDraft(draft, authText);
 
   useEffect(() => {
     const callbackCode = new URLSearchParams(window.location.search).get("code");
@@ -26,15 +28,19 @@ export default function ResetPasswordPage() {
     setState(callbackCode ? "READY" : "INVALID");
   }, []);
 
-  if (state === "CHECKING") return <main className={styles.screen}><section className={styles.panel}><p className={styles.eyebrow}>Balloon Companion</p><h1>Vérification du lien…</h1></section></main>;
-  if (state === "INVALID") return <main className={styles.screen}><section className={styles.panel}><p className={styles.eyebrow}>Balloon Companion</p><h1>Lien invalide ou expiré</h1><p className={styles.copy}>Demandez un nouveau lien de réinitialisation. Une session déjà ouverte doit d’abord être fermée.</p><Link className={styles.signUpLink} href="/auth/forgot-password">Demander un nouveau lien</Link></section></main>;
-  if (state === "SUCCESS") return <main className={styles.screen}><section className={styles.panel}><p className={styles.eyebrow}>Balloon Companion</p><h1>Mot de passe modifié</h1><p className={styles.success}>Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.</p><Link className={styles.signUpLink} href={AUTH_SIGN_IN_ROUTE}>Se connecter</Link></section></main>;
+  if (state === "CHECKING") return <main className={styles.screen}><section className={styles.panel}><p className={styles.eyebrow}>Balloon Companion</p>
+        <LanguageSelector /><h1>{authText("checkingLink")}</h1></section></main>;
+  if (state === "INVALID") return <main className={styles.screen}><section className={styles.panel}><p className={styles.eyebrow}>Balloon Companion</p>
+        <LanguageSelector /><h1>{authText("invalid")}</h1><p className={styles.copy}>{authText("invalidHelp")}</p><Link className={styles.signUpLink} href="/auth/forgot-password">{authText("request")}</Link></section></main>;
+  if (state === "SUCCESS") return <main className={styles.screen}><section className={styles.panel}><p className={styles.eyebrow}>Balloon Companion</p>
+        <LanguageSelector /><h1>{authText("changed")}</h1><p className={styles.success}>{authText("changedHelp")}</p><Link className={styles.signUpLink} href={AUTH_SIGN_IN_ROUTE}>{authText("signIn")}</Link></section></main>;
 
   return (
     <main className={styles.screen}>
       <section className={styles.panel} aria-labelledby="reset-password-title">
         <p className={styles.eyebrow}>Balloon Companion</p>
-        <h1 id="reset-password-title">Nouveau mot de passe</h1>
+        <LanguageSelector />
+        <h1 id="reset-password-title">{authText("newPassword")}</h1>
         <form className={styles.form} noValidate onSubmit={async (event) => {
           event.preventDefault(); setTouched(true);
           if (!validation.valid) return;
@@ -49,9 +55,9 @@ export default function ResetPasswordPage() {
             setState("INVALID");
           }
         }}>
-          <label className={styles.field}><span>Nouveau mot de passe</span><input name="password" type="password" autoComplete="new-password" required value={draft.password} aria-invalid={touched && Boolean(validation.passwordError)} onChange={(event) => setDraft((current) => ({ ...current, password: event.target.value }))} /><small className={styles.error}>{touched ? validation.passwordError ?? "\u00a0" : "\u00a0"}</small></label>
-          <label className={styles.field}><span>Confirmer le mot de passe</span><input name="passwordConfirmation" type="password" autoComplete="new-password" required value={draft.passwordConfirmation} aria-invalid={touched && Boolean(validation.confirmationError)} onChange={(event) => setDraft((current) => ({ ...current, passwordConfirmation: event.target.value }))} /><small className={styles.error}>{touched ? validation.confirmationError ?? "\u00a0" : "\u00a0"}</small></label>
-          <button className={styles.submit} type="submit" disabled={!validation.valid || submitting}>{submitting ? "Modification…" : "Modifier le mot de passe"}</button>
+          <label className={styles.field}><span>{authText("newPassword")}</span><input name="password" type="password" autoComplete="new-password" required value={draft.password} aria-invalid={touched && Boolean(validation.passwordError)} onChange={(event) => setDraft((current) => ({ ...current, password: event.target.value }))} /><small className={styles.error}>{touched ? validation.passwordError ?? "\u00a0" : "\u00a0"}</small></label>
+          <label className={styles.field}><span>{authText("confirmPassword")}</span><input name="passwordConfirmation" type="password" autoComplete="new-password" required value={draft.passwordConfirmation} aria-invalid={touched && Boolean(validation.confirmationError)} onChange={(event) => setDraft((current) => ({ ...current, passwordConfirmation: event.target.value }))} /><small className={styles.error}>{touched ? validation.confirmationError ?? "\u00a0" : "\u00a0"}</small></label>
+          <button className={styles.submit} type="submit" disabled={!validation.valid || submitting}>{submitting ? authText("changing") : authText("change")}</button>
         </form>
       </section>
     </main>

@@ -1,4 +1,6 @@
 "use client";
+import { localiseMapControls } from "../../lib/i18n/mapControls";
+import { useLanguage } from "../../contexts/LanguageContext";
 import {OPENAIP_MAP_ATTRIBUTION} from "../../lib/airspaceLegalNotice.ts";
 
 import { PowerLineWarning } from "../PowerLineInformation";
@@ -137,6 +139,7 @@ function syncProjectionTimeMarkers(
   map: maplibregl.Map,
   markers: ProjectionTimeMarker[],
   projection: readonly ProjectionPoint[],
+  t: ReturnType<typeof useLanguage>["phase"],
 ) {
   const existingByMinutes = new Map(
     markers.map((item) => [item.minutes, item]),
@@ -154,7 +157,7 @@ function syncProjectionTimeMarkers(
       element.textContent = `${point.minutes} min`;
       element.setAttribute(
         "aria-label",
-        `Projection à ${point.minutes} minutes`,
+        t("projectedPoint", { minutes: point.minutes }),
       );
       item = {
         minutes: point.minutes,
@@ -307,6 +310,7 @@ export default function FlightMap({
   onMapPress,
   onViewportChange,
 }: FlightMapProps) {
+  const { phase: t, language } = useLanguage();
   const unitPreferences = useUnitPreferences();
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
@@ -317,6 +321,19 @@ export default function FlightMap({
   const suppressSharedPilotOpenUntilRef = useRef(0);
   const lastMarkerHeadingRef = useRef<number | null>(null);
   const projectionTimeMarkersRef = useRef<ProjectionTimeMarker[]>([]);
+  const languageRef = useRef({ language, phase: t });
+  useEffect(() => {
+    languageRef.current = { language, phase: t };
+    if (map.current) localiseMapControls(map.current, language);
+    markerRef.current?.getElement().setAttribute("aria-label", t("pilotPosition"));
+    for (const { marker, minutes } of projectionTimeMarkersRef.current) {
+      marker.getElement().setAttribute("aria-label", t("projectedPoint", { minutes }));
+    }
+    for (const [id, marker] of sharedPilotMarkersRef.current) {
+      const pilot = sharedPilots.find(item => item.pilotId === id);
+      if (pilot) marker.element.setAttribute("aria-label", t("sharedPosition", { name: pilot.displayName }));
+    }
+  }, [language, t, sharedPilots]);
   const sourceRef = useRef<boolean>(false);
   const onAirspacesSelectedRef = useRef(onAirspacesSelected);
   const onViewportChangeRef = useRef(onViewportChange);
@@ -611,6 +628,7 @@ export default function FlightMap({
       }),
       "bottom-right"
     );
+    localiseMapControls(map.current, languageRef.current.language);
 
     const notifyViewportChange = () => {
       if (!map.current) return;
@@ -675,7 +693,7 @@ export default function FlightMap({
       suppressSharedPilotOpenUntilRef.current = Date.now() + SHARED_PILOT_REOPEN_GUARD_MS;
       setSelectedSharedPilotId((selected) => getSharedPilotSelectionAfterAction(selected, "MAP_PRESS"));
       onMapPressRef.current?.();
-      if (map.current && showObstacleInfo(map.current, event.point)) return;
+      if (map.current && showObstacleInfo(map.current, event.point, languageRef.current.language)) return;
       if (
         !map.current ||
         !showAirspacesRef.current ||
@@ -1260,7 +1278,7 @@ export default function FlightMap({
       // Créer un élément pour le marqueur (flèche SVG)
       const el = document.createElement("div");
       el.setAttribute("role", "img");
-      el.setAttribute("aria-label", "Position actuelle du pilote");
+      el.setAttribute("aria-label", languageRef.current.phase("pilotPosition"));
       el.style.width = `${CURRENT_POSITION_MARKER_STYLE.containerSize}px`;
       el.style.height = `${CURRENT_POSITION_MARKER_STYLE.containerSize}px`;
       el.style.display = "flex";
@@ -1341,7 +1359,7 @@ export default function FlightMap({
         element.type = "button";
         element.className = "shared-pilot-marker";
         element.textContent = sharedPilotInitials(pilot.displayName);
-        element.setAttribute("aria-label", `Position partagée de ${pilot.displayName}`);
+        element.setAttribute("aria-label", languageRef.current.phase("sharedPosition", { name: pilot.displayName }));
         element.addEventListener("click", (event) => {
           event.stopPropagation();
           if (!canOpenSharedPilot(suppressSharedPilotOpenUntilRef.current)) return;
@@ -1562,6 +1580,7 @@ export default function FlightMap({
         map.current,
         projectionTimeMarkersRef.current,
         gpsProjection,
+        languageRef.current.phase,
       );
       updateProjectionTimeMarkerVisibility(
         map.current,
@@ -1739,17 +1758,17 @@ export default function FlightMap({
           }}
           style={{ position: "fixed", inset: 0, zIndex: SHARED_PILOT_MODAL_LAYOUT.zIndex, display: "grid", placeItems: "center", padding: `max(16px, env(safe-area-inset-top)) ${SHARED_PILOT_MODAL_LAYOUT.horizontalMarginPx}px max(16px, env(safe-area-inset-bottom))`, background: "rgba(6,17,31,.12)", pointerEvents: "auto", touchAction: "manipulation" }}
         >
-          <div role="dialog" aria-modal="true" aria-label={`Position partagée de ${selectedSharedPilot.displayName}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} style={{ position: "relative", zIndex: 1, width: "min(292px, calc(100vw - 28px))", maxHeight: "calc(100dvh - max(32px, env(safe-area-inset-top)) - max(32px, env(safe-area-inset-bottom)))", overflowY: "auto", padding: "12px 14px", border: "1px solid rgba(125,211,252,.48)", borderRadius: 14, background: "rgba(7,17,31,.95)", color: "#f3f7fb", boxShadow: "0 10px 28px rgba(6,17,31,.55)" }}>
-          <button type="button" aria-label="Fermer la fiche pilote" onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); dismissSharedPilot(); }} onClick={(event) => { event.preventDefault(); event.stopPropagation(); }} style={{ position: "absolute", top: 4, right: 4, zIndex: 2, display: "grid", placeItems: "center", width: SHARED_PILOT_MODAL_LAYOUT.closeTouchTargetPx, height: SHARED_PILOT_MODAL_LAYOUT.closeTouchTargetPx, padding: 0, border: 0, background: "transparent", color: "#f3f7fb", fontSize: 23, lineHeight: 1, touchAction: "manipulation" }}>×</button>
+          <div role="dialog" aria-modal="true" aria-label={t("sharedPosition", { name: selectedSharedPilot.displayName })} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()} style={{ position: "relative", zIndex: 1, width: "min(292px, calc(100vw - 28px))", maxHeight: "calc(100dvh - max(32px, env(safe-area-inset-top)) - max(32px, env(safe-area-inset-bottom)))", overflowY: "auto", padding: "12px 14px", border: "1px solid rgba(125,211,252,.48)", borderRadius: 14, background: "rgba(7,17,31,.95)", color: "#f3f7fb", boxShadow: "0 10px 28px rgba(6,17,31,.55)" }}>
+          <button type="button" aria-label={t("closePilot")} onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); dismissSharedPilot(); }} onClick={(event) => { event.preventDefault(); event.stopPropagation(); }} style={{ position: "absolute", top: 4, right: 4, zIndex: 2, display: "grid", placeItems: "center", width: SHARED_PILOT_MODAL_LAYOUT.closeTouchTargetPx, height: SHARED_PILOT_MODAL_LAYOUT.closeTouchTargetPx, padding: 0, border: 0, background: "transparent", color: "#f3f7fb", fontSize: 23, lineHeight: 1, touchAction: "manipulation" }}>×</button>
           <strong style={{ display: "block", paddingRight: 28, fontSize: 15 }}>{selectedSharedPilot.displayName}</strong>
-          {selectedSharedPilotVisibility.freshness === "STALE" && <p style={{ margin: "4px 0 8px", color: "#fbbf24", fontSize: 11, fontWeight: 750 }}>Position ancienne · {Math.ceil((selectedPilotNow - selectedSharedPilot.current.gpsTimestamp) / 1_000)} s</p>}
+          {selectedSharedPilotVisibility.freshness === "STALE" && <p style={{ margin: "4px 0 8px", color: "#fbbf24", fontSize: 11, fontWeight: 750 }}>{t("oldPosition")} {Math.ceil((selectedPilotNow - selectedSharedPilot.current.gpsTimestamp) / 1_000)} s</p>}
           <dl style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 14px", margin: "9px 0 0", fontSize: 12 }}>
-            <div><dt style={{ color: "#9fb0c2" }}>Altitude</dt><dd style={{ margin: 0, fontWeight: 800 }}>{selectedPilotReadings?.altitude ?? "—"}</dd></div>
-            {selectedPilotReadings?.relativeAltitude != null && <div><dt style={{ color: "#9fb0c2" }}>Par rapport à moi</dt><dd style={{ margin: 0, fontWeight: 800 }}>{selectedPilotReadings.relativeAltitude}</dd></div>}
-            <div><dt style={{ color: "#9fb0c2" }}>Vitesse sol</dt><dd style={{ margin: 0, fontWeight: 800 }}>{selectedPilotReadings?.groundSpeed ?? "—"}</dd></div>
-            <div><dt style={{ color: "#9fb0c2" }}>Cap</dt><dd style={{ margin: 0, fontWeight: 800 }}>{selectedSharedPilot.current.heading === null ? "—" : `${Math.round(selectedSharedPilot.current.heading)}°`}</dd></div>
-            <div><dt style={{ color: "#9fb0c2" }}>Vol</dt><dd style={{ margin: 0, fontWeight: 800 }}>{String(Math.floor(selectedSharedPilot.current.durationSeconds / 3600)).padStart(2, "0")}:{String(Math.floor((selectedSharedPilot.current.durationSeconds % 3600) / 60)).padStart(2, "0")}</dd></div>
-            <div><dt style={{ color: "#9fb0c2" }}>Distance</dt><dd style={{ margin: 0, fontWeight: 800 }}>{selectedPilotReadings?.distance ?? "—"}</dd></div>
+            <div><dt style={{ color: "#9fb0c2" }}>{t("altitude")}</dt><dd style={{ margin: 0, fontWeight: 800 }}>{selectedPilotReadings?.altitude ?? "—"}</dd></div>
+            {selectedPilotReadings?.relativeAltitude != null && <div><dt style={{ color: "#9fb0c2" }}>{t("relative")}</dt><dd style={{ margin: 0, fontWeight: 800 }}>{selectedPilotReadings.relativeAltitude}</dd></div>}
+            <div><dt style={{ color: "#9fb0c2" }}>{t("groundSpeed")}</dt><dd style={{ margin: 0, fontWeight: 800 }}>{selectedPilotReadings?.groundSpeed ?? "—"}</dd></div>
+            <div><dt style={{ color: "#9fb0c2" }}>{t("gpsTrack")}</dt><dd style={{ margin: 0, fontWeight: 800 }}>{selectedSharedPilot.current.heading === null ? "—" : `${Math.round(selectedSharedPilot.current.heading)}°`}</dd></div>
+            <div><dt style={{ color: "#9fb0c2" }}>{t("flight")}</dt><dd style={{ margin: 0, fontWeight: 800 }}>{String(Math.floor(selectedSharedPilot.current.durationSeconds / 3600)).padStart(2, "0")}:{String(Math.floor((selectedSharedPilot.current.durationSeconds % 3600) / 60)).padStart(2, "0")}</dd></div>
+            <div><dt style={{ color: "#9fb0c2" }}>{t("logDistance")}</dt><dd style={{ margin: 0, fontWeight: 800 }}>{selectedPilotReadings?.distance ?? "—"}</dd></div>
           </dl>
           </div>
         </div>

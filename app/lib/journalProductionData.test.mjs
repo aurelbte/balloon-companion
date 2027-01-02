@@ -20,7 +20,7 @@ test("le Journal de production ne charge aucune collection de démonstration", (
 
 test("un scope sans vol affiche l'état vide demandé", () => {
   assert.match(sources, /journalFlightsForMode\(completionState\.journalFlights, false\)/);
-  assert.match(sources, /Aucun vol enregistré/);
+  assert.match(sources, /t\("noneSaved"\)/);
 });
 
 test("les détails sans donnée scoped ne reçoivent aucun fallback initial", () => {

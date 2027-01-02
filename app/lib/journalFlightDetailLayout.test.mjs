@@ -19,14 +19,14 @@ test("la fiche mobile tient dans 100dvh au-dessus de la navigation", () => {
 test("la carte compacte conserve le plein écran et recadre la trace", () => {
   assert.match(detail, /<JournalFlightMap key=\{flight\.id\} flight=\{flight\}/);
   assert.match(map, /h-\[clamp\(128px,23dvh,220px\)\]/);
-  assert.match(map, /aria-label="Ouvrir la carte plein écran"/);
+  assert.match(map, /aria-label=\{t\("openFullscreen"\)\}/);
   assert.match(map, /ResizeObserver/);
   assert.match(map, /compactMapPadding/);
   assert.match(map, /map\.fitBounds/);
 });
 
 test("les quatre actions et le carnet restent accessibles", () => {
-  for (const label of ["Graphiques", "Statistiques", "Notes", "Export", "Carnet d’ascensions"]) assert.match(detail, new RegExp(label));
+  for (const label of ["graphs", "statistics", "notes", "export", "ascentBook"]) assert.match(detail, new RegExp(label));
   assert.match(detail, /href=\{`\/journal\/\$\{flight\.id\}\/graphs`\}/);
   assert.match(detail, /href=\{`\/journal\/\$\{flight\.id\}\/statistics`\}/);
   assert.match(detail, /onClick=\{\(\) => setNoteEditorOpen\(true\)\}/);
@@ -40,10 +40,10 @@ test("les quatre actions et le carnet restent accessibles", () => {
 test("la tuile synthétique évite les horaires redondants sans toucher à la vue complète", () => {
   const statisticsTile = detail.match(/<Link href=\{`\/journal\/\$\{flight\.id\}\/statistics`\}[\s\S]*?<\/Link>/)?.[0] ?? "";
   assert.doesNotMatch(statisticsTile, /<span>Départ<\/span>|<span>Arrivée<\/span>/);
-  assert.match(statisticsTile, /Altitude max/);
-  assert.match(statisticsTile, /Vitesse max/);
-  assert.match(statistics, /\["Décollage", flight\.takeoffTime\]/);
-  assert.match(statistics, /\["Atterrissage", flight\.landingTime\]/);
-  assert.match(statistics, /Altitude maximale/);
-  assert.match(statistics, /Vitesse maximale/);
+  assert.match(statisticsTile, /t\("maxAltitude"\)/);
+  assert.match(statisticsTile, /t\("speedMaxShort"\)/);
+  assert.match(statistics, /\[t\("takeoff"\), flight\.takeoffTime\]/);
+  assert.match(statistics, /\[t\("land"\), flight\.landingTime\]/);
+  assert.match(statistics, /t\("maximumAltitude"\)/);
+  assert.match(statistics, /t\("maxSpeed"\)/);
 });

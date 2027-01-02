@@ -18,6 +18,7 @@ export function UnitPreferencesProvider({ children }: { children: React.ReactNod
   }, []);
   const updateUnitPreferences = useCallback((changes: Partial<UnitPreferences>) => setPreferences((current) => {
     const next = {
+      massUnit: changes.massUnit ?? current.massUnit,
       weather: { ...current.weather, ...changes.weather },
       flightInstruments: { ...current.flightInstruments, ...changes.flightInstruments },
     };

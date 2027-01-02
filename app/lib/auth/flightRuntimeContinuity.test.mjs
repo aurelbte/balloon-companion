@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import ts from "typescript";
+import { translator } from "../i18n/messages.ts";
 
 const require = createRequire(import.meta.url);
 const user = (id = "pilot-a") => ({ id, email: `${id}@test.invalid`, firstName: "Pilote", lastName: "Test" });
@@ -41,6 +42,11 @@ function harness(t, sessionStorage = new Map(), reuseWindow = false) {
   const calls = [];
   const migrations = [], pendingMigrations = [], identityTransitions = [];
   const mocks = {
+    "./LanguageContext.tsx": {
+      LanguageProvider: ({ children }) => children,
+      LanguageSelector: () => null,
+      useLanguage: () => ({ auth: translator("fr", "auth"), more: translator("fr", "more") }),
+    },
     react, "../components/auth/ProfileChoice": { default: function ProfileChoice() {} }, "next/navigation": { usePathname: () => pathname },
     "../lib/auth/session.ts": { restoreAuthSnapshot: async () => typeof restored === "function" ? restored() : ({ ...restored, user: restored.user && { ...restored.user } }),
       saveLocalAuthSession: (_, user) => calls.push("save:" + user.id), clearLocalAuthSession: () => calls.push("clear") },
@@ -64,9 +70,12 @@ function harness(t, sessionStorage = new Map(), reuseWindow = false) {
   const render = () => {
     cursor = 0;
     const connected = Provider({ children: "FlightRuntimeProvider", authChildren: "AuthPage" });
-    const tree = connected.type(connected.props);
+    const language = connected.type(connected.props);
+    const localized = language.type(language.props);
+    const tree = localized.type(localized.props);
     auth = tree.props.value;
     surface = tree.props.children;
+    if (surface?.type?.name === "SessionStatus") surface = surface.type(surface.props);
     const boundary = surface?.props?.children === "FlightRuntimeProvider" ? surface : null;
     if (!boundary || boundary.key !== boundaryKey) {
       transitions.push(boundary?.key ?? null);

@@ -44,15 +44,15 @@ test("structure la validité et les périodes TAF sans générer de résumé", (
 
 test("les panneaux bruts restent repliés par défaut", () => {
   const page = readFileSync(new URL("../weather/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /<summary>METAR brut<\/summary>/);
-  assert.match(page, /<summary>TAF brut<\/summary>/);
+  assert.match(page, /<summary>\{t\("rawMetar"\)\}<\/summary>/);
+  assert.match(page, /<summary>\{t\("rawTaf"\)\}<\/summary>/);
   assert.doesNotMatch(page, /<details open/);
 });
 
 test("le TAF présente une chronologie verticale et uniquement ses conditions disponibles", () => {
   const page = readFileSync(new URL("../weather/page.tsx", import.meta.url), "utf8");
   const styles = readFileSync(new URL("../weather/weather.module.css", import.meta.url), "utf8");
-  assert.match(page, /Conditions initiales/);
+  assert.match(page, /t\("initialConditions"\)/);
   assert.match(page, /period\.wind\.split/);
   assert.match(page, /period\.cavok &&/);
   assert.match(page, /period\.clouds &&/);
@@ -70,4 +70,18 @@ test("produit une analyse descriptive courte depuis les seuls METAR et TAF", () 
   assert.ok(text.length <= 300);
   assert.ok(text.split(".").filter(Boolean).length <= 4);
   assert.doesNotMatch(text, /vous pouvez voler|vol conseillé|vol déconseillé|conditions favorables|conditions dangereuses|\b(?:OK|GO|NO GO)\b/i);
+});
+
+test("EN-GB changes aviation presentation only, retaining the original values and UTC", () => {
+  const metar = "LFQO 121530Z 09006G12KT 5000 BR BKN012 30/07 Q1023";
+  const taf = "TAF LFQO 121100Z 1212/1318 07012G15KT 5000 BR TEMPO 1218/1222 3000 RA BKN012";
+  const fr = metarDisplay(metar);
+  const en = metarDisplay(metar, "en-GB");
+  for (const key of ["qnh", "visibility", "temperature", "dewPoint", "cavok"]) assert.equal(en[key], fr[key]);
+  assert.match(en.wind, /East .*6 kt · gusts 12 kt/);
+  assert.equal(en.clouds, "Broken cloud at 1200 ft");
+  assert.equal(en.phenomena, "Mist");
+  assert.match(tafValidity(taf, "en-GB"), /UTC/);
+  assert.equal(tafPeriods(taf, "en-GB").length, tafPeriods(taf).length);
+  assert.match(aviationAnalysis(metar, taf, "en-GB"), /Gusts reach 15 kt/);
 });

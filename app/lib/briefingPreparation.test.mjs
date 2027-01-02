@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
 import ts from 'typescript';
+import { translator } from './i18n/messages.ts';
+import { formatInTimeZone } from './timeZone.ts';
 import {loadPreparationDraft,savePreparationDraft,PREPARATION_DRAFT_STORAGE_KEY} from './preparationDraftStorage.ts';
 import {PREPARATION_SESSION_CHANGED_EVENT,startNewPreparationSession} from './preparationSession.ts';
 import {DATA_SCOPE_CHANGED_EVENT,setRuntimeAuthSnapshot,setIsolatedPreviewScopeActive,scopedBusinessStorageKey} from './auth/dataScopeRuntime.ts';
@@ -28,7 +30,7 @@ function renderPage(e){
  const source=readFileSync(new URL('../briefing/page.tsx',import.meta.url),'utf8');
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
  const componentModule={exports:{}};
- const mocks={react,'next/link':{default:'LINK'},'../lib/preparationDraftStorage':{loadPreparationDraft},'../lib/preparationSession':{PREPARATION_SESSION_CHANGED_EVENT},'../lib/auth/dataScopeRuntime':{DATA_SCOPE_CHANGED_EVENT},'../components/NavigationBar':{default:'NAV'},'../components/Button':{default:'BUTTON'}};
+ const mocks={react,"../contexts/LanguageContext": {useLanguage: () => ({ phase: translator("fr", "phase"), locale: "fr-FR" })}, "../lib/timeZone.ts": {formatInTimeZone},'next/link':{default:'LINK'},'../lib/preparationDraftStorage':{loadPreparationDraft},'../lib/preparationSession':{PREPARATION_SESSION_CHANGED_EVENT},'../lib/auth/dataScopeRuntime':{DATA_SCOPE_CHANGED_EVENT},'../components/NavigationBar':{default:'NAV'},'../components/Button':{default:'BUTTON'}};
  new Function('require','module','exports',code)(id=>Object.hasOwn(mocks,id)?mocks[id]:require(id),componentModule,componentModule.exports);
  const Page=componentModule.exports.default;tree=Page();return {get tree(){return tree;},render(){tree=Page();return tree;}};
 }

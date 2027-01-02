@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useEffect, useState } from "react";
 import { loadJournalDemoState } from "../../lib/journalDemoStorage";
 
@@ -20,6 +21,7 @@ export default function JournalFlightTitle({
   secondaryClassName,
   secondaryName = automaticName,
 }: JournalFlightTitleProps) {
+  const { presentRoute } = useLanguage();
   const [title, setTitle] = useState(automaticName);
   const customized = title !== automaticName;
 
@@ -32,7 +34,7 @@ export default function JournalFlightTitle({
   }, [automaticName, availableFlightIds, flightId]);
 
   return <>
-    <h1 className={className}>{title}</h1>
-    {customized && <p className={secondaryClassName}>{secondaryName}</p>}
+    <h1 className={className}>{customized ? title : presentRoute(title)}</h1>
+    {customized && <p className={secondaryClassName}>{presentRoute(secondaryName)}</p>}
   </>;
 }

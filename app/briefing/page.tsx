@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../contexts/LanguageContext";
 import { useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
 import type { StoredFlightPreparationV2 } from "../lib/flightStorage";
@@ -22,6 +23,7 @@ function preparationSnapshot(): string | null {
 const serverSnapshot = () => null;
 
 export default function BriefingPage() {
+  const { phase: t, locale } = useLanguage();
   const snapshot = useSyncExternalStore(subscribePreparation, preparationSnapshot, serverSnapshot);
   const preparation = useMemo<StoredFlightPreparationV2 | null>(() => snapshot ? JSON.parse(snapshot) : null, [snapshot]);
 
@@ -39,19 +41,19 @@ export default function BriefingPage() {
             </p>
 
             <h1 className="text-3xl font-bold tracking-tight">
-              Aucune préparation en cours
+              {t("noPlanning")}
             </h1>
 
             <p
               className="mt-2 text-base"
               style={{ color: "var(--bc-text-secondary)" }}
             >
-              Veuillez commencer une préparation de vol pour accéder au briefing.
+              {t("startPlanning")}
             </p>
           </header>
 
           <div className="mb-7">
-            <Button href="/prepare">Préparer un vol</Button>
+            <Button href="/prepare">{t("planFlight")}</Button>
           </div>
         </div>
 
@@ -76,7 +78,7 @@ export default function BriefingPage() {
               className="text-xs font-bold uppercase tracking-[0.3em] letter-spacing"
               style={{ color: "var(--bc-accent)" }}
             >
-              ✈ DOSSIER DE VOL
+              ✈ {t("flightDossier")}
             </p>
 
             <h1 className="mt-4 text-4xl font-black tracking-tight">
@@ -89,13 +91,13 @@ export default function BriefingPage() {
                   className="text-xs font-semibold uppercase tracking-wider"
                   style={{ color: "var(--bc-text-muted)" }}
                 >
-                  Terrain
+                  {t("site")}
                 </span>
                 <span
                   className="font-semibold"
                   style={{ color: "var(--bc-text-primary)" }}
                 >
-                  {(preparation.launchSite?.name ?? preparation.unresolvedLaunchSiteName) || "À renseigner"}
+                  {(preparation.launchSite?.name ?? preparation.unresolvedLaunchSiteName) || t("required")}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -103,15 +105,15 @@ export default function BriefingPage() {
                   className="text-xs font-semibold uppercase tracking-wider"
                   style={{ color: "var(--bc-text-muted)" }}
                 >
-                  Date & Heure
+                  {t("dateTime")}
                 </span>
                 <span
                   className="font-semibold"
                   style={{ color: "var(--bc-text-primary)" }}
                 >
                   {preparation.departureTime
-                    ? `${formatInTimeZone(preparation.departureTime, preparation.launchTimeZone, { day: "numeric", month: "long", year: "numeric" })} · ${formatInTimeZone(preparation.departureTime, preparation.launchTimeZone, { hour: "2-digit", minute: "2-digit" })}`
-                    : "À renseigner"}
+                    ? `${formatInTimeZone(preparation.departureTime, preparation.launchTimeZone, { day: "numeric", month: "long", year: "numeric" }, locale)} · ${formatInTimeZone(preparation.departureTime, preparation.launchTimeZone, { hour: "2-digit", minute: "2-digit" }, locale)}`
+                    : t("required")}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -119,13 +121,13 @@ export default function BriefingPage() {
                   className="text-xs font-semibold uppercase tracking-wider"
                   style={{ color: "var(--bc-text-muted)" }}
                 >
-                  Ballon
+                  {t("balloon")}
                 </span>
                 <span
                   className="font-semibold"
                   style={{ color: "var(--bc-text-primary)" }}
                 >
-                  {preparation.balloonName || "À renseigner"}
+                  {preparation.balloonName || t("required")}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -133,13 +135,13 @@ export default function BriefingPage() {
                   className="text-xs font-semibold uppercase tracking-wider"
                   style={{ color: "var(--bc-text-muted)" }}
                 >
-                  Durée
+                  {t("duration")}
                 </span>
                 <span
                   className="font-semibold"
                   style={{ color: "var(--bc-text-primary)" }}
                 >
-                  {preparation.durationMinutes === null ? "À renseigner" : `${preparation.durationMinutes} min`}
+                  {preparation.durationMinutes === null ? t("required") : `${preparation.durationMinutes} min`}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -147,13 +149,13 @@ export default function BriefingPage() {
                   className="text-xs font-semibold uppercase tracking-wider"
                   style={{ color: "var(--bc-text-muted)" }}
                 >
-                  Modèle météo
+                  {t("weatherModel")}
                 </span>
                 <span
                   className="font-semibold"
                   style={{ color: "var(--bc-text-primary)" }}
                 >
-                  {preparation.weatherModel || "À renseigner"}
+                  {preparation.weatherModel || t("required")}
                 </span>
               </div>
             </div>
@@ -164,7 +166,7 @@ export default function BriefingPage() {
             className="inline-block text-xs font-semibold"
             style={{ color: "var(--bc-accent)" }}
           >
-            ↑ Modifier la préparation
+            ↑ {t("editPlan")}
           </Link>
         </header>
 
@@ -174,11 +176,11 @@ export default function BriefingPage() {
           style={{ background: "var(--bc-surface)", borderColor: "var(--bc-border)" }}
         >
           <h2 id="briefing-weather-title" className="text-lg font-bold">
-            Météo non disponible dans ce briefing
+            {t("noBriefingForecast")}
           </h2>
           <p className="mt-2 text-sm" style={{ color: "var(--bc-text-secondary)" }}>
-            Consultez les prévisions, leurs horaires et les avertissements sur la carte de préparation.
-            Aucun indice de confiance n’est calculé ici.
+            {t("briefingForecast")}
+            {t("briefingConfidence")}
           </p>
         </section>
 
@@ -200,7 +202,7 @@ export default function BriefingPage() {
                 e.currentTarget.style.background = "transparent";
               }}
             >
-              ← Retour à la préparation
+              ← {t("backToPlanning")}
             </button>
           </Link>
 
@@ -215,7 +217,7 @@ export default function BriefingPage() {
                 boxShadow: "var(--bc-shadow-action)",
               }}
             >
-              Voir la carte →
+              {t("seeMap")} →
             </button>
           </Link>
         </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../../../contexts/LanguageContext";
 import { useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import OfficialAscensionForm from "../../../../components/journal/OfficialAscensionForm";
@@ -9,6 +10,7 @@ import { persistOfficialAscensionUpdate } from "../../../../lib/flightCompletion
 import styles from "../../../Journal.module.css";
 
 export default function EditAscensionPage() {
+  const { phase: t, label } = useLanguage();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -27,9 +29,9 @@ export default function EditAscensionPage() {
 
   if (postSaveError) return (
     <main className="p-5">
-      <h1>Ascension enregistrée</h1>
-      <p role="alert">{postSaveError}</p>
-      <button type="button" onClick={navigateAfterSave}>Réessayer le retour</button>
+      <h1>{t("ascentSaved")}</h1>
+      <p role="alert">{label(postSaveError)}</p>
+      <button type="button" onClick={navigateAfterSave}>{t("retryBack")}</button>
     </main>
   );
 
@@ -37,7 +39,7 @@ export default function EditAscensionPage() {
     return (
       <main className={styles.screen}>
         <div className={styles.layout}>
-          <p className={styles.emptyState}>Cette ascension ne peut pas être modifiée.</p>
+          <p className={styles.emptyState}>{t("ascentLocked")}</p>
         </div>
       </main>
     );
@@ -50,15 +52,15 @@ export default function EditAscensionPage() {
       submissionError={saveError}
       mode="EDIT"
       ascensionId={id}
-      title="Modifier l’ascension"
+      title={t("editAscent")}
       subtitle={`${ascension.departure} → ${ascension.arrival}`}
-      backLabel="Ascension"
-      submitLabel="Enregistrer"
+      backLabel={t("ascent")}
+      submitLabel={t("save")}
       nativeSubmit
       gpsDurationMinutes={ascension.gpsDurationMinutes ?? undefined}
       initialValues={officialAscensionToEditValues(ascension)}
       onCancel={(dirty) => {
-        if (!dirty || window.confirm("Quitter sans enregistrer les modifications ?")) {
+        if (!dirty || window.confirm(t("discardChanges"))) {
           returnToDetail();
         }
       }}

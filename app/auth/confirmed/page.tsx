@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -10,6 +11,7 @@ import styles from "./Confirmed.module.css";
 type ConfirmationState = "CHECKING" | "SIGNED_IN" | "SIGNED_OUT";
 
 export default function ConfirmedPage() {
+  const { auth: authText } = useLanguage();
   const { confirmEmail } = useBalloonAuth();
   const router = useRouter();
   const [confirmationState, setConfirmationState] = useState<ConfirmationState>("CHECKING");
@@ -34,14 +36,14 @@ export default function ConfirmedPage() {
       <section className={styles.panel} aria-live="polite">
         <p className={styles.eyebrow}>Balloon Companion</p>
         {confirmationState === "CHECKING" ? (
-          <><h1>Confirmation en cours…</h1><p className={styles.copy}>Nous restaurons votre session.</p></>
+          <><h1>{authText("confirming")}</h1><p className={styles.copy}>{authText("restoring")}</p></>
         ) : (
           <>
-            <h1>Adresse email confirmée.</h1>
+            <h1>{authText("confirmed")}</h1>
             {confirmationState === "SIGNED_IN" ? (
-              <p className={styles.copy}>Ouverture de Balloon Companion…</p>
+              <p className={styles.copy}>{authText("opening")}</p>
             ) : (
-              <><p className={styles.copy}>Connectez-vous pour continuer.</p><Link className={styles.primaryAction} href={AUTH_SIGN_IN_ROUTE}>Se connecter</Link></>
+              <><p className={styles.copy}>{authText("continue")}</p><Link className={styles.primaryAction} href={AUTH_SIGN_IN_ROUTE}>{authText("signIn")}</Link></>
             )}
           </>
         )}

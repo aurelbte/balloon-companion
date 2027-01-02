@@ -1,4 +1,6 @@
 "use client";
+import { localiseMapControls } from "../lib/i18n/mapControls";
+import { useLanguage } from "../contexts/LanguageContext";
 import {OPENAIP_MAP_ATTRIBUTION} from "../lib/airspaceLegalNotice.ts";
 
 import { PowerLineWarning } from "./PowerLineInformation";
@@ -242,8 +244,15 @@ export default function PreparationMap({
   onArrivalSelectionChange,
   onSelectedTraceChange,
 }: PreparationMapProps) {
+  const { phase: t, coverage, language } = useLanguage();
+  const languageRef = useRef(language);
+
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  useEffect(() => {
+    languageRef.current = language;
+    if (mapRef.current) localiseMapControls(mapRef.current, language);
+  }, [language]);
   const lastCompletedTrajectoryFitKey = useRef("");
   const [mapDimensions, setMapDimensions] = useState({ width: 0, height: 0 });
   const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
@@ -368,6 +377,7 @@ export default function PreparationMap({
       }),
       "bottom-right",
     );
+    localiseMapControls(map, languageRef.current);
     const notify = () => {
       const center = map.getCenter();
       const bounds = map.getBounds();
@@ -399,7 +409,7 @@ export default function PreparationMap({
         arrivalSelectionRef.current?.(true);
         return;
       }
-      if (showObstacleInfo(map, event.point)) return;
+      if (showObstacleInfo(map, event.point, languageRef.current)) return;
       if (!showAirspacesRef.current) return;
       const layerIds = AIRSPACE_RENDER_ORDER.flatMap((category) => [
         airspaceLayerId(category, "fill"),
@@ -917,10 +927,10 @@ export default function PreparationMap({
   return (
     <div className="relative h-full w-full">
       <div ref={container} className="h-full w-full" />
-      {showObstacles && obstacleState && obstacleStatusLabel(obstacleState) && <p role="status" className="pointer-events-none absolute left-14 right-14 z-10 rounded bg-slate-950/90 px-2 py-1 text-center text-[10px] text-white" style={{ top: showPowerLines ? 100 : 58 }}>{obstacleStatusLabel(obstacleState)}</p>}
+      {showObstacles && obstacleState && obstacleStatusLabel(obstacleState) && <p role="status" className="pointer-events-none absolute left-14 right-14 z-10 rounded bg-slate-950/90 px-2 py-1 text-center text-[10px] text-white" style={{ top: showPowerLines ? 100 : 58 }}>{coverage(obstacleStatusLabel(obstacleState))}</p>}
       <div className="pointer-events-none absolute left-14 right-14 top-[58px] z-10"><PowerLineWarning enabled={showPowerLines} state={powerLineState} /></div>
       {selectedTrace && <TrajectoryArrivalDetails key={selectedTrace.traceId} trace={selectedTrace} airspaces={airspaces} timeZone={launchTimeZone} onClose={() => { setSelectedTraceId(null); arrivalSelectionRef.current?.(false); }} />}
-      <span className="sr-only">Départ : {launchSiteName}</span>
+      <span className="sr-only">{t("startAt")} {launchSiteName}</span>
     </div>
   );
 }

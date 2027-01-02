@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { formatDuration, normalizeHeading } from "../../lib/geo";
 import { FLIGHT_BOTTOM_LAYOUT } from "../../lib/flightMapPresentation";
 import type { FlightSession } from "../../lib/flightCore";
@@ -22,6 +23,7 @@ export default function FlightInstruments({
   staleQnhHpa = null,
   withNavigation = false,
 }: FlightInstrumentsProps) {
+  const { phase: t } = useLanguage();
   const units = useUnitPreferences();
   const metrics = session.statistics.metrics;
   const phase = session.phase;
@@ -62,7 +64,7 @@ export default function FlightInstruments({
           : "preflight";
 
   const instruments = [
-    { label: "CAP", value: headingValue, unit: "°", priority: "cap" },
+    { label: t("trackInstrument"), value: headingValue, unit: "°", priority: "cap" },
     {
       label: "VARIO",
       value: varioValue,
@@ -71,7 +73,7 @@ export default function FlightInstruments({
       color: varioColor,
     },
     {
-      label: "SOL",
+      label: t("groundInstrument"),
       value: formatNumber(
         metrics.groundSpeed === null ? null : units.flightInstruments.speedUnit === "kt" ? kmhToKnots(metrics.groundSpeed * 3.6) : metrics.groundSpeed * 3.6,
       ),
@@ -85,7 +87,7 @@ export default function FlightInstruments({
       priority: "distance",
     },
     {
-      label: "VOL",
+      label: t("timeInstrument"),
       value: formatDuration(metrics.durationSeconds),
       unit: "min:s",
       priority: "duration",
@@ -274,9 +276,9 @@ export default function FlightInstruments({
           highContrast ? "bc-surface--overlay" : "bc-surface--floating"
         }`}
         data-flight-phase={visualPhase}
-        aria-label="Altitude actuelle"
+        aria-label={t("currentAltitude")}
       >
-        <div className="flight-altimeter__label">ALT GPS</div>
+        <div className="flight-altimeter__label">{t("altGps")}</div>
         <div className="flight-altimeter__primary">
           <span className="flight-altimeter__value">
             {altitudeReadings?.primary.value ?? "—"}
@@ -292,7 +294,7 @@ export default function FlightInstruments({
             <div className="flight-altimeter__secondary">
               {session.altitude.qnhHpa === null ? "—" : `${session.altitude.qnhHpa} hPa`}
             </div>
-            {staleQnhHpa !== null && <p style={{ marginTop: "6px", fontSize: "12px", color: "var(--bc-color-warning, #fbbf24)" }}>Ancien QNH : {staleQnhHpa} hPa — non utilisable comme actuel</p>}
+            {staleQnhHpa !== null && <p style={{ marginTop: "6px", fontSize: "12px", color: "var(--bc-color-warning, #fbbf24)" }}>{t("oldQnh")} {staleQnhHpa} {t("staleQnh")}</p>}
             {qnhStatus && <p role="status" style={{ marginTop: "6px", fontSize: "11px", lineHeight: 1.3, color: session.altitude.qnhHpa === null ? "var(--bc-color-warning, #fbbf24)" : "var(--bc-color-text-secondary)" }}>{qnhStatus}</p>}
           </div>
         </div>
@@ -305,7 +307,7 @@ export default function FlightInstruments({
         }`}
         style={{ bottom: bottomOffset }}
         data-flight-phase={visualPhase}
-        aria-label="Instruments de vol"
+        aria-label={t("instruments")}
       >
         {instruments.map((instrument) => (
           <div

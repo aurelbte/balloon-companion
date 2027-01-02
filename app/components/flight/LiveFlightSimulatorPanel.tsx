@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useEffect, useRef, useState } from "react";
 import { SharedPilotMapStore, type SharedPilotIdentity, type SharedPilotMapEntry } from "../../lib/liveFlightMap.ts";
 import { createTargetedLiveFlightSimulator, isTargetedLiveFlightSimulator, livePublisherScenarioAction, shouldInvalidatePublisherSource, targetedLiveSimulatorUi, type LiveSimulationScenario } from "../../lib/liveFlightSimulator.ts";
@@ -38,6 +39,7 @@ export default function LiveFlightSimulatorPanel({
   onPublisherEnd,
   onPublisherScenarioActiveChange,
 }: Readonly<{ scopeKey: string | null; onPilotsChange: (pilots: SharedPilotMapEntry[]) => void; onConnectionStateChange?: (state: LiveSharingConnectionState) => void; onPublisherSource?: (source: LivePositionSource) => void; onPublisherEnd?: () => void; onPublisherScenarioActiveChange?: (active: boolean) => void; trackingActive: boolean }>) {
+  const { phase: t, label } = useLanguage();
   const storeRef = useRef(new SharedPilotMapStore());
   const timersRef = useRef<number[]>([]);
   const [scenario, setScenario] = useState<LiveSimulationScenario>("NORMAL_FLIGHT");
@@ -140,20 +142,20 @@ export default function LiveFlightSimulatorPanel({
   return (
     <div data-airspace-popup-obstacle style={{ position: "fixed", right: 10, top: "max(104px, calc(env(safe-area-inset-top) + 88px))", zIndex: 35 }}>
       {!visibility.panelVisible ? (
-        <button type="button" aria-label="Ouvrir le simulateur Live" onClick={() => setExpanded(true)} style={{ width: 42, minHeight: 32, padding: "0 8px", border: "1px solid rgba(253,230,138,.34)", borderRadius: 999, background: "rgba(7,17,31,.76)", color: "rgba(253,230,138,.82)", fontSize: 9, fontWeight: 850, letterSpacing: ".08em" }}>DEV</button>
+        <button type="button" aria-label={t("openLive")} onClick={() => setExpanded(true)} style={{ width: 42, minHeight: 32, padding: "0 8px", border: "1px solid rgba(253,230,138,.34)", borderRadius: 999, background: "rgba(7,17,31,.76)", color: "rgba(253,230,138,.82)", fontSize: 9, fontWeight: 850, letterSpacing: ".08em" }}>DEV</button>
       ) : (
-        <div aria-label="Simulateur de partage live" style={{ position: "relative", display: "grid", gap: 6, width: 184, padding: "10px 8px 8px", border: "1px solid rgba(253,230,138,.35)", borderRadius: 12, background: "rgba(7,17,31,.92)", color: "#f3f7fb", fontSize: 10 }}>
-          <button type="button" aria-label="Fermer le simulateur Live" onClick={() => setExpanded(false)} style={{ position: "absolute", top: 2, right: 3, width: 30, height: 30, border: 0, background: "transparent", color: "#f3f7fb", fontSize: 18 }}>×</button>
-          <strong style={{ paddingRight: 28, color: "#fde68a", letterSpacing: ".08em" }}>LIVE TEST CIBLÉ</strong>
-          <select aria-label="Scénario live" value={scenario} onChange={(event) => setScenario(event.target.value as LiveSimulationScenario)} style={{ minHeight: 32, borderRadius: 7, background: "#102238", color: "#f3f7fb" }}>
-            {SCENARIOS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+        <div aria-label={t("liveSimulator")} style={{ position: "relative", display: "grid", gap: 6, width: 184, padding: "10px 8px 8px", border: "1px solid rgba(253,230,138,.35)", borderRadius: 12, background: "rgba(7,17,31,.92)", color: "#f3f7fb", fontSize: 10 }}>
+          <button type="button" aria-label={t("closeLive")} onClick={() => setExpanded(false)} style={{ position: "absolute", top: 2, right: 3, width: 30, height: 30, border: 0, background: "transparent", color: "#f3f7fb", fontSize: 18 }}>×</button>
+          <strong style={{ paddingRight: 28, color: "#fde68a", letterSpacing: ".08em" }}>{t("liveTarget")}</strong>
+          <select aria-label={t("liveScenario")} value={scenario} onChange={(event) => setScenario(event.target.value as LiveSimulationScenario)} style={{ minHeight: 32, borderRadius: 7, background: "#102238", color: "#f3f7fb" }}>
+            {SCENARIOS.map((item) => <option key={item.value} value={item.value}>{label(item.label)}</option>)}
           </select>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 5 }}>
-            <button type="button" disabled={!trackingActive} onClick={() => { stopScenario(true); play(CHARLES, scenario); }}>Aperçu local CG</button>
-            <button type="button" disabled={!trackingActive} onClick={() => { stopScenario(true); play(CHARLES, scenario); play(JEAN, scenario, 0.0012); }}>Aperçu local CG + JD</button>
+            <button type="button" disabled={!trackingActive} onClick={() => { stopScenario(true); play(CHARLES, scenario); }}>{t("localCg")}</button>
+            <button type="button" disabled={!trackingActive} onClick={() => { stopScenario(true); play(CHARLES, scenario); play(JEAN, scenario, 0.0012); }}>{t("localCgJd")}</button>
           </div>
-          <button type="button" disabled={!trackingActive || !onPublisherSource} onClick={playPublisherSource}>Tester ce scénario via Realtime</button>
-          <button type="button" onClick={() => stopScenario(true)}>Arrêter le scénario</button>
+          <button type="button" disabled={!trackingActive || !onPublisherSource} onClick={playPublisherSource}>{t("testRealtime")}</button>
+          <button type="button" onClick={() => stopScenario(true)}>{t("stopScenario")}</button>
         </div>
       )}
     </div>

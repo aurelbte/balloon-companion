@@ -69,7 +69,7 @@ test("le dialogue utilise la liste Mes ballons et bloque les états sans sélect
   assert.match(source, /balloons\.map\(\(balloon\)/);
   assert.match(source, /<option key=\{balloon\.id\} value=\{balloon\.id\}/);
   assert.match(source, /defaultPassengerMemoryBalloonId\(balloons, recordedFlightBalloonRegistration, activeBalloonId\)/);
-  assert.match(source, /Aucun ballon n’est enregistré/);
+  assert.match(source, /t\("noBalloonYet"\)/);
   assert.match(source, /\/more\/profile\/balloons/);
   assert.match(detail, /useBalloonRegistryState\(\)/);
   assert.match(detail, /recordedFlightBalloonRegistration=\{passengerMemoryFlight\.balloonRegistration\}/);

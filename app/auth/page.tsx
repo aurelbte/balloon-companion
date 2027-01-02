@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage, LanguageSelector } from "../contexts/LanguageContext";
 import Link from "next/link";
 import LegacyFlightRecovery from "../components/auth/LegacyFlightRecovery";
 import { useState } from "react";
@@ -11,6 +12,7 @@ import {
 import styles from "./Auth.module.css";
 
 export default function AuthEntryPage() {
+  const { auth: authText } = useLanguage();
   const auth = useBalloonAuth();
   const [signingOut, setSigningOut] = useState(false);
   const displayName = [auth.user?.firstName, auth.user?.lastName].filter(Boolean).join(" ");
@@ -31,24 +33,25 @@ export default function AuthEntryPage() {
         <header>
           <p className={styles.eyebrow}>Balloon Companion</p>
           <h1 id="auth-title">Balloon Companion</h1>
-          <p className={styles.tagline}>Construit par un pilote, pour des pilotes.</p>
+          <p className={styles.tagline}>{authText("tagline")}</p>
         </header>
         {auth.state === "UNKNOWN" ? (
-          <p className={styles.authLoading} aria-live="polite">Vérification de la session…</p>
+          <p className={styles.authLoading} aria-live="polite">{authText("checking")}</p>
         ) : auth.state === "SIGNED_OUT" ? (
           <div className={styles.actions}>
-            <Link className={styles.primaryAction} href={AUTH_SIGN_UP_ROUTE}>Créer un compte</Link>
-            <Link className={styles.secondaryAction} href={AUTH_SIGN_IN_ROUTE}>Se connecter</Link>
-            <Link href="/auth/forgot-password">Mot de passe oublié ?</Link>
+            <LanguageSelector />
+            <Link className={styles.primaryAction} href={AUTH_SIGN_UP_ROUTE}>{authText("signUp")}</Link>
+            <Link className={styles.secondaryAction} href={AUTH_SIGN_IN_ROUTE}>{authText("signIn")}</Link>
+            <Link href="/auth/forgot-password">{authText("forgot")}</Link>
             <LegacyFlightRecovery />
           </div>
         ) : (
           <div className={styles.signedInAccount}>
             {displayName && <strong>{displayName}</strong>}
             <span>{auth.user?.email}</span>
-            <em>{auth.state === "OFFLINE_SESSION" ? "Hors ligne" : "Connecté"}</em>
+            <em>{auth.state === "OFFLINE_SESSION" ? authText("offline") : authText("signedIn")}</em>
             <button type="button" disabled={signingOut} onClick={() => void handleSignOut()}>
-              {signingOut ? "Déconnexion…" : "Déconnexion"}
+              {signingOut ? authText("signingOut") : authText("signOut")}
             </button>
           </div>
         )}
