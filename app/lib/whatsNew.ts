@@ -4,7 +4,7 @@ export const releases = [
     id: "time-format",
     date: "2027-01-02",
     title: "Choisissez le format de l’heure",
-    text: "Dans Plus → Réglages, choisissez 24 h ou 12 h (AM/PM) pour afficher les horaires. Dans Prépa, la saisie reste en 24 h avec l’équivalence AM/PM, la date, le fuseau et l’heure UTC. Le format 24 h reste le choix par défaut, quelle que soit la langue. Les heures aéronautiques en UTC, les durées de vol et les PDF officiels restent inchangés.",
+    text: "Dans Plus → Réglages, choisissez 24 h ou 12 h (AM/PM) pour afficher les horaires. Dans Prépa, saisissez l’heure au format choisi, 12 h ou 24 h. En 12 h, sélectionnez explicitement AM ou PM. Vérifiez l’heure dans l’autre format, la date, le fuseau et l’heure UTC. Le format 24 h reste le choix par défaut, quelle que soit la langue. Les heures aéronautiques en UTC, les durées de vol et les PDF officiels restent inchangés.",
   },
   {
     id: "english-uk",
