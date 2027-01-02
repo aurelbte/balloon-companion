@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../../hooks/useClock";
 import { useLanguage } from "../../contexts/LanguageContext";
 import type { RecordedFlight } from "../../lib/recordedFlight";
 
@@ -19,8 +20,10 @@ export default function FlightRecoveryDialog({
   onIgnore,
 }: FlightRecoveryDialogProps) {
   const { phase: t, locale } = useLanguage();
+  const { clock } = useClock();
   const startTime = new Date(flight.startedAt).toLocaleTimeString(locale, {
     hour: "2-digit",
+    hourCycle: "h23",
     minute: "2-digit",
   });
   const buttonStyle = {
@@ -78,7 +81,7 @@ export default function FlightRecoveryDialog({
             fontSize: "14px",
           }}
         >
-          {t(flight.points.length === 1 ? "recoveryOne" : "recoveryOther", { time: startTime, count: flight.points.length })}
+          {t(flight.points.length === 1 ? "recoveryOne" : "recoveryOther", { time: clock(startTime), count: flight.points.length })}
         </p>
         <div style={{ display: "grid", gap: "10px", marginTop: "20px" }}>
           <button

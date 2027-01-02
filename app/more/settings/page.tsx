@@ -1,5 +1,6 @@
 "use client";
 
+import { useUnitPreferences } from "../../contexts/UnitPreferencesContext";
 import { useLanguage, languageSelectionEnabled } from "../../contexts/LanguageContext";
 import { languages } from "../../lib/i18n/messages";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -9,6 +10,7 @@ import styles from "../More.module.css";
 export default function SettingsPage() {
   const { common, language } = useLanguage();
   const { flag, name } = languages[language];
+  const { timeFormat } = useUnitPreferences();
   return (
     <main className={styles.screen}>
       <div className={styles.layout}>
@@ -28,6 +30,13 @@ export default function SettingsPage() {
             <ChevronRight size={18} aria-hidden="true" />
           </Link>
         )}
+        <Link href="/more/settings/time-format" className={styles.card}>
+          <div>
+            <h2>{common("timeFormat")}</h2>
+            <p>{timeFormat === "12h" ? "12 h · AM/PM" : "24 h"}</p>
+          </div>
+          <ChevronRight size={18} aria-hidden="true" />
+        </Link>
         <Link href="/more/settings/units" className={styles.card}>
           <div>
             <h2>{common("units")}</h2>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../../hooks/useClock";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { useEffect, useState } from "react";
 import { loadJournalDemoState } from "../../lib/journalDemoStorage";
@@ -22,6 +23,7 @@ export default function JournalFlightTitle({
   secondaryName = automaticName,
 }: JournalFlightTitleProps) {
   const { presentRoute } = useLanguage();
+  const { clock } = useClock();
   const [title, setTitle] = useState(automaticName);
   const customized = title !== automaticName;
 
@@ -35,6 +37,6 @@ export default function JournalFlightTitle({
 
   return <>
     <h1 className={className}>{customized ? title : presentRoute(title)}</h1>
-    {customized && <p className={secondaryClassName}>{presentRoute(secondaryName)}</p>}
+    {customized && <p className={secondaryClassName}>{presentRoute(secondaryName).replace(/ · (\d{2}:\d{2})$/, (_, time) => " · " + clock(time))}</p>}
   </>;
 }

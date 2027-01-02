@@ -42,8 +42,8 @@ test("la tuile synthétique évite les horaires redondants sans toucher à la vu
   assert.doesNotMatch(statisticsTile, /<span>Départ<\/span>|<span>Arrivée<\/span>/);
   assert.match(statisticsTile, /t\("maxAltitude"\)/);
   assert.match(statisticsTile, /t\("speedMaxShort"\)/);
-  assert.match(statistics, /\[t\("takeoff"\), flight\.takeoffTime\]/);
-  assert.match(statistics, /\[t\("land"\), flight\.landingTime\]/);
+  assert.match(statistics, /\[t\("takeoff"\), clock\(flight\.takeoffTime\)\]/);
+  assert.match(statistics, /\[t\("land"\), clock\(flight\.landingTime\)\]/);
   assert.match(statistics, /t\("maximumAltitude"\)/);
   assert.match(statistics, /t\("maxSpeed"\)/);
 });

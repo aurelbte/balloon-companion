@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../hooks/useClock";
 import { useLanguage } from "../contexts/LanguageContext";
 import type { PreparationPowerLineState } from "../lib/preparationPowerLines";
 import { authorizeWeatherLaunch, launchNeedsWeatherConfirmation } from "../lib/weather/weatherLaunch";
@@ -87,6 +88,7 @@ import { useBalloonRegistry } from "../hooks/useBalloons.ts";
 
 export default function FlightPage() {
   const { phase: t, locale, label, retrieval, coverage, language } = useLanguage();
+  const { clock } = useClock();
   const router = useRouter();
   const auth = useBalloonAuth();
   const balloonRegistry = useBalloonRegistry();
@@ -861,8 +863,8 @@ export default function FlightPage() {
         predictedWeatherStatus={[
           activeFlight ? t("historicWeather") : null,
           label(freshnessLabel(historicalFreshness)),
-          retrieval(retrievalLabel(historicalWeatherSnapshot?.weatherFetchedAt)),
-          historicalWeatherSnapshot?.calculatedAtIso ? t("calculatedAt", { date: new Date(historicalWeatherSnapshot.calculatedAtIso).toLocaleString(locale) }) : null,
+          clock(retrieval(retrievalLabel(historicalWeatherSnapshot?.weatherFetchedAt))),
+          historicalWeatherSnapshot?.calculatedAtIso ? t("calculatedAt", { date: clock(new Date(historicalWeatherSnapshot.calculatedAtIso).toLocaleString(locale, { hourCycle: "h23" })) }) : null,
           t("unknownRun"),
         ].filter(Boolean).join(" · ")}
         onToggle={() => { setIsLiveSharingOpen(false); setIsMapOptionsOpen(false); setIsWindProfileOpen((open) => !open); }}

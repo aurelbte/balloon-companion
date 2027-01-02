@@ -16,4 +16,6 @@ export const commonenGB = {
   newItem: "New",
   unreadOne: "{count} unread update",
   unreadOther: "{count} unread updates",
+  timeFormat: "Time format",
+  period: "AM or PM",
 } as const;

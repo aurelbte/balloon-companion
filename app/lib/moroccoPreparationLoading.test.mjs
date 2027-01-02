@@ -122,6 +122,8 @@ function harness(props, massUnit = "kg") {
       mass: kg => massPresentation.formatMass(kg, massUnit, "fr-FR"),
       massText: text => massPresentation.presentMassText(text, massUnit, "fr-FR"),
     }) },
+    "../hooks/useClock": { useClock: () => ({ timeFormat: "24h", clock: value => value }) },
+    "./TwelveHourInput": { default: "input" },
     './MassInput': { default: "input" },
     '../lib/moroccoDossierReference':referenceModule,'../lib/moroccoPassengers':passengersModule,'../lib/moroccoDossierLoading':loadingModule,'../lib/moroccoMinimumLandingMass':minimumModule};
   const js=ts.transpileModule(readFileSync(new URL('../components/MoroccoPassengerDialog.tsx',import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;

@@ -34,7 +34,7 @@ test("les unités météo et instruments restent indépendantes et persistantes"
   globalThis.localStorage = storage();
   setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user("pilot") });
   saveUnitPreferences({ massUnit: "lb", weather: { windSpeedUnit: "kt", temperatureUnit: "°F" }, flightInstruments: { speedUnit: "km/h", altitudeUnit: "ft", distanceUnit: "NM" } });
-  assert.deepEqual(loadUnitPreferences(), { massUnit: "lb", weather: { windSpeedUnit: "kt", temperatureUnit: "°F" }, flightInstruments: { speedUnit: "km/h", altitudeUnit: "ft", distanceUnit: "NM" } });
+  assert.deepEqual(loadUnitPreferences(), { timeFormat: "24h", massUnit: "lb", weather: { windSpeedUnit: "kt", temperatureUnit: "°F" }, flightInstruments: { speedUnit: "km/h", altitudeUnit: "ft", distanceUnit: "NM" } });
   delete globalThis.localStorage;
 });
 
@@ -104,4 +104,22 @@ test("Masse : conversion exacte des saisies, arrondi réservé à la présentati
     }
   }
   assert.notEqual(formatMass(0.001, "lb", "en-GB"), "0 lb");
+});
+
+test("format horaire indépendant des unités, isolé par pilote et compatible avec les anciennes préférences", () => {
+  globalThis.localStorage = storage();
+  try {
+    const select = id => setRuntimeAuthSnapshot({ state: "SIGNED_IN", user: user(id) });
+    select("clock-A");
+    saveUnitPreferences({ ...DEFAULT_UNIT_PREFERENCES, massUnit: "lb", timeFormat: "12h" });
+    select("clock-B");
+    assert.equal(loadUnitPreferences().timeFormat, "24h");
+    select("clock-A");
+    assert.equal(loadUnitPreferences().timeFormat, "12h");
+    assert.equal(loadUnitPreferences().massUnit, "lb");
+    assert.equal(normalizeUnitPreferences({}).timeFormat, "24h");
+    assert.equal(normalizeUnitPreferences({ timeFormat: "invalid" }).timeFormat, "24h");
+  } finally {
+    delete globalThis.localStorage;
+  }
 });

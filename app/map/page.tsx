@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../hooks/useClock";
 import { useMassPresentation } from "../hooks/useMassPresentation";
 import { useLanguage } from "../contexts/LanguageContext";
 import {AirspaceInformation} from "../components/AirspaceInformation";
@@ -104,6 +105,7 @@ const REQUIRED_ANALYSIS_LAYERS: AnalysisLayerSettings = newAnalysisLayerSettings
 
 export default function MapPage() {
   const { phase: t, label, locale, coverage, trackLabel } = useLanguage();
+  const { clock } = useClock();
   const { mass, massText, loadCopy } = useMassPresentation();
   const router = useRouter();
   const units = useUnitPreferences();
@@ -1133,7 +1135,7 @@ export default function MapPage() {
                   <div><dt className="inline">{t("demoLabel")} </dt><dd className="inline">{testLoadEnabled ? "ON" : "OFF"}</dd></div>
                 </dl>
               )}
-              {groundTemperature ? <p className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{temperatureMode === "manual" ? `${t("manualEntry")} · ${groundTemperature.temperatureC.toLocaleString(locale)} °C` : `${groundTemperature.provider} · ${t("forecast")} ${formatInTimeZone(groundTemperature.validTime, automaticGroundTemperature?.requestIdentity.timeZone, { dateStyle: "short", timeStyle: "short" }, locale)} · ${t("retrievedAt")} ${new Date(automaticGroundTemperature!.fetchedAt).toLocaleString(locale)}`}</p> : <p role="status" className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{groundTemperatureLoading ? t("refreshTemperature") : t("noCurrentTemp")}</p>}
+              {groundTemperature ? <p className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{temperatureMode === "manual" ? `${t("manualEntry")} · ${groundTemperature.temperatureC.toLocaleString(locale)} °C` : `${groundTemperature.provider} · ${t("forecast")} ${clock(formatInTimeZone(groundTemperature.validTime, automaticGroundTemperature?.requestIdentity.timeZone, { dateStyle: "short", timeStyle: "short", hourCycle: "h23" }, locale))} · ${t("retrievedAt")} ${clock(new Date(automaticGroundTemperature!.fetchedAt).toLocaleString(locale, { hourCycle: "h23" }))}`}</p> : <p role="status" className="mt-1 text-[9px] text-[var(--bc-color-text-muted)]">{groundTemperatureLoading ? t("refreshTemperature") : t("noCurrentTemp")}</p>}
               {temperatureDebugEnabled && <div className="mt-1 text-[8px] font-semibold leading-tight text-[var(--bc-color-text-muted)]"><p>TEMP FETCH : {groundTemperatureFetchEnabled ? "ON" : "OFF"}</p><p>TEMP VALUE : {groundTemperature ? groundTemperature.temperatureC.toLocaleString(locale) : "—"}</p><p>TEMP ERROR : {groundTemperatureErrorCode ?? "—"}</p></div>}
               <label className="mt-1.5 block">
                 <span className="block text-[9px] font-semibold leading-tight">{t("maxAltitude")}</span>
@@ -1295,7 +1297,7 @@ export default function MapPage() {
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("usedTemperature")}</dt><dd>{formatWeatherTemperature(loadResult.groundTemperatureC, units.weather.temperatureUnit)}</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("demoMass")}</dt><dd>{mass(Math.floor(loadResult.permittedTotalMassKg))}</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("demoMargin")}</dt><dd style={{ color: marginColor }}>{displayedMargin! >= 0 ? "+" : "−"}{mass(Math.abs(displayedMargin!))}</dd></div>
-                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{temperatureMode === "manual" ? t("manualEntry") : t("forecast")}</dt><dd>{temperatureMode === "manual" ? t("notForecast") : formatInTimeZone(groundTemperature.validTime, automaticGroundTemperature?.requestIdentity.timeZone, { hour: "2-digit", minute: "2-digit" })}</dd></div>
+                <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{temperatureMode === "manual" ? t("manualEntry") : t("forecast")}</dt><dd>{temperatureMode === "manual" ? t("notForecast") : clock(formatInTimeZone(groundTemperature.validTime, automaticGroundTemperature?.requestIdentity.timeZone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }))}</dd></div>
                 <div><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("offset")}</dt><dd>{temperatureMode === "manual" ? t("unavailable") : `${(groundTemperature.forecastOffsetMinutes ?? 0) >= 0 ? "+" : "−"}${Math.abs(Math.round(groundTemperature.forecastOffsetMinutes ?? 0))} min`}</dd></div>
                 <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">{t("source")}</dt><dd>{groundTemperature.provider ?? "Open-Meteo"} · {groundTemperature.sourceModel}</dd></div>
                 <div className="col-span-2"><dt className="text-xs text-[var(--bc-color-text-muted)]">Dataset</dt><dd>{t("testData")}</dd></div>

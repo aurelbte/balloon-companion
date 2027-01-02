@@ -1,8 +1,10 @@
+import { useClock } from "../hooks/useClock";
 import { useLanguage } from "../contexts/LanguageContext";
 import type { FlightDossierWeather } from "../lib/flightDossierWeather";
 
 export default function FlightDossierWeatherSummary({ data }: { data: FlightDossierWeather }) {
   const { phase: t, label, bulletin, formats, coverage } = useLanguage();
+  const { clock } = useClock();
   return <details>
     <summary>{t("weatherDossier")} · {data.weatherModel}</summary>
     <p>{data.window.startAt} → {data.window.endAt} (UTC)</p>
@@ -21,7 +23,7 @@ export default function FlightDossierWeatherSummary({ data }: { data: FlightDoss
     </section>)}
     {([data.altitudeWind, data.landingGroundWind] as const).map((series, index) => <section key={index}>
       <strong>{index === 0 ? t("departureWind") : t("landingWind")} · {series.status}</strong>
-      <p>{t(formats.one(series.points.length) ? "timesOne" : "timesOther", { count: series.points.length })} · {t("fetchedAt")} {series.fetchedAt ?? t("lowerUnavailable")}</p>
+      <p>{t(formats.one(series.points.length) ? "timesOne" : "timesOther", { count: series.points.length })} · {t("fetchedAt")} {series.fetchedAt ? clock(series.fetchedAt) : t("lowerUnavailable")}</p>
       {series.missingHours.length > 0 && <p>{t("missingHours")} {series.missingHours.join(", ")}</p>}
       {series.error && <p>{label(series.error)}</p>}
     </section>)}

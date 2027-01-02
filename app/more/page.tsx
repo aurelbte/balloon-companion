@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../hooks/useClock";
 import { useLanguage } from "../contexts/LanguageContext";
 import { ChevronRight, RefreshCw, Users } from "lucide-react";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import styles from "./More.module.css";
 
 export default function MorePage() {
   const { common, auth: authText, more, formats } = useLanguage();
+  const { clock } = useClock();
   const auth = useBalloonAuth();
   const [signingOut, setSigningOut] = useState(false);
   const verdict = useCloudSyncVerdict(auth.user?.id ? `USER:${auth.user.id}` : null);
@@ -83,8 +85,8 @@ export default function MorePage() {
         {verdict.state === "SYNCING" ? more("syncing") : more("syncNow")}
       </button>
       <p>{more(verdict.state)}</p>
-      {verdict.verifiedAt && <p>{more("verified", { date: formats.dateTime.format(new Date(verdict.verifiedAt)) })}</p>}
-      {verdict.bootstrapAt && <p>{more("bootstrap", { date: formats.dateTime.format(new Date(verdict.bootstrapAt)) })}</p>}
+      {verdict.verifiedAt && <p>{more("verified", { date: clock(formats.dateTime.format(new Date(verdict.verifiedAt))) })}</p>}
+      {verdict.bootstrapAt && <p>{more("bootstrap", { date: clock(formats.dateTime.format(new Date(verdict.bootstrapAt))) })}</p>}
       {actionError && <p className={styles.syncError}>{more("syncFailed")}</p>}
       <p>{more("documents")}</p>
       <Link href="/more/cloud-sync">{more("details")}</Link>

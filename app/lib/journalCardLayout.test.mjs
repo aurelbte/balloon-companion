@@ -9,7 +9,7 @@ const css = readFileSync(new URL("../journal/Journal.module.css", import.meta.ur
 test("la carte conserve le titre sur deux lignes et des valeurs non tronquées", () => {
   assert.match(css, /-webkit-line-clamp:\s*2/);
   assert.match(css, /\.flightMetrics\s*>\s*span\s*\{[^}]*white-space:\s*nowrap/);
-  assert.match(component, /t\("takeoffAt", \{ time: flight\.takeoffTime \}\)/);
+  assert.match(component, /t\("takeoffAt", \{ time: clock\(flight\.takeoffTime\) \}\)/);
 });
 
 test("le menu appartient à l'en-tête et reste hors de la miniature", () => {

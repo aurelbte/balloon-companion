@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../hooks/useClock";
 import { useLanguage } from "../contexts/LanguageContext";
 import { useMemo, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -24,6 +25,7 @@ const serverSnapshot = () => null;
 
 export default function BriefingPage() {
   const { phase: t, locale } = useLanguage();
+  const { clock } = useClock();
   const snapshot = useSyncExternalStore(subscribePreparation, preparationSnapshot, serverSnapshot);
   const preparation = useMemo<StoredFlightPreparationV2 | null>(() => snapshot ? JSON.parse(snapshot) : null, [snapshot]);
 
@@ -112,7 +114,7 @@ export default function BriefingPage() {
                   style={{ color: "var(--bc-text-primary)" }}
                 >
                   {preparation.departureTime
-                    ? `${formatInTimeZone(preparation.departureTime, preparation.launchTimeZone, { day: "numeric", month: "long", year: "numeric" }, locale)} · ${formatInTimeZone(preparation.departureTime, preparation.launchTimeZone, { hour: "2-digit", minute: "2-digit" }, locale)}`
+                    ? `${formatInTimeZone(preparation.departureTime, preparation.launchTimeZone, { day: "numeric", month: "long", year: "numeric" }, locale)} · ${clock(formatInTimeZone(preparation.departureTime, preparation.launchTimeZone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }, locale))}`
                     : t("required")}
                 </span>
               </div>
