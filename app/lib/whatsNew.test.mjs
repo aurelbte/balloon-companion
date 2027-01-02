@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { releases } from "./whatsNew.ts";
+import { releasesEnGB } from "./i18n/releasesEnGB.ts";
 import { markDisplayedRead, unreadIds } from "./whatsNewRead.ts";
 import { setRuntimeAuthSnapshot } from "./auth/dataScopeRuntime.ts";
 
@@ -50,6 +51,21 @@ test("première visite et ouverture de Plus : les deux annonces de janvier sont 
   assert.equal(values.size, 0);
   assert.doesNotMatch(read("../more/page.tsx") + read("../components/NavigationBar.tsx"), /markDisplayedRead/);
   assert.match(read("../more/whats-new/WhatsNewList.tsx"), /markDisplayedRead\(displayed\)/);
+});
+
+test("La nouvelle annonce bilingue ne compte qu’une fois et reste masquée en vol", t => {
+  const { pilot } = setup(t);
+  pilot("previous-reader");
+  markDisplayedRead(["airspaces-daily"]);
+  assert.deepEqual(unreadIds(), ["english-uk"]);
+  const announcement = releases.find(item => item.id === "english-uk");
+  for (const text of [announcement.text, releasesEnGB["english-uk"].text]) {
+    assert.match(text, /\(kg\).*\(lb\)/);
+  }
+  const badge = read("../components/WhatsNewBadge.tsx");
+  assert.match(badge, /if \(!count \|\| flightProtected\) return null/);
+  markDisplayedRead(["english-uk", "english-uk"]);
+  assert.deepEqual(unreadIds(), []);
 });
 
 test("lecture, actualisation, isolation A/B et nouvelle publication", async t => {

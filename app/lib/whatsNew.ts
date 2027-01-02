@@ -4,7 +4,7 @@ export const releases = [
     id: "english-uk",
     date: "2027-01-02",
     title: "Balloon Companion est disponible en anglais",
-    text: "Dans Plus, ouvrez Réglages puis Langue pour choisir English (UK). Vous pouvez aussi choisir la langue avant de vous connecter. Le changement est immédiat et vos unités restent inchangées.",
+    text: "Dans Plus, ouvrez Réglages puis Langue pour choisir English (UK). Vous pouvez aussi choisir la langue avant de vous connecter. Le changement est immédiat et vos unités restent inchangées. Dans Réglages → Unités, vous pouvez aussi choisir les kilogrammes (kg) ou les livres (lb) pour saisir et afficher les masses.",
   },
   {
     id: "airspaces-daily",

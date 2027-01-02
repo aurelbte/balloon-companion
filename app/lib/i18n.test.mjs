@@ -120,10 +120,10 @@ test("Changer de langue conserve unités, identifiants et lecture des annonces",
   assert.equal(values.get(units), '{"speed":"kt"}');
 });
 
-test("Seules les Previews autorisées activent le sélecteur", () => {
+test("La Production et la Preview i18n activent le sélecteur", () => {
   for (const [target, branch, expected] of [
-    ["preview", "staging", "1"], ["preview", "feat/i18n-foundation", "1"],
-    ["preview", "other", "0"], ["production", "staging", "0"], ["production", "main", "0"],
+    ["preview", "feat/i18n-foundation", "1"],
+    ["preview", "other", "0"], ["production", "main", "1"], ["production", "", "1"],
   ]) {
     const { default: config } = compile("../../next.config.ts", {
       VERCEL_ENV: target, VERCEL_GIT_COMMIT_REF: branch, NEXT_PUBLIC_BC_I18N: "1",
@@ -153,9 +153,12 @@ test("SSR et premier rendu client identiques, même avec une préférence anglai
   assert.equal((client.match(/aria-pressed="true"/g) ?? []).length, 1);
   assert.match(source("../layout.tsx"), /lang="fr"/);
   const production = compile("../contexts/LanguageContext.tsx", { ...preview, NEXT_PUBLIC_BC_VERCEL_ENV: "production" });
-  assert.equal(renderToString(React.createElement(production.LanguageSelector)), "");
-  assert.equal(renderToString(React.createElement(production.LanguageChoices)), "");
-  assert.equal(production.languageSelectionEnabled, false);
+  assert.equal(production.languageSelectionEnabled, true);
+  assert.match(renderToString(React.createElement(production.LanguageSelector)), /English \(UK\)/);
+  assert.match(renderToString(React.createElement(production.LanguageChoices)), /Français/);
+  const local = compile("../contexts/LanguageContext.tsx", { ...preview, NEXT_PUBLIC_BC_VERCEL_ENV: "local" });
+  assert.equal(local.languageSelectionEnabled, false);
+  assert.equal(renderToString(React.createElement(local.LanguageSelector)), "");
 });
 
 test("Le fournisseur conserve le choix avant connexion, puis isole les comptes et la langue HTML", async t => {
@@ -182,7 +185,7 @@ test("Le fournisseur conserve le choix avant connexion, puis isole les comptes e
     useMemo(factory) { return factory(); },
     useEffect(effect) { effects.push(effect); },
   };
-  const { LanguageProvider } = compile("../contexts/LanguageContext.tsx", preview, react);
+  const { LanguageProvider } = compile("../contexts/LanguageContext.tsx", { ...preview, NEXT_PUBLIC_BC_VERCEL_ENV: "production" }, react);
   const cockpit = React.createElement("main");
   async function render(userId) {
     let value;
