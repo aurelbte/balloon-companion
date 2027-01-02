@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../hooks/useClock";
 import { useLanguage } from "../contexts/LanguageContext";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import { useUnitPreferences } from "../contexts/UnitPreferencesContext";
 
 export default function FlightsPage() {
   const { phase: t, locale } = useLanguage();
+  const { clock } = useClock();
   const units = useUnitPreferences();
   const [flights, setFlights] = useState<RecordedFlight[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,7 +81,7 @@ export default function FlightsPage() {
                   }}
                 >
                   <strong style={{ fontSize: "18px" }}>
-                    {presentation.date} · {presentation.startTime}
+                    {presentation.date} · {clock(presentation.startTime)}
                   </strong>
                   <span
                     style={{

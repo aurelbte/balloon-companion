@@ -62,7 +62,7 @@ test("Clés, paramètres, libellés de navigation et annonces en parité", () =>
     }
   }
   assert.deepEqual(Object.keys(releasesEnGB), releases.map(item => item.id));
-  assert.equal(releases.length, 12);
+  assert.equal(releases.length, 13);
   for (const entry of Object.values(releasesEnGB)) assert.ok(entry.title && entry.text);
   const t = translator("en-GB", "common");
   assert.deepEqual(["cockpit", "prepare", "flight", "journal", "more"].map(key => t(key)),
@@ -113,7 +113,7 @@ test("Changer de langue conserve unités, identifiants et lecture des annonces",
   values.set(units, '{"speed":"kt"}');
   const prefs = createPreferences();
   prefs.save("A", "en-GB");
-  assert.deepEqual(unreadIds(), ["english-uk", "airspaces-daily"]);
+  assert.deepEqual(unreadIds(), ["time-format", "english-uk", "airspaces-daily"]);
   markDisplayedRead(unreadIds());
   prefs.save("A", "fr");
   assert.deepEqual(unreadIds(), []);

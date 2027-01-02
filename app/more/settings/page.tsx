@@ -1,5 +1,6 @@
 "use client";
 
+import { useUnitPreferences } from "../../contexts/UnitPreferencesContext";
 import { useLanguage, languageSelectionEnabled } from "../../contexts/LanguageContext";
 import { languages } from "../../lib/i18n/messages";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -9,6 +10,7 @@ import styles from "../More.module.css";
 export default function SettingsPage() {
   const { common, language } = useLanguage();
   const { flag, name } = languages[language];
+  const { timeFormat, updateUnitPreferences } = useUnitPreferences();
   return (
     <main className={styles.screen}>
       <div className={styles.layout}>
@@ -28,6 +30,22 @@ export default function SettingsPage() {
             <ChevronRight size={18} aria-hidden="true" />
           </Link>
         )}
+        <div className={styles.card}>
+          <div className={styles.cardContent}>
+            <h2>{common("timeFormat")}</h2>
+            <div className="mt-2 flex gap-2" role="group" aria-label={common("timeFormat")}>
+              {(["12h", "24h"] as const).map(value => (
+                <button key={value} type="button" aria-pressed={timeFormat === value}
+                  className="min-h-11 rounded-xl border px-4 font-semibold"
+                  style={{ background: timeFormat === value ? "var(--bc-accent)" : "transparent",
+                    color: timeFormat === value ? "var(--bc-accent-foreground)" : "inherit" }}
+                  onClick={() => updateUnitPreferences({ timeFormat: value })}>
+                  {value === "12h" ? "12 h · AM/PM" : "24 h"}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
         <Link href="/more/settings/units" className={styles.card}>
           <div>
             <h2>{common("units")}</h2>

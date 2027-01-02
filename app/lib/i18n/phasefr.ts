@@ -2024,4 +2024,7 @@ export const phasefr = {
   confirmManufacturer: "Valeur constructeur à confirmer",
   confirmEntered: "Valeur saisie à confirmer",
   modelMtow: "MTOW du modèle",
+  deviceZone: "Fuseau de l’appareil",
+  departureZone: "Fuseau",
+  ambiguousTime: "Heure inexistante, ambiguë ou date invalide. Vérifiez la date et l’heure de départ.",
 } as const;

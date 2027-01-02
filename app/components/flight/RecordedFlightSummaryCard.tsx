@@ -1,3 +1,4 @@
+import { useClock } from "../../hooks/useClock";
 import { useLanguage } from "../../contexts/LanguageContext";
 import type { RecordedFlight } from "../../lib/recordedFlight";
 import { getRecordedFlightPresentation } from "../../lib/recordedFlightPresentation";
@@ -9,12 +10,13 @@ export default function RecordedFlightSummaryCard({
   flight: RecordedFlight;
 }) {
   const { phase: t, locale } = useLanguage();
+  const { clock } = useClock();
   const units = useUnitPreferences();
   const presentation = getRecordedFlightPresentation(flight, locale, units.flightInstruments);
   const rows = [
     [t("flightDate"), presentation.date],
-    [t("start"), presentation.startTime],
-    [t("finish"), presentation.endTime],
+    [t("start"), clock(presentation.startTime)],
+    [t("finish"), clock(presentation.endTime)],
     [t("duration"), presentation.duration],
     [t("logDistance"), presentation.distance],
     [t("minAltitude"), presentation.minAltitude],

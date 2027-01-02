@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../../hooks/useClock";
 import { useLanguage } from "../../contexts/LanguageContext";
 import { X } from "lucide-react";
 import {
@@ -25,6 +26,7 @@ interface WindProfilePanelProps {
 
 export default function WindProfilePanel({ open, observed, predicted, predictedModelLabel, predictedForecastAt, predictedTimeZone, predictedWeatherStatus, onToggle, onClose }: WindProfilePanelProps) {
   const { phase: t, locale, label } = useLanguage();
+  const { clock } = useClock();
   const units = useUnitPreferences();
   const formatPredictedWind = (value: ObservedWind | undefined) => value ? `${String(Math.round(value.directionDeg) % 360).padStart(3, "0")}° / ${formatWeatherWind(knotsToKmh(value.speedKt), units.weather.windSpeedUnit)}` : "—";
   const formatObserved = (value: ObservedWind | undefined) => value ? `${String(Math.round(value.directionDeg) % 360).padStart(3, "0")}° / ${formatFlightSpeed(knotsToKmh(value.speedKt), units.flightInstruments.speedUnit)}` : "—";
@@ -34,7 +36,7 @@ export default function WindProfilePanel({ open, observed, predicted, predictedM
       <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "var(--bc-space-2)", paddingBottom: "var(--bc-space-2)", borderBottom: "1px solid var(--bc-color-border-glass)" }}><strong style={{ fontSize: "13px", letterSpacing: "-.01em" }}>{t("windSection")}</strong><button type="button" aria-label={t("closeWind")} onClick={onClose} style={{ width: "40px", height: "40px", display: "grid", placeItems: "center", border: 0, borderRadius: "var(--bc-radius-control)", background: "transparent", color: "inherit" }}><X size={18} /></button></header>
       {predicted.size === 0
         ? <p role="status" style={{ fontSize: "12px", marginBottom: "8px" }}>{t("forecastOld")}</p>
-        : predictedForecastAt && <p style={{ fontSize: "11px", marginBottom: "8px" }}>{t("forecastDate")} {formatInTimeZone(predictedForecastAt, predictedTimeZone, { dateStyle: "short", timeStyle: "short" }, locale)}</p>}
+        : predictedForecastAt && <p style={{ fontSize: "11px", marginBottom: "8px" }}>{t("forecastDate")} {clock(formatInTimeZone(predictedForecastAt, predictedTimeZone, { dateStyle: "short", timeStyle: "short", hourCycle: "h23" }, locale))}</p>}
       {predictedWeatherStatus && <p role="status" style={{ fontSize: "11px", marginBottom: "8px" }}>{label(predictedWeatherStatus)}</p>}
       <p style={{ fontSize: "11px", marginBottom: "8px" }}>{t("observedHelp")}</p>
       <div style={{ display: "grid", gridTemplateColumns: "56px 1fr 1fr", gap: "8px", alignItems: "center", fontSize: "11px", fontVariantNumeric: "tabular-nums" }}>

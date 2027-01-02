@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "../../hooks/useClock";
 import { useLanguage } from "../../contexts/LanguageContext";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -29,6 +30,7 @@ import { useBalloonRegistryState } from "../../hooks/useBalloons";
 
 export default function JournalFlightDetail({ flightId, initialFlight }: { flightId: string; initialFlight: JournalFlight | null }) {
   const { phase: t } = useLanguage();
+  const { clock } = useClock();
   const units = useUnitPreferences();
   const auth = useBalloonAuth();
   const balloonState = useBalloonRegistryState();
@@ -63,7 +65,7 @@ export default function JournalFlightDetail({ flightId, initialFlight }: { fligh
   };
   return <main id="flight-detail-top" className={`${styles.screen} ${styles.detailScreen}`}><div className={`${styles.layout} ${styles.detailLayout}`}>
     <Link href="/journal" className={styles.backLink}>{t("backJournal")}</Link>
-    <header className={styles.detailHeader}><JournalFlightTitle flightId={flight.id} automaticName={routeName} secondaryName={factualName} availableFlightIds={ids} className={styles.routeTitle} secondaryClassName={styles.automaticRouteTitle} /><p className={styles.dateLine}>{flight.date} {t("takeoffDot")} {flight.takeoffTime}</p><div className={styles.primaryMetrics}><p><span>{t("duration")}</span><strong>{flight.durationMinutes} min</strong></p><p><span>{t("logDistance")}</span><strong>{formatFlightDistance(flight.distanceKm, units.flightInstruments.distanceUnit)}</strong></p></div></header>
+    <header className={styles.detailHeader}><JournalFlightTitle flightId={flight.id} automaticName={routeName} secondaryName={factualName} availableFlightIds={ids} className={styles.routeTitle} secondaryClassName={styles.automaticRouteTitle} /><p className={styles.dateLine}>{flight.date} {t("takeoffDot")} {clock(flight.takeoffTime)}</p><div className={styles.primaryMetrics}><p><span>{t("duration")}</span><strong>{flight.durationMinutes} min</strong></p><p><span>{t("logDistance")}</span><strong>{formatFlightDistance(flight.distanceKm, units.flightInstruments.distanceUnit)}</strong></p></div></header>
     <JournalFlightMap key={flight.id} flight={flight} />
     {completionFlight && <section className={styles.logbookLinkCard}><div><span>{t("ascentBook")}</span><strong>{completionFlight.logbookStatus === "CARNET_VALIDATED" ? t("logValidated") : completionFlight.logbookStatus === "JOURNAL_ONLY" ? t("journalOnly") : t("logToConfirm")}</strong></div>{completionFlight.logbookStatus === "CARNET_VALIDATED" && linkedAscension ? <div><Link href={`/journal/ascension/${encodeURIComponent(linkedAscension.id)}`}>{t("viewAscent")}</Link><Link href={`/flight/complete/ascension?flightId=${encodeURIComponent(flight.id)}`}>{t("editAscent")}</Link></div> : <Link href={`/flight/complete/ascension?flightId=${encodeURIComponent(flight.id)}`}>{t("addLog")}</Link>}</section>}
     <section className={styles.moduleGrid} aria-label={t("flightInfo")}>

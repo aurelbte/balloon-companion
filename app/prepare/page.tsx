@@ -1,5 +1,7 @@
 "use client";
 
+import { formatClock } from "../lib/clock";
+import { useClock } from "../hooks/useClock";
 import { useMassPresentation } from "../hooks/useMassPresentation";
 import MassInput from "../components/MassInput";
 import { useLanguage } from "../contexts/LanguageContext";
@@ -170,6 +172,7 @@ function displayDuration(value: string): string {
 
 export default function PreparePage() {
   const { phase: t, locale, label } = useLanguage();
+  const { clock } = useClock();
   const { massUnit, massText } = useMassPresentation();
   const balloonRegistry = useBalloonRegistry();
   const balloons = balloonRegistry.balloons;
@@ -188,6 +191,11 @@ export default function PreparePage() {
   const [customDuration, setCustomDuration] = useState("");
   const [timeDigits, setTimeDigits] = useState("");
   const [timeError, setTimeError] = useState<string | null>(null);
+  const zone = form.launchTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const departure = useMemo(() => {
+    if (!form.date || !form.time || timeDigits !== form.time.replace(":", "")) return null;
+    return combineLocalDateAndTime(form.date, form.time, zone);
+  }, [form.date, form.time, timeDigits, zone]);
   const [favoriteTerrains, setFavoriteTerrains] = useState<FavoriteLaunchSite[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -381,7 +389,7 @@ export default function PreparePage() {
   };
 
   const buildRequest = (): MultiAltitudeProjectionRequest | null => {
-    const launchDateTimeIso = combineLocalDateAndTime(form.date, form.time, form.launchTimeZone);
+    const launchDateTimeIso = departure;
     const durationMinutes = parseNumber(form.durationMinutes);
     const altitude = parseNumber(form.targetAltitudeAmslM);
     const optionalClimbRate = optionalVerticalRate(form.ascentRateMps);
@@ -607,7 +615,7 @@ export default function PreparePage() {
                   className="block text-[9px] font-semibold uppercase tracking-[0.12em]"
                   style={{ color: "var(--bc-color-text-muted)" }}
                 >
-                  {t("flightTime")}
+                  {t("flightTime")} · 24 h
                 </span>
                 <input
                   type="text"
@@ -663,20 +671,25 @@ export default function PreparePage() {
               </span>
             </button>
           </div>
+          <div className="mt-2 text-center text-xs tabular-nums" role="status">
+            <p>{t("flightDate")} {form.date || "—"} · {t(form.launchTimeZone ? "departureZone" : "deviceZone")} {zone}</p>
+            <p>{timeDigits === form.time.replace(":", "") && form.time ? formatClock(form.time, "12h") : "—"} · UTC {departure ? departure.slice(0, 10) + " " + departure.slice(11, 16) : "—"}</p>
+            {!departure && form.date && form.time && timeDigits === form.time.replace(":", "") && <p>{t("ambiguousTime")}</p>}
+          </div>
           {sunTimes && (
             <p
               className="mt-2 flex items-center justify-center gap-2 text-xs font-semibold tabular-nums"
               style={{ color: "var(--bc-color-text-secondary)" }}
-              aria-label={t("sunTimes", sunTimes)}
+              aria-label={t("sunTimes", { sunrise: clock(sunTimes.sunrise), sunset: clock(sunTimes.sunset) })}
             >
               <span className="inline-flex items-center gap-1">
                 <Sunrise size={15} style={{ color: "var(--bc-accent)" }} aria-hidden="true" />
-                {t("sunrise")} {sunTimes.sunrise}
+                {t("sunrise")} {clock(sunTimes.sunrise)}
               </span>
               <span aria-hidden="true" style={{ color: "var(--bc-color-text-muted)" }}>·</span>
               <span className="inline-flex items-center gap-1">
                 <Moon size={14} style={{ color: "var(--bc-accent)" }} aria-hidden="true" />
-                {t("sunset")} {sunTimes.sunset}
+                {t("sunset")} {clock(sunTimes.sunset)}
               </span>
             </p>
           )}
