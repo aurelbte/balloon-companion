@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useEffect, useRef, useState } from "react";
 import { buildGeneratedFlightTitle, editableFlightLocations } from "../../lib/journalFlightTitle";
 import type { JournalFlight } from "../../lib/journalMockData";
@@ -21,6 +22,7 @@ export default function RenameFlightDialog({
   onConfirm,
   onRestoreAutomatic,
 }: RenameFlightDialogProps) {
+  const { phase: t } = useLanguage();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const initial = editableFlightLocations(flight, initialName);
@@ -50,23 +52,23 @@ export default function RenameFlightDialog({
         onCancel();
       }}
     >
-      <h2 id="rename-flight-title" className="text-xl font-semibold tracking-tight">Modifier le vol</h2>
-      {initial.legacyTitle && <p className="mt-3 break-words text-sm">Titre actuel · {initial.legacyTitle}</p>}
+      <h2 id="rename-flight-title" className="text-xl font-semibold tracking-tight">{t("editFlight")}</h2>
+      {initial.legacyTitle && <p className="mt-3 break-words text-sm">{t("currentTitle")} {initial.legacyTitle}</p>}
       <label className="mt-4 block text-sm font-semibold">
-        Départ
+        {t("start")}
         <input ref={inputRef} value={departure} onChange={event => setDeparture(event.target.value)}
           className="mt-1 min-h-12 w-full rounded-2xl border border-[var(--bc-border)] bg-[var(--bc-surface)] px-3 text-base" />
       </label>
       <label className="mt-3 block text-sm font-semibold">
-        Arrivée
+        {t("arrivalPlace")}
         <input value={arrival} onChange={event => setArrival(event.target.value)}
           className="mt-1 min-h-12 w-full rounded-2xl border border-[var(--bc-border)] bg-[var(--bc-surface)] px-3 text-base" />
       </label>
       <div className="mt-5 grid grid-cols-2 gap-2">
-        <button type="button" onClick={onCancel} className="min-h-12 rounded-full border border-[var(--bc-border)] bg-[var(--bc-surface)] px-4 text-sm font-semibold">Annuler</button>
-        <button type="button" disabled={!departure.trim() || !arrival.trim() || !changed} onClick={() => onConfirm(buildGeneratedFlightTitle({ departure, arrival }))} className="min-h-12 rounded-full bg-[var(--bc-accent)] px-4 text-sm font-semibold text-[var(--bc-accent-foreground)] disabled:opacity-45">Enregistrer</button>
+        <button type="button" onClick={onCancel} className="min-h-12 rounded-full border border-[var(--bc-border)] bg-[var(--bc-surface)] px-4 text-sm font-semibold">{t("cancel")}</button>
+        <button type="button" disabled={!departure.trim() || !arrival.trim() || !changed} onClick={() => onConfirm(buildGeneratedFlightTitle({ departure, arrival }))} className="min-h-12 rounded-full bg-[var(--bc-accent)] px-4 text-sm font-semibold text-[var(--bc-accent-foreground)] disabled:opacity-45">{t("save")}</button>
       </div>
-      {onRestoreAutomatic && <button type="button" onClick={onRestoreAutomatic} className="mt-3 min-h-11 w-full rounded-full px-4 text-sm font-semibold text-[var(--bc-accent)]">Rétablir les noms automatiques</button>}
+      {onRestoreAutomatic && <button type="button" onClick={onRestoreAutomatic} className="mt-3 min-h-11 w-full rounded-full px-4 text-sm font-semibold text-[var(--bc-accent)]">{t("restoreNames")}</button>}
     </dialog>
   );
 }

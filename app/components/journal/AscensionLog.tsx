@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import Link from "next/link";
 import {
   useEffect,
@@ -83,6 +84,7 @@ function AscensionCard({
   onCloseMenu,
   onDelete,
 }: AscensionCardProps) {
+  const { phase: t, label } = useLanguage();
   const router = useRouter();
   const {
     contentRef,
@@ -96,13 +98,13 @@ function AscensionCard({
 
   return (
     <article className={`${styles.flightCardShell} ${styles.ascensionCardShell}`} data-journal-ascension-shell>
-      <div className={`${styles.flightSwipeActions} ${styles.ascensionSwipeActions}`} aria-hidden={!swipeOpen}><button type="button" tabIndex={swipeOpen ? 0 : -1} onClick={onDelete} aria-label={`Supprimer l’ascension du ${ascension.date}`}><Trash2 size={18} />Supprimer</button></div>
+      <div className={`${styles.flightSwipeActions} ${styles.ascensionSwipeActions}`} aria-hidden={!swipeOpen}><button type="button" tabIndex={swipeOpen ? 0 : -1} onClick={onDelete} aria-label={t("deleteEntryDate", { date: ascension.date })}><Trash2 size={18} />{t("delete")}</button></div>
       <div
         ref={contentRef}
         role="link"
         tabIndex={0}
         className={`${styles.ascensionCard} ${menuOpen ? styles.flightCardSelected : ""}`}
-        aria-label={`Ouvrir l’ascension ${title}`}
+        aria-label={t("openEntry", { title })}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -114,10 +116,10 @@ function AscensionCard({
         onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); router.push(`/journal/ascension/${ascension.id}`); } }}
       >
         <div className={styles.ascensionMain}>
-          <div className={styles.flightCardHeader}><p className={styles.flightDate}>{ascension.date}</p><button type="button" className={styles.flightMoreButton} aria-label={`Actions pour l’ascension du ${ascension.date}`} aria-haspopup="menu" aria-expanded={menuOpen} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onOpenMenu(event.currentTarget); }}><MoreHorizontal size={19} /></button></div>
+          <div className={styles.flightCardHeader}><p className={styles.flightDate}>{ascension.date}</p><button type="button" className={styles.flightMoreButton} aria-label={t("actionsEntryDate", { date: ascension.date })} aria-haspopup="menu" aria-expanded={menuOpen} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onOpenMenu(event.currentTarget); }}><MoreHorizontal size={19} /></button></div>
           <h3 className={styles.ascensionRoute}>{title}</h3>
           <p className={styles.ascensionMeta}>
-            <span>{ascension.function}</span>
+            <span>{label(ascension.function)}</span>
             <span>{ascension.registration}</span>
             <span>{formatOfficialDuration(ascension.officialDurationMinutes)}</span>
           </p>
@@ -125,16 +127,17 @@ function AscensionCard({
         <ChevronRight size={19} aria-hidden="true" />
       </div>
       {menuOpen && (
-        <div className={styles.flightActionMenu} role="menu" aria-label={`Actions pour ${title}`}>
-          <button type="button" role="menuitem" onClick={onDelete}><Trash2 size={16} aria-hidden="true" /> Supprimer</button>
+        <div className={styles.flightActionMenu} role="menu" aria-label={t("flightActions", { name: title })}>
+          <button type="button" role="menuitem" onClick={onDelete}><Trash2 size={16} aria-hidden="true" /> {t("delete")}</button>
         </div>
       )}
-      {menuOpen && <button type="button" className={styles.menuDismiss} aria-label="Fermer le menu" onClick={onCloseMenu} />}
+      {menuOpen && <button type="button" className={styles.menuDismiss} aria-label={t("closeMenu")} onClick={onCloseMenu} />}
     </article>
   );
 }
 
 export default function AscensionLog() {
+  const { phase: t, label } = useLanguage();
   const completionState = useFlightCompletionState();
   const [query, setQuery] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -228,39 +231,39 @@ export default function AscensionLog() {
   return (
     <section className={styles.logbookView} aria-labelledby="logbook-title">
       <div className={styles.logbookHeading}>
-        <p className={styles.eyebrow}>Registre pilote</p><h2 id="logbook-title">Carnet d’ascensions</h2>
+        <p className={styles.eyebrow}>{t("pilotRegister")}</p><h2 id="logbook-title">{t("ascentBook")}</h2>
       </div>
 
       <div className={styles.logbookSummary}>
-        <p><strong>{officialTotals.ascensions ?? "—"}</strong><span>Ascensions</span></p>
-        <p><strong>{officialTotals.officialDurationMinutes === null ? "—" : formatOfficialDuration(officialTotals.officialDurationMinutes)}</strong><span>Temps officiel</span></p>
+        <p><strong>{officialTotals.ascensions ?? "—"}</strong><span>{t("ascents")}</span></p>
+        <p><strong>{officialTotals.officialDurationMinutes === null ? "—" : formatOfficialDuration(officialTotals.officialDurationMinutes)}</strong><span>{t("loggedTime")}</span></p>
       </div>
       {!completionState.openingBalance.confirmed && (
         <Link href="/more/profile/experience" className={styles.experienceMissing}>
-          <span>Expérience antérieure non renseignée</span><strong>Compléter →</strong>
+          <span>{t("priorMissing")}</span><strong>{t("completeArrow")}</strong>
         </Link>
       )}
-      <Link href="/journal/ascension/new" className={styles.addAscensionButton}><Plus size={17} aria-hidden="true" /> Ajouter une ascension</Link>
+      <Link href="/journal/ascension/new" className={styles.addAscensionButton}><Plus size={17} aria-hidden="true" /> {t("addAscentEntry")}</Link>
 
       <div className={styles.journalToolbar}>
-        <label className={styles.searchField}><Search size={17} aria-hidden="true" /><input type="search" enterKeyHint="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher une ascension..." aria-label="Rechercher une ascension" /></label>
-        <button type="button" className={styles.filterButton} onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen}><SlidersHorizontal size={18} aria-hidden="true" /><span>Filtres</span>{filtersActive && <span className={styles.filterIndicator} aria-label="Filtres actifs" />}</button>
+        <label className={styles.searchField}><Search size={17} aria-hidden="true" /><input type="search" enterKeyHint="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("searchAscentHint")} aria-label={t("searchAscent")} /></label>
+        <button type="button" className={styles.filterButton} onClick={() => setFiltersOpen((open) => !open)} aria-expanded={filtersOpen}><SlidersHorizontal size={18} aria-hidden="true" /><span>{t("filters")}</span>{filtersActive && <span className={styles.filterIndicator} aria-label={t("activeFilters")} />}</button>
       </div>
 
       {filtersOpen && <div className={styles.filterPanel}>
-        <label><span>Date</span><select value={dateFilter} onChange={(event) => setDateFilter(event.target.value as DateFilter)}><option value="all">Toutes</option><option value="today">Aujourd’hui</option><option value="30-days">30 jours</option><option value="this-year">Cette année</option><option value="year">Choisir une année</option><option value="date">Choisir une date</option></select></label>
-        {dateFilter === "year" && <label><span>Année</span><select value={year} onChange={(event) => setYear(event.target.value)}><option value="">Sélectionner</option>{years.map((value) => <option key={value}>{value}</option>)}</select></label>}
-        {dateFilter === "date" && <label><span>Date précise</span><input type="date" value={exactDate} onChange={(event) => setExactDate(event.target.value)} /></label>}
-        <label><span>Ballon</span><select value={registration} onChange={(event) => setRegistration(event.target.value)}><option value="all">Tous</option>{registrations.map((value) => <option key={value}>{value}</option>)}</select></label>
-        <label><span>Fonction</span><select value={functionFilter} onChange={(event) => setFunctionFilter(event.target.value as ValueFilter<AscensionFunction>)}><option value="all">Tous</option><option value="Commandant de bord (PIC)">Commandant de bord (PIC)</option><option value="Double commande">Double commande</option><option value="Instructeur FI(B)">Instructeur FI(B)</option><option value="Examinateur FE(B)">Examinateur FE(B)</option><option value="Pilote">Pilote (historique)</option><option value="Élève">Élève (historique)</option></select></label>
-        <label><span>Vol</span><select value={flightType} onChange={(event) => setFlightType(event.target.value as ValueFilter<AscensionFlightType>)}><option value="all">Tous</option><option value="Jour">Jour</option><option value="Nuit">Nuit</option></select></label>
-        <label><span>Type</span><select value={balloonType} onChange={(event) => setBalloonType(event.target.value as ValueFilter<AscensionBalloonType>)}><option value="all">Tous</option><option value="Air chaud">Air chaud</option><option value="Gaz">Gaz</option></select></label>
-        <button type="button" className={styles.resetFilters} disabled={!filtersActive} onClick={resetFilters}>Réinitialiser</button>
+        <label><span>{t("flightDate")}</span><select value={dateFilter} onChange={(event) => setDateFilter(event.target.value as DateFilter)}><option value="all">{t("allF")}</option><option value="today">{t("today")}</option><option value="30-days">{t("days30")}</option><option value="this-year">{t("yearThis")}</option><option value="year">{t("selectYear")}</option><option value="date">{t("selectDate")}</option></select></label>
+        {dateFilter === "year" && <label><span>{t("year")}</span><select value={year} onChange={(event) => setYear(event.target.value)}><option value="">{t("select")}</option>{years.map((value) => <option key={value}>{value}</option>)}</select></label>}
+        {dateFilter === "date" && <label><span>{t("specificDate")}</span><input type="date" value={exactDate} onChange={(event) => setExactDate(event.target.value)} /></label>}
+        <label><span>{t("balloon")}</span><select value={registration} onChange={(event) => setRegistration(event.target.value)}><option value="all">{t("allM")}</option>{registrations.map((value) => <option key={value}>{value}</option>)}</select></label>
+        <label><span>{t("role")}</span><select value={functionFilter} onChange={(event) => setFunctionFilter(event.target.value as ValueFilter<AscensionFunction>)}><option value="all">{t("allM")}</option><option value="Commandant de bord (PIC)">{t("pic")}</option><option value="Double commande">{t("dual")}</option><option value="Instructeur FI(B)">{t("instructorRole")}</option><option value="Examinateur FE(B)">{t("examinerRole")}</option><option value="Pilote">{t("historicalPilot")}</option><option value="Élève">{t("historicalStudent")}</option></select></label>
+        <label><span>{t("flight")}</span><select value={flightType} onChange={(event) => setFlightType(event.target.value as ValueFilter<AscensionFlightType>)}><option value="all">{t("allM")}</option><option value="Jour">{t("day")}</option><option value="Nuit">{t("night")}</option></select></label>
+        <label><span>{t("type")}</span><select value={balloonType} onChange={(event) => setBalloonType(event.target.value as ValueFilter<AscensionBalloonType>)}><option value="all">{t("allM")}</option><option value="Air chaud">{t("hotAir")}</option><option value="Gaz">{t("logGas")}</option></select></label>
+        <button type="button" className={styles.resetFilters} disabled={!filtersActive} onClick={resetFilters}>{t("logReset")}</button>
       </div>}
 
-      <div className={styles.ascensionList} aria-label="Ascensions">
+      <div className={styles.ascensionList} aria-label={t("ascents")}>
         {filtered.map((ascension) => <AscensionCard key={ascension.id} ascension={ascension} title={getAscensionAutomaticName(ascension)} menuOpen={menuId === ascension.id} swipeOpen={openSwipeId === ascension.id} onSetSwipeOpen={(open) => { setOpenSwipeId(open ? ascension.id : null); if (open) setMenuId(null); }} onOpenMenu={() => { setOpenSwipeId(null); setMenuId(ascension.id); }} onCloseMenu={() => setMenuId(null)} onDelete={() => { setDeleteError(null); setDeleting(ascension); setOpenSwipeId(null); setMenuId(null); }} />)}
-        {filtered.length === 0 && <p className={styles.emptyState}>Aucune ascension trouvée.</p>}
+        {filtered.length === 0 && <p className={styles.emptyState}>{t("noAscent")}</p>}
       </div>
 
       {deleting && <DeleteFlightDialog entityLabel="ascension" flightName={getAscensionAutomaticName(deleting)} linkedAscension={Boolean(completionState.officialAscensions.find(({ id }) => id === deleting.id)?.sourceFlightId)} returnFocusTo={null} error={deleteError} onCancel={() => { setDeleteError(null); setDeleting(null); }} onConfirm={() => {
@@ -273,7 +276,7 @@ export default function AscensionLog() {
         setDeleteError(null);
         setDeleting(null);
       }} />}
-      <p role="status" aria-live="polite" className={`${styles.toast} ${addedToast ? styles.toastVisible : ""}`}>Ascension ajoutée</p>
+      <p role="status" aria-live="polite" className={`${styles.toast} ${addedToast ? styles.toastVisible : ""}`}>{t("addedAscent")}</p>
     </section>
   );
 }

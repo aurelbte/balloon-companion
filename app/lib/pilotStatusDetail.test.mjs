@@ -8,18 +8,18 @@ const css = readFileSync(new URL("../components/cockpit/Cockpit.module.css", imp
 test("la carte entière ouvre une fiche fermable", () => {
   assert.match(component, /pilotStatusTrigger[\s\S]*onClick=\{\(\) => setOpen\(true\)\}/);
   assert.match(component, /role="dialog"/);
-  assert.match(component, /pilotStatusClose[\s\S]*onClick=\{\(\) => setOpen\(false\)\}[\s\S]*aria-label="Fermer la fiche Statut pilote"/);
+  assert.match(component, /pilotStatusClose[\s\S]*onClick=\{\(\) => setOpen\(false\)\}[\s\S]*aria-label=\{t\("closePilotStatus"\)\}/);
 });
 
 test("la carte cockpit reste une synthèse alignée sur les autres cartes", () => {
   assert.match(component, /<Card className=\{`\$\{styles\.card\} \$\{styles\.summaryCard\}`\}>/);
-  assert.match(component, /Statut global/);
-  assert.match(component, /Prêt à voler/);
-  assert.match(component, /Attention/);
-  assert.match(component, /Non conforme/);
-  assert.match(component, /Vol test/);
-  assert.match(component, /Médical/);
-  assert.match(component, /Voir le détail →/);
+  assert.match(component, /t\("overallStatus"\)/);
+  assert.match(component, /t\("readyToFly"\)/);
+  assert.match(component, /t\("warning"\)/);
+  assert.match(component, /t\("nonCompliant"\)/);
+  assert.match(component, /t\("testFlight"\)/);
+  assert.match(component, /t\("medical"\)/);
+  assert.match(component, /t\("viewDetail"\)/);
   assert.doesNotMatch(component.slice(component.indexOf("pilotStatusTrigger"), component.indexOf("{open &&")), /mois restants|Échéance/);
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../../contexts/LanguageContext";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import OfficialAscensionForm, {
@@ -32,6 +33,7 @@ const EMPTY_VALUES: OfficialAscensionFormValues = {
 };
 
 export default function NewAscensionPage() {
+  const { phase: t, label } = useLanguage();
   const router = useRouter();
   const [saveError, setSaveError] = useState<string | null>(null);
   const submitting = useRef(false);
@@ -46,9 +48,9 @@ export default function NewAscensionPage() {
 
   if (postSaveError) return (
     <main className="p-5">
-      <h1>Ascension enregistrée</h1>
-      <p role="alert">{postSaveError}</p>
-      <button type="button" onClick={navigateAfterSave}>Réessayer le retour</button>
+      <h1>{t("ascentSaved")}</h1>
+      <p role="alert">{label(postSaveError)}</p>
+      <button type="button" onClick={navigateAfterSave}>{t("retryBack")}</button>
     </main>
   );
 
@@ -56,14 +58,14 @@ export default function NewAscensionPage() {
     <OfficialAscensionForm
       submissionError={saveError}
       mode="CREATE"
-      title="Nouvelle ascension"
-      subtitle="Saisie manuelle sans trace GPS"
-      backLabel="Carnet d’ascensions"
-      submitLabel="Ajouter l’ascension"
+      title={t("newAscent")}
+      subtitle={t("noGpsTrack")}
+      backLabel={t("ascentBook")}
+      submitLabel={t("addAscent")}
       manualDateEntry
       initialValues={EMPTY_VALUES}
       onCancel={(dirty) => {
-        if (!dirty || window.confirm("Quitter sans enregistrer les modifications ?")) {
+        if (!dirty || window.confirm(t("discardChanges"))) {
           window.sessionStorage.setItem("balloon-companion-journal-view", "logbook");
           router.push("/journal");
         }

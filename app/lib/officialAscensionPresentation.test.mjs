@@ -50,10 +50,10 @@ test("présente les rôles réglementaires sans réinterpréter les lignes legac
 
 test("la fiche conserve ses informations existantes et ajoute les champs réglementaires conditionnels", () => {
   const source = readFileSync(new URL("../components/journal/CompletionAscensionDetail.tsx", import.meta.url), "utf8");
-  for (const label of ["Date", "Type de ballon", "Constructeur", "Immatriculation", "Lieu d’envol", "Lieu d’atterrissage", "Fonction", "Vol de nuit", "Altitude atteinte", "Temps officiel", "Nature du vol", "Décollages", "Atterrissages", "Origine"]) {
-    assert.match(source, new RegExp(`\\["${label}"`));
+  for (const label of ["flightDate", "balloonType", "manufacturer", "registration", "launchPlace", "landingPlace", "role", "nightFlight", "altitudeReached", "loggedTime", "flightType", "takeoffs", "landings", "origin"]) {
+    assert.ok(source.includes(`[t("${label}")`));
   }
-  assert.match(source, /"Solo sous supervision FI\(B\)"/);
-  assert.match(source, /"FI\(B\) superviseur" : "Instructeur"/);
-  assert.match(source, /\.\.\.\(examiner \? \[\["Examinateur"/);
+  assert.match(source, /t\("supervised"\)/);
+  assert.match(source, /t\("requiredRole"\) : t\("instructor"\)/);
+  assert.match(source, /\.\.\.\(examiner \? \[\[t\("examiner"\)/);
 });

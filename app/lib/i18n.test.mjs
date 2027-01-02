@@ -7,7 +7,8 @@ import React from "react";
 import { renderToString } from "react-dom/server";
 import { dictionaries, translator, createFormats, languages } from "./i18n/messages.ts";
 import { localiseMapControls } from "./i18n/mapControls.ts";
-import { presentCoverage, presentAltitude, presentLabel, presentLoad, presentFreshness } from "./i18n/phasePresentation.ts";
+import { cockpitWindDirection } from "../components/cockpit/weatherCardPresentation.ts";
+import { presentRoute, presentCoverage, presentAltitude, presentLabel, presentLoad, presentFreshness } from "./i18n/phasePresentation.ts";
 import { createPreferences, detectLanguage } from "./i18n/preferences.ts";
 import { releasesEnGB } from "./i18n/releasesEnGB.ts";
 import { releases } from "./whatsNew.ts";
@@ -254,7 +255,7 @@ test("Les états de Prépa sont traduits à l’affichage et les unités et code
 });
 
 test("Les changements de langue ne font pas partie des dépendances de création des cartes", () => {
-  for (const path of ["../components/PreparationMap.tsx", "../components/prepare/LaunchPointMapDialog.tsx"]) {
+  for (const path of ["../components/PreparationMap.tsx", "../components/prepare/LaunchPointMapDialog.tsx", "../components/flight/FlightMap.tsx", "../components/flight/FlightReplayMap.tsx", "../components/journal/JournalFlightMap.tsx"]) {
     const code = source(path);
     const start = code.indexOf("new maplibregl.Map(");
     assert.ok(start > 0);
@@ -279,4 +280,45 @@ test("Les contrôles de carte changent de langue sans recréer la carte", () => 
   assert.equal(marker["aria-label"], "Selected point marker");
   localiseMapControls(map, "fr");
   assert.equal(canvas["aria-label"], "Carte interactive");
+});
+
+test("Les directions de la rose des vents gardent leurs angles et leur valeur GPS", () => {
+  const directions = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+  directions.forEach((direction, index) => {
+    const degrees = 22.5 * index;
+    assert.equal(cockpitWindDirection(degrees, "en-GB"), `${direction} · ${degrees}°`);
+  });
+  assert.equal(cockpitWindDirection(248), "OSO · 248°");
+  assert.equal(cockpitWindDirection(248, "en-GB"), "WSW · 248°");
+  assert.equal(cockpitWindDirection(undefined, "en-GB"), "—");
+});
+
+test("Prépa, Vol et Journal distinguent prévision météo, projection GPS et trace", () => {
+  const t = translator("en-GB", "phase");
+  assert.equal(t("predictedTracks"), "Predicted tracks");
+  assert.equal(t("gpsProjection"), "Projected track");
+  assert.equal(t("trackInstrument"), "Track");
+  assert.equal(t("averageTrack"), "Mean track");
+  assert.equal(t("analysis"), "Track analysis");
+  assert.equal(t("flightDossier"), "FLIGHT BRIEFING PACK");
+  assert.equal(t("maximumOccupants"), "Maximum combined pilot and passenger mass");
+  assert.equal(t("passengerOther", { count: 2 }), "2 passengers");
+  for (const label of ["Lignes électriques", "Lignes haute tension"]) {
+    assert.equal(presentLabel(label, "en-GB"), "Power lines");
+  }
+  assert.match(t("powerNotice"), /Overhead power lines ≥ 63 kV/);
+  assert.match(t("coverage"), /official AIP and NOTAMs/);
+  assert.match(t("obstacleUnverified"), /does not mean there are no obstacles/);
+  assert.equal(t("recoveryOne", { time: "07:30", count: 1 }), "Started at 07:30 · 1 point saved on this device.");
+  assert.equal(presentLabel("Partagé avec 2 amis", "en-GB"), "Shared with 2 friends");
+});
+
+test("Seuls les libellés de repli des routes automatiques sont traduits", () => {
+  const route = "Départ inconnu → Arrivée inconnue · 08:15";
+  assert.equal(presentRoute(route, "fr"), route);
+  assert.equal(presentRoute(route, "en-GB"), "Unknown departure → Unknown arrival · 08:15");
+  assert.equal(presentRoute("LFQO → Marcq-en-Barœul", "en-GB"), "LFQO → Marcq-en-Barœul");
+  assert.match(source("../components/journal/JournalFlightTitle.tsx"), /customized \? title : presentRoute\(title\)/);
+  assert.match(source("../components/journal/JournalFlightList.tsx"), /customTitle \?\? presentRoute/);
+  assert.match(source("../components/journal/OfficialAscensionForm.tsx"), /value="Libre à gaz">\{t\("gasBalloon"\)\}/);
 });

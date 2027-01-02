@@ -43,8 +43,8 @@ test("conserve les tranches traversées et n'affiche rien sans assez de données
 test("Observé et Prévu restent distincts et les boutons de zoom sont retirés", () => {
   const panel = readFileSync(new URL("../components/flight/WindProfilePanel.tsx", import.meta.url), "utf8");
   const map = readFileSync(new URL("../components/flight/FlightMap.tsx", import.meta.url), "utf8");
-  assert.match(panel, />Observé</);
-  assert.match(panel, />Prévu · \{predictedModelLabel/);
+  assert.match(panel, />\{t\("observed"\)\}</);
+  assert.match(panel, />\{t\("expected"\)\} · \{predictedModelLabel/);
   assert.match(map, /showZoom: false/);
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { useMemo, useState } from "react";
 import { Route } from "lucide-react";
 import { FloatingAction, FloatingPanel } from "../../design-system";
@@ -18,6 +19,7 @@ export default function PlannedTrajectoriesInfo({
   trajectories,
   timeZone,
 }: PlannedTrajectoriesInfoProps) {
+  const { phase: t, locale } = useLanguage();
   const units = useUnitPreferences();
   const [open, setOpen] = useState(false);
   const models = useMemo(
@@ -44,13 +46,13 @@ export default function PlannedTrajectoriesInfo({
         onClick={() => setOpen((value) => !value)}
         className={open ? "w-auto grid-flow-col gap-2 px-3" : ""}
         style={open ? { width: "auto" } : undefined}
-        aria-label="Trajectoires prévues"
+        aria-label={t("predictedTracks")}
         aria-expanded={open}
       >
         <Route size={19} />
         {open && (
           <span className="ml-2 text-[10px] font-black">
-            {trajectories.length} prévue{trajectories.length > 1 ? "s" : ""}
+            {t(trajectories.length === 1 ? "predictedOne" : "predictedOther", { count: trajectories.length })}
           </span>
         )}
       </FloatingAction>
@@ -89,17 +91,17 @@ export default function PlannedTrajectoriesInfo({
                 className="text-[10px] font-bold"
               >
                 <span style={{ color: altitude.color }}>●</span>{" "}
-                {altitude.altitudeKey === "ground" ? "Sol" : formatFlightAltitude(altitude.altitudeAmslM, units.flightInstruments.altitudeUnit)}
+                {altitude.altitudeKey === "ground" ? t("ground") : formatFlightAltitude(altitude.altitudeAmslM, units.flightInstruments.altitudeUnit)}
               </span>
             ))}
           </div>
           {forecastAtIso && (
             <p className="mt-2 text-[9px] text-white/55">
-              Prévision :{" "}
+              {t("forecastColon")}{" "}
               {formatInTimeZone(forecastAtIso, timeZone, {
                 dateStyle: "short",
                 timeStyle: "short",
-              })}
+              }, locale)}
             </p>
           )}
         </FloatingPanel>

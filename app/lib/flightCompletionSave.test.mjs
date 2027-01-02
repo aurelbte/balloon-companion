@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import ts from "typescript";
+import { translator } from "./i18n/messages.ts";
 import * as persistence from "./flightCompletionStorage.ts";
 import { createEmptyFlightCompletionState, createDemoCompletionJournalFlight, defaultOfficialAscensionInput } from "./flightCompletion.ts";
 import { setRuntimeAuthSnapshot, setIsolatedPreviewScopeActive } from "./auth/dataScopeRuntime.ts";
@@ -72,7 +73,8 @@ function loadComponent(relative, mocks) {
   const path = resolve(dirname(new URL(import.meta.url).pathname), relative);
   const { outputText } = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } });
   const componentModule = { exports: {} };
-  const localRequire = (id) => Object.hasOwn(mocks, id) ? mocks[id] : id === "../../contexts/AuthContext" ? { useBalloonAuth: () => ({ state: "SIGNED_IN" }) } : id.endsWith(".css") ? { default: {} } : id.startsWith(".") ? require(resolve(dirname(path), id.endsWith(".ts") ? id : `${id}.ts`)) : require(id);
+  const language = { phase: translator("fr", "phase"), label: value => value, language: "fr", locale: "fr-FR" };
+  const localRequire = (id) => id.endsWith("/contexts/LanguageContext") ? { useLanguage: () => language } : Object.hasOwn(mocks, id) ? mocks[id] : id === "../../contexts/AuthContext" ? { useBalloonAuth: () => ({ state: "SIGNED_IN" }) } : id.endsWith(".css") ? { default: {} } : id.startsWith(".") ? require(resolve(dirname(path), id.endsWith(".ts") ? id : `${id}.ts`)) : require(id);
   new Function("require", "module", "exports", outputText)(localRequire, componentModule, componentModule.exports);
   return componentModule.exports.default;
 }

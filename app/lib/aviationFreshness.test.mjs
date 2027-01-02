@@ -182,5 +182,5 @@ test("UI : projection simulée inaccessible ; fraîcheur et QNH périmé branch�
   assert.match(aviation, /metarFreshness\.label/);
   assert.match(aviation, /tafFreshness\.label/);
   assert.doesNotMatch(aviation, />Valide <strong>/);
-  assert.match(instruments, /Ancien QNH/);
+  assert.match(instruments, /t\("oldQnh"\)/);
 });

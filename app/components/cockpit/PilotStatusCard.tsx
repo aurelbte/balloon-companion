@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { BadgeCheck, Pencil, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -27,14 +28,15 @@ function credentialStatus(status: QualificationRequirementStatus): CredentialVis
   return "unknown";
 }
 
-function statusLabel(status: CredentialVisualStatus): string {
-  if (status === "valid") return "Valide";
-  if (status === "attention") return "Attention";
-  if (status === "expired") return "Expiré";
-  return "Non renseigné";
+function statusLabel(status: CredentialVisualStatus, t: ReturnType<typeof useLanguage>["phase"]): string {
+  if (status === "valid") return t("validStatus");
+  if (status === "attention") return t("warning");
+  if (status === "expired") return t("logExpired");
+  return t("unspecified");
 }
 
 export default function PilotStatusCard() {
+  const { phase: t, label: translateLabel } = useLanguage();
   const router = useRouter();
   const profile = usePilotProfile();
   const completion = useFlightCompletionState();
@@ -58,8 +60,8 @@ export default function PilotStatusCard() {
   }), [qualifications.events, referenceDateIso]);
   const unknownBpl: QualificationRequirementResult = { status: "UNKNOWN", reason: "Privilèges BPL non renseignés." };
   const rows = [
-    { label: "Vol test", result: bpl.referenceRequirement?.trainingFlightFiB ?? unknownBpl, medical: false },
-    { label: "Médical", result: medical.overall, medical: true },
+    { label: t("testFlight"), result: bpl.referenceRequirement?.trainingFlightFiB ?? unknownBpl, medical: false },
+    { label: t("medical"), result: medical.overall, medical: true },
   ];
   const credentialRows = rows.map((row) => ({
     ...row,
@@ -67,12 +69,12 @@ export default function PilotStatusCard() {
   }));
   const globalQualificationStatuses = [credentialStatus(bpl.overall.status), credentialStatus(medical.overall.status)];
   const globalStatus = globalQualificationStatuses.some((visualStatus) => visualStatus === "expired")
-    ? { label: "Non conforme", visualStatus: "danger" }
+    ? { label: t("nonCompliant"), visualStatus: "danger" }
     : globalQualificationStatuses.every((visualStatus) => visualStatus === "unknown")
-      ? { label: "Non renseigné", visualStatus: "unknown" }
+      ? { label: t("unspecified"), visualStatus: "unknown" }
     : globalQualificationStatuses.some((visualStatus) => visualStatus !== "valid")
-      ? { label: "Attention", visualStatus: "attention" }
-      : { label: "Prêt à voler", visualStatus: "valid" };
+      ? { label: t("warning"), visualStatus: "attention" }
+      : { label: t("readyToFly"), visualStatus: "valid" };
   const totals = useMemo(() => calculatePilotOfficialTotals(completion), [completion]);
 
   useEffect(() => {
@@ -107,11 +109,11 @@ export default function PilotStatusCard() {
         <Card className={`${styles.card} ${styles.summaryCard}`}>
           <h2 className={styles.cardTitle}>
             <BadgeCheck size={15} aria-hidden="true" />
-            Statut pilote
+            {t("pilotStatus")}
           </h2>
           <div className={styles.rows}>
             <div className={styles.row}>
-              <span className={styles.label}>Statut global</span>
+              <span className={styles.label}>{t("overallStatus")}</span>
               <strong className={styles.statusValue} data-status={globalStatus.visualStatus}>
                 <span className={styles.statusDot} aria-hidden="true" />
                 {globalStatus.label}
@@ -125,12 +127,12 @@ export default function PilotStatusCard() {
                   data-status={visualStatus === "expired" ? "danger" : visualStatus}
                 >
                   <span className={styles.statusDot} aria-hidden="true" />
-                  {statusLabel(visualStatus)}
+                  {statusLabel(visualStatus, t)}
                 </strong>
               </div>
             ))}
           </div>
-          <span className={styles.cardAction}>Voir le détail →</span>
+          <span className={styles.cardAction}>{t("viewDetail")}</span>
         </Card>
       </button>
 
@@ -142,12 +144,12 @@ export default function PilotStatusCard() {
           aria-labelledby="pilot-status-detail-title"
         >
           <header className={styles.pilotStatusDetailHeader}>
-            <h2 id="pilot-status-detail-title">Statut pilote</h2>
+            <h2 id="pilot-status-detail-title">{t("pilotStatus")}</h2>
             <button
               type="button"
               className={styles.pilotStatusClose}
               onClick={() => setOpen(false)}
-              aria-label="Fermer la fiche Statut pilote"
+              aria-label={t("closePilotStatus")}
               autoFocus
             >
               <X size={24} aria-hidden="true" />
@@ -157,11 +159,11 @@ export default function PilotStatusCard() {
           <div className={styles.pilotStatusDetailContent}>
             <article className={styles.pilotStatusBlock}>
               <div className={styles.pilotStatusBlockHeader}>
-                <h3>Licence</h3>
+                <h3>{t("licence")}</h3>
               </div>
               <dl className={styles.pilotStatusFacts}>
-                <div><dt>Numéro</dt><dd>{profile.licenseNumber || "Non renseigné"}</dd></div>
-                <div><dt>Fonction</dt><dd>{profile.usualFunction ?? "Non renseignée"}</dd></div>
+                <div><dt>{t("number")}</dt><dd>{profile.licenseNumber || t("unspecified")}</dd></div>
+                <div><dt>{t("role")}</dt><dd>{profile.usualFunction ? translateLabel(profile.usualFunction) : t("notEnteredF")}</dd></div>
               </dl>
             </article>
 
@@ -172,25 +174,25 @@ export default function PilotStatusCard() {
                   <div className={styles.pilotStatusBlockHeader}>
                     <h3>{label}</h3>
                     <span className={styles.pilotStatusBadge} data-status={visualStatus}>
-                      <span aria-hidden="true" />{statusLabel(visualStatus)}
+                      <span aria-hidden="true" />{statusLabel(visualStatus, t)}
                     </span>
                   </div>
                   <dl className={styles.pilotStatusFacts}>
-                    <div><dt>Échéance</dt><dd>{formatQualificationDate(result.dueDate)}</dd></div>
-                    <div><dt>État</dt><dd>{medicalRow && visualStatus === "valid" ? "Valide" : statusLabel(visualStatus)}</dd></div>
+                    <div><dt>{t("due")}</dt><dd>{translateLabel(formatQualificationDate(result.dueDate))}</dd></div>
+                    <div><dt>{t("logStatus")}</dt><dd>{medicalRow && visualStatus === "valid" ? t("validStatus") : statusLabel(visualStatus, t)}</dd></div>
                   </dl>
                 </article>
               );
             })}
 
             <article className={styles.pilotStatusBlock}>
-              <div className={styles.pilotStatusBlockHeader}><h3>Expérience</h3></div>
+              <div className={styles.pilotStatusBlockHeader}><h3>{t("experience")}</h3></div>
               <dl className={styles.pilotStatusFacts}>
                 <div>
-                  <dt>Heures de vol</dt>
-                  <dd>{totals.officialDurationMinutes === null ? "Non renseignées" : `${Math.floor(totals.officialDurationMinutes / 60)} h ${totals.remainingMinutes} min`}</dd>
+                  <dt>{t("flightHours")}</dt>
+                  <dd>{totals.officialDurationMinutes === null ? t("notEnteredP") : `${Math.floor(totals.officialDurationMinutes / 60)} h ${totals.remainingMinutes} min`}</dd>
                 </div>
-                <div><dt>Nombre de vols</dt><dd>{totals.ascensions ?? "Non renseigné"}</dd></div>
+                <div><dt>{t("flightCount")}</dt><dd>{totals.ascensions ?? t("unspecified")}</dd></div>
               </dl>
             </article>
           </div>
@@ -201,7 +203,7 @@ export default function PilotStatusCard() {
               onClick={() => router.push("/more/profile/qualifications")}
             >
               <Pencil size={17} aria-hidden="true" />
-              Modifier
+              {t("edit")}
             </button>
           </footer>
         </section>

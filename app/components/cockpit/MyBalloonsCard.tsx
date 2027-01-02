@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "../../contexts/LanguageContext";
 import { catalogModelDisplayName } from "../../lib/balloonCatalog";
 
 import Link from "next/link";
@@ -12,6 +13,7 @@ type MyBalloonsCardProps = { href: string };
 export default function MyBalloonsCard({
   href,
 }: MyBalloonsCardProps) {
+  const { phase: t } = useLanguage();
   const primary = useActiveBalloon();
 
   if (!primary) {
@@ -19,9 +21,9 @@ export default function MyBalloonsCard({
       <Card className={`${styles.card} ${styles.summaryCard}`}>
         <h2 className={styles.cardTitle}>
           <BalloonIcon size={15} aria-hidden="true" />
-          Mes ballons
+          {t("myBalloons")}
         </h2>
-        <p className={styles.unavailableCard}>Information indisponible</p>
+        <p className={styles.unavailableCard}>{t("unavailableInfo")}</p>
       </Card>
     );
   }
@@ -30,18 +32,18 @@ export default function MyBalloonsCard({
     <Link
       className={styles.cardLink}
       href={href}
-      aria-label={`Ouvrir Mes ballons, ${primary.registration}`}
+      aria-label={t("openMyBalloons", { registration: primary.registration })}
     >
       <Card className={`${styles.card} ${styles.summaryCard}`}>
         <h2 className={styles.cardTitle}>
           <BalloonIcon size={15} aria-hidden="true" />
-          Mes ballons
+          {t("myBalloons")}
         </h2>
         <div className={styles.activeBalloon}>
           <strong>{primary.registration}</strong>
           <span>{primary.manufacturer} {catalogModelDisplayName(primary.manufacturer, primary.model)}</span>
         </div>
-        <span className={styles.cardAction}>Voir mes ballons →</span>
+        <span className={styles.cardAction}>{t("viewBalloons")}</span>
       </Card>
     </Link>
   );

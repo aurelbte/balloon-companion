@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../../contexts/LanguageContext";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import OfficialAscensionForm, {
@@ -60,6 +61,7 @@ function toFormValues(flightId: string): OfficialAscensionFormValues {
 }
 
 function ValidateAscensionContent() {
+  const { phase: t } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const flightId = searchParams.get("flightId") ?? DEMO_COMPLETION_FLIGHT_ID;
@@ -79,14 +81,14 @@ function ValidateAscensionContent() {
   return (
     <OfficialAscensionForm
       mode="VALIDATE"
-      title="Valider l’ascension"
-      backLabel="Synthèse du vol"
-      submitLabel="Valider l’ascension"
+      title={t("validateAscent")}
+      backLabel={t("summary")}
+      submitLabel={t("validateAscent")}
       gpsDurationMinutes={sourceFlight?.durationMinutes}
       initialValues={initialValues}
       submissionError={saveError}
       onCancel={(dirty) => {
-        if (!dirty || window.confirm("Quitter sans enregistrer les modifications ?")) {
+        if (!dirty || window.confirm(t("discardChanges"))) {
           router.push(`/journal/${encodeURIComponent(flightId)}`);
         }
       }}

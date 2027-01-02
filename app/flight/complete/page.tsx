@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -34,6 +35,7 @@ function formatDuration(minutes: number): string {
 }
 
 function FlightCompleteContent() {
+  const { phase: t, label } = useLanguage();
   const router = useRouter();
   const searchParams = useSearchParams();
   const journalPath = () => `/journal${new URLSearchParams(window.location.search).get("cloudSyncTest") === "targeted" ? "?cloudSyncTest=targeted" : ""}`;
@@ -136,15 +138,15 @@ function FlightCompleteContent() {
 
   if (offlineSaved) return (
     <main className={styles.screen}><section className={styles.completionSheet}>
-      <h1>Finalisation enregistrée localement</h1>
-      <p>Votre choix a été sauvegardé sur cet appareil.</p>
-      <a href="/flight">Retour au mode vol</a>
+      <h1>{t("savedCompletion")}</h1>
+      <p>{t("choiceSaved")}</p>
+      <a href="/flight">{t("videoFlight")}</a>
     </section></main>
   );
   if (!activeFlight) return resolutionError ? (
     <main className={styles.screen}><section className={styles.completionSheet}>
-      <p role="alert">Impossible d’ouvrir la complétion. Le vol reste conservé sur cet appareil. Réessayez sans fermer cette page.</p>
-      <button type="button" onClick={() => setScopeVersion((version) => version + 1)}>Réessayer</button>
+      <p role="alert">{t("completionError")}</p>
+      <button type="button" onClick={() => setScopeVersion((version) => version + 1)}>{t("retry")}</button>
     </section></main>
   ) : null;
   const displayedOfficialDuration = officialDuration ?? activeFlight.durationMinutes;
@@ -162,12 +164,12 @@ function FlightCompleteContent() {
     <main className={styles.screen}>
       <div className={styles.layout}>
         <section className={styles.completionSheet} aria-labelledby="completion-title">
-          <header><p className={styles.eyebrow}>Journal enregistré</p><h1 className={styles.title} id="completion-title">Vol enregistré</h1></header>
-          <p className={styles.gpsDuration}><span>Durée GPS</span><strong>{formatDuration(activeFlight.durationMinutes)}</strong></p>
-          <div className={styles.officialDuration}><span>Durée au carnet</span><div><button type="button" aria-label="Réduire la durée officielle de 1 minute" onClick={() => setOfficialDuration(adjustOfficialDurationMinutes(displayedOfficialDuration, -1))}><ChevronDown size={30} /></button><strong>{formatDuration(displayedOfficialDuration)}</strong><button type="button" aria-label="Augmenter la durée officielle de 1 minute" onClick={() => setOfficialDuration(adjustOfficialDurationMinutes(displayedOfficialDuration, 1))}><ChevronUp size={30} /></button></div></div>
-          <fieldset className={styles.flightRole}><legend>Fonction pendant ce vol</legend>{(["PIC", "DUAL", "FI_B", "FE_B", "NON_PILOT"] as const).map((value) => <label key={value}><input type="radio" name="flight-role" checked={role === value} onChange={() => setRole(value)} /><span>{FLIGHT_ROLE_LABELS[value]}</span></label>)}</fieldset>
-          {saveError && <p role="alert" style={{ color: "var(--bc-danger)" }}>{saveError}</p>}
-          <div className={styles.completionActions}><button type="button" disabled={!role} onClick={confirm}>{role === "NON_PILOT" ? "Conserver uniquement dans le Journal" : "Ajouter au carnet"}</button><button type="button" onClick={leaveForLater}>Plus tard</button></div>
+          <header><p className={styles.eyebrow}>{t("logSaved")}</p><h1 className={styles.title} id="completion-title">{t("flightSaved")}</h1></header>
+          <p className={styles.gpsDuration}><span>{t("gpsDuration")}</span><strong>{formatDuration(activeFlight.durationMinutes)}</strong></p>
+          <div className={styles.officialDuration}><span>{t("officialDuration")}</span><div><button type="button" aria-label={t("decreaseMinute")} onClick={() => setOfficialDuration(adjustOfficialDurationMinutes(displayedOfficialDuration, -1))}><ChevronDown size={30} /></button><strong>{formatDuration(displayedOfficialDuration)}</strong><button type="button" aria-label={t("increaseMinute")} onClick={() => setOfficialDuration(adjustOfficialDurationMinutes(displayedOfficialDuration, 1))}><ChevronUp size={30} /></button></div></div>
+          <fieldset className={styles.flightRole}><legend>{t("flightRole")}</legend>{(["PIC", "DUAL", "FI_B", "FE_B", "NON_PILOT"] as const).map((value) => <label key={value}><input type="radio" name="flight-role" checked={role === value} onChange={() => setRole(value)} /><span>{label(FLIGHT_ROLE_LABELS[value])}</span></label>)}</fieldset>
+          {saveError && <p role="alert" style={{ color: "var(--bc-danger)" }}>{label(saveError)}</p>}
+          <div className={styles.completionActions}><button type="button" disabled={!role} onClick={confirm}>{role === "NON_PILOT" ? t("onlyJournal") : t("addLog")}</button><button type="button" onClick={leaveForLater}>{t("later")}</button></div>
         </section>
       </div>
     </main>

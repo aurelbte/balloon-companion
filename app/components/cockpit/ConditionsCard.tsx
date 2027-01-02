@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import { Moon, Navigation, Star, Sunrise } from "lucide-react";
 import Link from "next/link";
 import { Card } from "../../design-system";
@@ -13,30 +14,31 @@ import { cockpitWeatherFreshnessLabel, cockpitWindDirection, cockpitWindSpeed } 
 import { formatInTimeZone } from "../../lib/timeZone.ts";
 
 export default function ConditionsCard({ href }: { href: string }) {
+  const { phase: t, locale, language, label } = useLanguage();
   const preferences = useWeatherPreferences();
   const units = useUnitPreferences();
   const point = preferences.currentWeather.point;
   return (
-    <Link className={styles.cardLink} href={href} aria-label="Ouvrir la météo">
+    <Link className={styles.cardLink} href={href} aria-label={t("openWeather")}>
       <Card className={`${styles.card} ${styles.weatherCard}`}>
         <div className={styles.weatherHeader}>
-          <h2 className={styles.cardTitle}>Météo</h2>
-          <div className={styles.sunTimes} aria-label="Lever et coucher du soleil">
+          <h2 className={styles.cardTitle}>{t("weather")}</h2>
+          <div className={styles.sunTimes} aria-label={t("logSunTimes")}>
             <span><Sunrise size={11} aria-hidden="true" />{preferences.currentSunTimes?.sunrise ?? "—"}</span>
             <span><Moon size={10} aria-hidden="true" />{preferences.currentSunTimes?.sunset ?? "—"}</span>
           </div>
         </div>
         <div className={styles.weatherLocation}>
           {point && <WeatherIcon code={point.weatherCode} size={22} />}
-          <div><span>Lieu favori <Star size={11} fill="currentColor" aria-hidden="true" /></span><strong>{preferences.activeFavorite?.name ?? "Aucun lieu sélectionné"}</strong><small>{preferences.modelName || "Aucun modèle"}</small></div>
+          <div><span>{t("favouritePlace")} <Star size={11} fill="currentColor" aria-hidden="true" /></span><strong>{preferences.activeFavorite?.name ?? t("noPlace")}</strong><small>{preferences.modelName || t("noModel")}</small></div>
         </div>
-        <p className={styles.weatherForecastTime}>{preferences.currentWeather.validAt ? `Prévision pour le ${formatInTimeZone(preferences.currentWeather.validAt, preferences.forecastTimeZone, { dateStyle: "short", timeStyle: "short" })}` : "Prévision actuelle indisponible"}</p>
+        <p className={styles.weatherForecastTime}>{preferences.currentWeather.validAt ? t("logForecastFor", { date: formatInTimeZone(preferences.currentWeather.validAt, preferences.forecastTimeZone, { dateStyle: "short", timeStyle: "short" }, locale) }) : t("noCurrentForecast")}</p>
         <div className={styles.cockpitWeatherMetrics}>
-          <div className={styles.cockpitWind}><Navigation size={18} aria-hidden="true" style={{ transform: `rotate(${windArrowRotationDegrees(point?.windDirectionDeg)}deg)` }} /><strong>{cockpitWindDirection(point?.windDirectionDeg)}</strong><b>{cockpitWindSpeed(point?.windSpeedKmh, units.weather.windSpeedUnit)}</b></div>
-          <div><span>Rafales</span><strong>{cockpitWindSpeed(point?.windGustKmh, units.weather.windSpeedUnit)}</strong></div>
-          <div><span>Température</span><strong>{point?.temperatureC === undefined ? "—" : formatWeatherTemperature(point.temperatureC, units.weather.temperatureUnit)}</strong></div>
+          <div className={styles.cockpitWind}><Navigation size={18} aria-hidden="true" style={{ transform: `rotate(${windArrowRotationDegrees(point?.windDirectionDeg)}deg)` }} /><strong>{cockpitWindDirection(point?.windDirectionDeg, language)}</strong><b>{cockpitWindSpeed(point?.windSpeedKmh, units.weather.windSpeedUnit)}</b></div>
+          <div><span>{t("gusts")}</span><strong>{cockpitWindSpeed(point?.windGustKmh, units.weather.windSpeedUnit)}</strong></div>
+          <div><span>{t("temperature")}</span><strong>{point?.temperatureC === undefined ? "—" : formatWeatherTemperature(point.temperatureC, units.weather.temperatureUnit)}</strong></div>
         </div>
-        <div className={styles.weatherFooter}><span className={styles.cardAction}>Voir le détail météo →</span><small role="status">{cockpitWeatherFreshnessLabel(preferences.freshness, { loading: preferences.loading, error: Boolean(preferences.error) })}</small></div>
+        <div className={styles.weatherFooter}><span className={styles.cardAction}>{t("weatherDetail")}</span><small role="status">{cockpitWeatherFreshnessLabel(preferences.freshness, { loading: preferences.loading, error: Boolean(preferences.error) }).split(" · ").map(label).join(" · ")}</small></div>
       </Card>
     </Link>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../contexts/LanguageContext";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { RecordedFlight } from "../lib/recordedFlight";
@@ -10,6 +11,7 @@ import { getFlightReplayPath } from "../lib/recordedFlightPresentation";
 import { useUnitPreferences } from "../contexts/UnitPreferencesContext";
 
 export default function FlightsPage() {
+  const { phase: t, locale } = useLanguage();
   const units = useUnitPreferences();
   const [flights, setFlights] = useState<RecordedFlight[]>([]);
   const [loading, setLoading] = useState(true);
@@ -36,7 +38,7 @@ export default function FlightsPage() {
           href="/"
           style={{ color: "var(--bc-text-secondary)", fontWeight: 800 }}
         >
-          ← Accueil
+          {t("backHome")}
         </Link>
         <header style={{ margin: "24px 0" }}>
           <p
@@ -47,22 +49,22 @@ export default function FlightsPage() {
               letterSpacing: ".12em",
             }}
           >
-            VOLS CONSERVÉS
+            {t("savedFlights")}
           </p>
           <h1 style={{ marginTop: "7px", fontSize: "30px", fontWeight: 950 }}>
-            Journal des vols
+            {t("flightJournal")}
           </h1>
         </header>
         {loading ? (
-          <p>Chargement…</p>
+          <p>{t("loading")}</p>
         ) : flights.length === 0 ? (
           <p style={{ color: "var(--bc-text-secondary)" }}>
-            Aucun vol enregistré sur cet appareil.
+            {t("emptyDevice")}
           </p>
         ) : (
           <div style={{ display: "grid", gap: "12px" }}>
             {flights.map((flight) => {
-              const presentation = getRecordedFlightPresentation(flight, "fr-FR", units.flightInstruments);
+              const presentation = getRecordedFlightPresentation(flight, locale, units.flightInstruments);
               return (
                 <Link
                   key={flight.id}

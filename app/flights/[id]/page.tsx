@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -11,6 +12,7 @@ import NavigationBar from "../../components/NavigationBar";
 import { exportBcFlight } from "../../lib/bcFlightExport";
 
 export default function RecordedFlightPage() {
+  const { phase: t, label } = useLanguage();
   const params = useParams<{ id: string }>();
   const [flight, setFlight] = useState<RecordedFlight | null>(null);
   const [loading, setLoading] = useState(true);
@@ -56,14 +58,14 @@ export default function RecordedFlightPage() {
           href="/flights"
           style={{ color: "var(--bc-text-secondary)", fontWeight: 800 }}
         >
-          ← Mes vols
+          {t("backFlights")}
         </Link>
         {loading ? (
-          <p style={{ marginTop: "32px" }}>Chargement du vol…</p>
+          <p style={{ marginTop: "32px" }}>{t("loadingFlight")}</p>
         ) : loadError ? (
           <section style={{ marginTop: "32px" }}>
             <h1 style={{ fontSize: "28px", fontWeight: 900 }}>
-              Lecture indisponible
+              {t("readingMissing")}
             </h1>
             <p
               role="alert"
@@ -72,13 +74,13 @@ export default function RecordedFlightPage() {
                 color: "var(--bc-text-secondary)",
               }}
             >
-              {loadError}
+              {label(loadError)}
             </p>
           </section>
         ) : !flight ? (
           <section style={{ marginTop: "32px" }}>
             <h1 style={{ fontSize: "28px", fontWeight: 900 }}>
-              Vol introuvable
+              {t("missingFlight")}
             </h1>
             <p
               style={{
@@ -86,7 +88,7 @@ export default function RecordedFlightPage() {
                 color: "var(--bc-text-secondary)",
               }}
             >
-              Ce vol n’est pas présent sur cet appareil.
+              {t("missingDevice")}
             </p>
           </section>
         ) : (
@@ -100,16 +102,16 @@ export default function RecordedFlightPage() {
                   letterSpacing: ".12em",
                 }}
               >
-                TRACE ENREGISTRÉE
+                {t("savedTrack")}
               </p>
               <h1
                 style={{ marginTop: "7px", fontSize: "30px", fontWeight: 950 }}
               >
-                Relecture du vol
+                {t("replay")}
               </h1>
               <button
                 type="button"
-                aria-label="Actions du vol"
+                aria-label={t("actions")}
                 aria-haspopup="menu"
                 aria-expanded={exportMenuOpen}
                 onClick={() => setExportMenuOpen((open) => !open)}
@@ -126,12 +128,12 @@ export default function RecordedFlightPage() {
                       setExportMenuOpen(false);
                       void exportBcFlight(flight).catch((error: unknown) => {
                         console.error("Export du vol impossible", error);
-                        window.alert("Impossible d’exporter ce vol. Réessayez depuis Safari.");
+                        window.alert(t("exportRetry"));
                       });
                     }}
                     style={{ width: "100%", minHeight: "44px", padding: "0 12px", border: 0, borderRadius: "8px", background: "transparent", color: "var(--bc-text-primary)", textAlign: "left", fontWeight: 800 }}
                   >
-                    Exporter le vol
+                    {t("exportFlight")}
                   </button>
                 </div>
               )}
@@ -154,7 +156,7 @@ export default function RecordedFlightPage() {
                 textDecoration: "none",
               }}
             >
-              RETOUR AU MODE VOL
+              {t("backFlight")}
             </Link>
           </>
         )}

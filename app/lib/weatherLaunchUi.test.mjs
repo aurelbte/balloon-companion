@@ -18,6 +18,7 @@ function handler(t,age,{active=false}={}){
  const raw=source.slice(source.indexOf('  const handleStartTracking ='),source.indexOf('  const handleDemoFlightEnd ='));
  const code=ts.transpileModule(raw,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
  const values={
+  auth: { protectFlightStart: start => start() },
   refreshStorageEstimate:async()=>{},resolvePreparationBalloon,
   useCallback:callback=>callback,storageReady:true,isTracking:active,activeFlight:active?{weatherSnapshot:snapshot}:null,
   weatherLaunchBusyRef:busy,geoState:'active',isStale:false,currentPosition:position,

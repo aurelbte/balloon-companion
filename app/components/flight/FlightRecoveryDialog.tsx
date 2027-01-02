@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../../contexts/LanguageContext";
 import type { RecordedFlight } from "../../lib/recordedFlight";
 
 interface FlightRecoveryDialogProps {
@@ -17,7 +18,8 @@ export default function FlightRecoveryDialog({
   onComplete,
   onIgnore,
 }: FlightRecoveryDialogProps) {
-  const startTime = new Date(flight.startedAt).toLocaleTimeString("fr-FR", {
+  const { phase: t, locale } = useLanguage();
+  const startTime = new Date(flight.startedAt).toLocaleTimeString(locale, {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -61,13 +63,13 @@ export default function FlightRecoveryDialog({
             letterSpacing: ".09em",
           }}
         >
-          VOL INTERROMPU
+          {t("interrupted")}
         </p>
         <h2
           id="flight-recovery-title"
           style={{ marginTop: "8px", fontSize: "22px", fontWeight: 900 }}
         >
-          Un vol non finalisé a été retrouvé
+          {t("unfinished")}
         </h2>
         <p
           style={{
@@ -76,7 +78,7 @@ export default function FlightRecoveryDialog({
             fontSize: "14px",
           }}
         >
-          Début à {startTime} · {flight.points.length} points sont conservés sur cet appareil.
+          {t(flight.points.length === 1 ? "recoveryOne" : "recoveryOther", { time: startTime, count: flight.points.length })}
         </p>
         <div style={{ display: "grid", gap: "10px", marginTop: "20px" }}>
           <button
@@ -89,7 +91,7 @@ export default function FlightRecoveryDialog({
               color: "var(--bc-accent-foreground)",
             }}
           >
-            REPRENDRE
+            {t("resume")}
           </button>
           <button
             disabled={busy}
@@ -100,7 +102,7 @@ export default function FlightRecoveryDialog({
               color: "var(--bc-text-primary)",
             }}
           >
-            TERMINER ET ENREGISTRER
+            {t("finishSave")}
           </button>
           <button
             disabled={busy}
@@ -111,7 +113,7 @@ export default function FlightRecoveryDialog({
               color: "var(--bc-danger)",
             }}
           >
-            IGNORER SANS SUPPRIMER
+            {t("ignore")}
           </button>
         </div>
       </section>

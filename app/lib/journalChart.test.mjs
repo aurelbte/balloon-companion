@@ -92,7 +92,7 @@ test("altitude conserve tous les samples temporels comme la vitesse", () => {
   const graphs = readFileSync(new URL("../components/journal/JournalFlightGraphs.tsx", import.meta.url), "utf8");
   assert.match(graphs, /const altitude = points\.map/);
   assert.doesNotMatch(graphs, /const altitude = points\.filter/);
-  assert.match(graphs, /tooltipTimePrefix="Temps de vol : "/);
+  assert.match(graphs, /tooltipTimePrefix=\{t\("timeFlight"\) \+ " "\}/);
 });
 
 test("le tooltip formate le temps écoulé et respecte les unités pilote", () => {
@@ -103,8 +103,8 @@ test("le tooltip formate le temps écoulé et respecte les unités pilote", () =
   assert.equal(formatJournalTooltipValue(22.4, "km/h", 1), "22,4 km/h");
   assert.equal(formatJournalTooltipValue(kmhToKnots(22.4), "kt", 1), "12,1 kt");
   const graphs = readFileSync(new URL("../components/journal/JournalFlightGraphs.tsx", import.meta.url), "utf8");
-  assert.match(graphs, /tooltipLabel="ALTITUDE"/);
-  assert.match(graphs, /tooltipLabel="VITESSE SOL"/);
+  assert.match(graphs, /tooltipLabel=\{t\("altitude"\)\.toUpperCase\(\)\}/);
+  assert.match(graphs, /tooltipLabel=\{t\("groundSpeed"\)\.toUpperCase\(\)\}/);
   assert.match(graphs, /axisUnit=\{units\.flightInstruments\.altitudeUnit\}/);
   assert.match(graphs, /axisUnit=\{units\.flightInstruments\.speedUnit\}/);
 });
