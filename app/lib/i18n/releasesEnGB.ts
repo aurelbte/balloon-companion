@@ -7,7 +7,7 @@ export const releasesEnGB = {
   },
   "pilot-account": {
     title: "Your pilot account helps protect your flight data",
-    text: "Sign in on this device before flying. If you lose your internet connection during a flight, BC can continue recording your track locally. Your existing local data stays on this device and is only imported with your permission.",
+    text: "Sign in once on this device before flying. If you lose your internet connection during a flight, BC can continue recording your track locally. Your existing local data stays on this device and is only imported with your permission.",
   },
   "airspace-highlight": {
     title: "See which airspace you’ve selected",
@@ -15,15 +15,15 @@ export const releasesEnGB = {
   },
   "terrain-search": {
     title: "Find your launch site in Planning",
-    text: "Search for an aerodrome by name or ICAO code, or search for a town or village. Tap the star to save a favourite and pinpoint your launch site on the map.",
+    text: "Search for an aerodrome by name or ICAO code, or search for a town, village or other locality. Tap the star to save a favourite and pinpoint your launch site on the map.",
   },
   "weather-map": {
     title: "Choose a weather location on the map",
-    text: "Search for a town or village or select a point directly on the map. Give the location a name and find it again in your weather favourites.",
+    text: "Search for a town, village or other locality, or select a point directly on the map. Give the location a name and find it again in your weather favourites.",
   },
   "arrival-label": {
     title: "Automatic location names in your logbook",
-    text: "After a flight, your logbook can display the name of a nearby town or village for your launch and landing sites. These locations are approximate. Your custom flight titles and previously entered locations are preserved.",
+    text: "After a flight, your logbook can fill in an unknown launch or landing site with the name of a nearby town, village or other locality. Each site is checked separately. These locations are approximate. Your custom flight titles and previously entered locations are preserved.",
   },
   "reliable-downloads": {
     title: "More reliable downloads",

@@ -119,7 +119,7 @@ test("le bouton Météo crée et sélectionne dans le registre dédié", () => {
   assert.match(page, /setWeatherFavoriteManagerOpen\(true\)/);
   assert.match(page, /<WeatherFavoriteManager/);
   assert.match(page, /onAdd=\{\(place\) => preferences\.addFavoriteWeatherLocation\(place\)\}/);
-  assert.match(manager, /Ajouter un favori/);
+  assert.match(manager, /t\("addFavourite"\)/);
   assert.match(context, /addOrReuseFavoriteWeatherPlace\(favorites, site, new Date\(\)\.toISOString\(\), displayName\)/);
   assert.match(context, /favoriteWeatherLocationId: result\.selected\.id/);
   assert.match(context, /saveFavoriteWeatherPlaces\(result\.favorites\)/);
@@ -131,19 +131,19 @@ test("l’UI gère renommer et supprimer avec confirmation via le pipeline exist
   const page = readFileSync(new URL("../weather/page.tsx", import.meta.url), "utf8");
   const manager = readFileSync(new URL("../components/weather/WeatherFavoriteManager.tsx", import.meta.url), "utf8");
   const context = readFileSync(new URL("../contexts/WeatherPreferencesContext.tsx", import.meta.url), "utf8");
-  assert.match(page, />Gérer<\/button>/);
+  assert.match(page, />\{t\("manage"\)\}<\/button>/);
   assert.doesNotMatch(page, /MoreHorizontal|FavoriteWeatherPlaceDialog|styles\.placePanel/);
   assert.match(page, /onRename=\{\(id, name\) => preferences\.renameFavoriteWeatherLocation\(id, name\)\}/);
   assert.match(page, /onRemove=\{\(id\) => preferences\.removeFavoriteWeatherLocation\(id\)\}/);
-  assert.match(manager, /Gérer les favoris/);
+  assert.match(manager, /t\("manageFavourites"\)/);
   assert.match(manager, /latitude\.toFixed\(5\).*longitude\.toFixed\(5\)/s);
-  assert.match(manager, /<Pencil size=\{15\} \/> Modifier/);
-  assert.match(manager, /window\.confirm\(`Supprimer le favori/);
-  assert.match(manager, /<Trash2 size=\{15\} \/> Supprimer/);
+  assert.match(manager, /<Pencil size=\{15\} \/> \{t\("edit"\)\}/);
+  assert.match(manager, /window\.confirm\(t\("deleteFavourite"/);
+  assert.match(manager, /<Trash2 size=\{15\} \/> \{t\("delete"\)\}/);
   assert.match(context, /renameFavoriteWeatherPlace\(favorites, id, name\)/);
   assert.match(context, /removeFavoriteWeatherPlace\(favorites, id\)/);
   assert.match(context, /await saveFavoriteWeatherPlacesWithDurableOutbox\(next\)/);
-  assert.match(manager, /Suppression non enregistrée\. Réessayez\./);
+  assert.match(manager, /t\("deleteFailed"\)/);
 });
 
 test("Les deux écrans partagent GeoNames et ignorent les réponses tardives", () => {
@@ -155,10 +155,10 @@ test("Les deux écrans partagent GeoNames et ignorent les réponses tardives", (
   assert.match(search, /window\.setTimeout\([\s\S]*350/);
   assert.match(search, /active = false; window\.clearTimeout/);
   assert.match(search, /searchLocalities\(value, \(\) => active\)/);
-  assert.match(search, /Aucun lieu trouvé/);
-  assert.match(search, /La recherche de lieu est indisponible/);
+  assert.match(search, /t\("noLocation"\)/);
+  assert.match(search, /t\("locationSearchFailed"\)/);
   assert.match(search, /value=\{query\}/);
-  assert.match(search, /Choisir sur la carte/);
+  assert.match(search, /t\("chooseOnMap"\)/);
   assert.doesNotMatch(search + dialog + manager, /geocoding\/search|fetch\(/);
   assert.match(dialog, /setSelectedPlace\(place\)/);
   assert.match(dialog, /onSelect\(\{ \.\.\.selectedPlace, name: displayName\.trim\(\) \}\)/);

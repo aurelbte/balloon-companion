@@ -1,5 +1,6 @@
 "use client";
 
+import { useLanguage } from "../contexts/LanguageContext";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { analysisPathWithLoadDemo } from "../lib/loadPerformance/demoMode";
@@ -138,7 +139,7 @@ function preparationSnapshot(
   };
 }
 
-function displayPreparationDate(value: string): string {
+function displayPreparationDate(value: string, locale: string, todayLabel: string): string {
   if (!value) return "—";
   const today = new Date();
   const parsed = new Date(`${value}T12:00:00`);
@@ -147,9 +148,9 @@ function displayPreparationDate(value: string): string {
     parsed.getMonth() === today.getMonth() &&
     parsed.getDate() === today.getDate()
   ) {
-    return "Aujourd’hui";
+    return todayLabel;
   }
-  return new Intl.DateTimeFormat("fr-FR", {
+  return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
   }).format(parsed);
@@ -166,6 +167,7 @@ function displayDuration(value: string): string {
 }
 
 export default function PreparePage() {
+  const { phase: t, locale, label } = useLanguage();
   const balloonRegistry = useBalloonRegistry();
   const balloons = balloonRegistry.balloons;
   const router = useRouter();
@@ -460,16 +462,16 @@ export default function PreparePage() {
             className="text-[10px] font-semibold uppercase tracking-[0.2em]"
             style={{ color: "var(--bc-accent)" }}
           >
-            Prépa
+            {t("planning")}
           </p>
           <h1 className="text-[clamp(1.5rem,6vw,2.25rem)] font-semibold leading-tight tracking-[-0.035em]">
-            Préparation du vol
+            {t("planningTitle")}
           </h1>
           <p
             className="max-w-lg text-[11px] leading-tight"
             style={{ color: "var(--bc-color-text-secondary)" }}
           >
-            Définissez le contexte, puis ouvrez l’analyse des trajectoires.
+            {t("planningIntro")}
           </p>
         </header>
 
@@ -490,12 +492,12 @@ export default function PreparePage() {
             className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em]"
             style={{ color: "var(--bc-color-text-muted)" }}
           >
-            Contexte du vol
+            {t("flightContext")}
           </h2>
 
           <TerrainSelector
             key={terrainScope}
-            value={form.launchSearch}
+            value={form.launchSite?.id.startsWith("gps-") && form.launchSearch === "Ma position" ? t("storedPosition") : form.launchSearch}
             hasSelectedTerrain={Boolean(form.launchSite)}
             locating={locating}
             onValueChange={(value) => {
@@ -508,9 +510,9 @@ export default function PreparePage() {
             selectedTerrain={form.launchSite}
             onAddFavorite={(terrain, displayName) => {
               const duplicate = findFavoriteForSite(favoriteTerrains, terrain);
-              if (duplicate) return `Un favori existe déjà à cet emplacement : ${duplicate.name}.`;
+              if (duplicate) return t("duplicate", { name: duplicate.name });
               const next = addFavoriteLaunchSite(favoriteTerrains, terrain, undefined, displayName);
-              if (!saveFavoriteLaunchSites(next)) return "Enregistrement local du favori impossible.";
+              if (!saveFavoriteLaunchSites(next)) return t("localSaveFailed");
               setFavoriteTerrains(next);
               return null;
             }}
@@ -524,8 +526,8 @@ export default function PreparePage() {
                   association: { sourceId: point.id, icaoCode: point.icaoCode },
                 }),
               });
-              if (result.duplicate) return `Un favori existe déjà à cet emplacement : ${result.duplicate.name}.`;
-              if (!saveFavoriteLaunchSites(result.favorites)) return "Enregistrement local du favori impossible.";
+              if (result.duplicate) return t("duplicate", { name: result.duplicate.name });
+              if (!saveFavoriteLaunchSites(result.favorites)) return t("localSaveFailed");
               setFavoriteTerrains(result.favorites);
               return null;
             }}
@@ -568,10 +570,10 @@ export default function PreparePage() {
                   className="block text-[9px] font-semibold uppercase tracking-[0.12em]"
                   style={{ color: "var(--bc-color-text-muted)" }}
                 >
-                  Date
+                  {t("flightDate")}
                 </span>
                 <span className="block truncate text-sm font-semibold">
-                  {displayPreparationDate(form.date)}
+                  {displayPreparationDate(form.date, locale, t("today"))}
                 </span>
               </span>
               <input
@@ -579,7 +581,7 @@ export default function PreparePage() {
                 value={form.date}
                 onChange={(event) => update("date", event.target.value)}
                 className={styles.dateInput}
-                aria-label="Date"
+                aria-label={t("flightDate")}
               />
             </label>
 
@@ -602,7 +604,7 @@ export default function PreparePage() {
                   className="block text-[9px] font-semibold uppercase tracking-[0.12em]"
                   style={{ color: "var(--bc-color-text-muted)" }}
                 >
-                  Heure
+                  {t("flightTime")}
                 </span>
                 <input
                   type="text"
@@ -623,7 +625,7 @@ export default function PreparePage() {
                   onPointerDown={(event) => { if (document.activeElement === event.currentTarget) beginTimeEdit(); }}
                   className="block w-full border-0 bg-transparent p-0 text-sm font-semibold outline-none"
                   placeholder="—:—"
-                  aria-label="Heure du vol, quatre chiffres"
+                  aria-label={t("timeInput")}
                   aria-invalid={Boolean(timeError)}
                   aria-describedby={timeError ? "time-error" : undefined}
                 />
@@ -650,7 +652,7 @@ export default function PreparePage() {
                   className="block text-[9px] font-semibold uppercase tracking-[0.12em]"
                   style={{ color: "var(--bc-color-text-muted)" }}
                 >
-                  Durée
+                  {t("duration")}
                 </span>
                 <span className="block text-sm font-semibold">
                   {displayDuration(form.durationMinutes)}
@@ -662,16 +664,16 @@ export default function PreparePage() {
             <p
               className="mt-2 flex items-center justify-center gap-2 text-xs font-semibold tabular-nums"
               style={{ color: "var(--bc-color-text-secondary)" }}
-              aria-label={`Lever du soleil ${sunTimes.sunrise}, coucher du soleil ${sunTimes.sunset}`}
+              aria-label={t("sunTimes", sunTimes)}
             >
               <span className="inline-flex items-center gap-1">
                 <Sunrise size={15} style={{ color: "var(--bc-accent)" }} aria-hidden="true" />
-                Lever {sunTimes.sunrise}
+                {t("sunrise")} {sunTimes.sunrise}
               </span>
               <span aria-hidden="true" style={{ color: "var(--bc-color-text-muted)" }}>·</span>
               <span className="inline-flex items-center gap-1">
                 <Moon size={14} style={{ color: "var(--bc-accent)" }} aria-hidden="true" />
-                Coucher {sunTimes.sunset}
+                {t("sunset")} {sunTimes.sunset}
               </span>
             </p>
           )}
@@ -681,7 +683,7 @@ export default function PreparePage() {
               className="mt-1.5 text-[10px] font-semibold"
               style={{ color: "var(--bc-danger)" }}
             >
-              {timeError}
+              {timeError && label(timeError)}
             </p>
           )}
 
@@ -692,26 +694,26 @@ export default function PreparePage() {
 
         <section className="mt-1.5 rounded-[20px] border p-2" style={{ background: "var(--bc-surface)", borderColor: "var(--bc-border)" }} aria-labelledby="vertical-rates-title">
           <div className="mb-1 flex items-center justify-between">
-            <h2 id="vertical-rates-title" className="text-[10px] font-semibold uppercase tracking-[0.16em]" style={{ color: "var(--bc-color-text-muted)" }}>Profil vertical</h2>
-            <span className="text-[10px]" style={{ color: "var(--bc-color-text-muted)" }}>Facultatif</span>
+            <h2 id="vertical-rates-title" className="text-[10px] font-semibold uppercase tracking-[0.16em]" style={{ color: "var(--bc-color-text-muted)" }}>{t("vertical")}</h2>
+            <span className="text-[10px]" style={{ color: "var(--bc-color-text-muted)" }}>{t("optional")}</span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             {([
-              ["ascentRateMps", "Montée", 1],
-              ["descentRateMps", "Descente", -1],
+              ["ascentRateMps", t("climb"), 1],
+              ["descentRateMps", t("descent"), -1],
             ] as const).map(([field, label, sign]) => {
               const magnitude = Math.abs(form[field]);
               const setMagnitude = (next: number) => update(field, sign * clampVerticalRateMps(next));
               const display = magnitude === 0
                 ? "0"
-                : `${sign > 0 ? "+" : "−"}${magnitude.toFixed(1).replace(".", ",")}`;
+                : `${sign > 0 ? "+" : "−"}${magnitude.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
               return (
                 <div key={field} className="rounded-xl border px-1 py-1" style={{ borderColor: "var(--bc-border)" }}>
                   <span className="sr-only">{label}</span>
                   <div className="flex items-center justify-center gap-0.5">
-                    <button type="button" onClick={() => setMagnitude(stepVerticalRateMps(magnitude, -1))} disabled={magnitude === 0} className="grid size-11 shrink-0 place-items-center rounded-lg border text-xl disabled:opacity-30" style={{ borderColor: "var(--bc-border)" }} aria-label={`Réduire le taux de ${label.toLowerCase()}`}>−</button>
-                    <output className="min-w-[3.75rem] text-center text-sm font-semibold tabular-nums" aria-live="polite" aria-label={`Taux de ${label.toLowerCase()} : ${display} mètres par seconde`}>{display}<span className="ml-0.5 text-[9px] font-normal" style={{ color: "var(--bc-color-text-muted)" }}>m/s</span></output>
-                    <button type="button" onClick={() => setMagnitude(stepVerticalRateMps(magnitude, 1))} disabled={magnitude === 10} className="grid size-11 shrink-0 place-items-center rounded-lg border text-xl disabled:opacity-30" style={{ borderColor: "var(--bc-border)" }} aria-label={`Augmenter le taux de ${label.toLowerCase()}`}>+</button>
+                    <button type="button" onClick={() => setMagnitude(stepVerticalRateMps(magnitude, -1))} disabled={magnitude === 0} className="grid size-11 shrink-0 place-items-center rounded-lg border text-xl disabled:opacity-30" style={{ borderColor: "var(--bc-border)" }} aria-label={t("reduceRate", { rate: label.toLowerCase() })}>−</button>
+                    <output className="min-w-[3.75rem] text-center text-sm font-semibold tabular-nums" aria-live="polite" aria-label={t("rateValue", { rate: label.toLowerCase(), value: display })}>{display}<span className="ml-0.5 text-[9px] font-normal" style={{ color: "var(--bc-color-text-muted)" }}>m/s</span></output>
+                    <button type="button" onClick={() => setMagnitude(stepVerticalRateMps(magnitude, 1))} disabled={magnitude === 10} className="grid size-11 shrink-0 place-items-center rounded-lg border text-xl disabled:opacity-30" style={{ borderColor: "var(--bc-border)" }} aria-label={t("increaseRate", { rate: label.toLowerCase() })}>+</button>
                   </div>
                 </div>
               );
@@ -757,18 +759,18 @@ export default function PreparePage() {
             className={`${form.balloonName ? "mb-2" : "mb-1"} text-[10px] font-semibold uppercase tracking-[0.16em]`}
             style={{ color: "var(--bc-color-text-muted)" }}
           >
-            Charge
+            {t("flightLoad")}
           </h2>
           {form.balloonName && <label className="flex min-h-12 items-center justify-between gap-4 rounded-2xl border px-3">
             <span>
               <span className="block text-sm font-semibold">
-                Pilote + passagers
+                {t("occupants")}
               </span>
               <span
                 className="mt-0.5 block text-xs"
                 style={{ color: "var(--bc-color-text-secondary)" }}
               >
-                Toutes les personnes embarquées
+                {t("allOccupants")}
               </span>
             </span>
             <span className="flex shrink-0 items-baseline gap-1">
@@ -786,7 +788,7 @@ export default function PreparePage() {
                 }
                 className="w-20 border-0 bg-transparent p-0 text-right text-xl font-semibold outline-none disabled:cursor-not-allowed"
                 placeholder="—"
-                aria-label="Poids total du pilote et des passagers en kilogrammes"
+                aria-label={t("occupantsMass")}
               />
               <span
                 className="text-sm"
@@ -801,7 +803,7 @@ export default function PreparePage() {
               className="text-xs leading-snug"
               style={{ color: "var(--bc-color-text-muted)" }}
             >
-              Sélectionnez un ballon pour calculer la charge.
+              {t("selectForLoad")}
             </p>
           )}
         </section>
@@ -817,7 +819,7 @@ export default function PreparePage() {
               color: "var(--bc-danger)",
             }}
           >
-            {error}
+            {label(error)}
           </p>
         )}
 
@@ -832,14 +834,14 @@ export default function PreparePage() {
             boxShadow: "var(--bc-shadow-action)",
           }}
         >
-          {submitting ? "Ouverture de l’analyse…" : "Ouvrir l’analyse"}
+          {submitting ? t("opening") : t("open")}
           {!submitting && <ChevronRight size={19} />}
         </button>
         <p
           className="mt-1 text-center text-[10px] leading-tight"
           style={{ color: "var(--bc-color-text-muted)" }}
         >
-          Projection indicative — la décision reste celle du pilote.
+          {t("advisory")}
         </p>
 
       </div>
@@ -856,12 +858,12 @@ export default function PreparePage() {
             }}
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-black">Durée personnalisée</h2>
+              <h2 className="text-lg font-black">{t("customDuration")}</h2>
               <button
                 type="button"
                 onClick={() => setCustomDurationOpen(false)}
                 className="flex h-11 w-11 items-center justify-center rounded-full"
-                aria-label="Fermer"
+                aria-label={t("close")}
               >
                 <X size={20} />
               </button>
@@ -878,7 +880,7 @@ export default function PreparePage() {
                 setCustomDuration(event.target.value.replace(/\D/g, ""))
               }
               className="mt-2 h-12 w-full rounded-xl border px-3 text-lg font-bold"
-              aria-label="Durée personnalisée en minutes"
+              aria-label={t("customMinutes")}
             />
             <button
               type="button"
@@ -895,7 +897,7 @@ export default function PreparePage() {
                 color: "var(--bc-accent-foreground)",
               }}
             >
-              Valider
+              {t("confirm")}
             </button>
           </section>
         </div>

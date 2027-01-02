@@ -36,7 +36,7 @@ export function civilDateTimeToIso(date: string, time: string, timeZone: string)
   return candidates.length === 1 ? new Date(candidates[0]).toISOString() : null;
 }
 
-export function formatInTimeZone(value: string | number | Date, timeZone?: string, options: Intl.DateTimeFormatOptions = {}): string {
+export function formatInTimeZone(value: string | number | Date, timeZone?: string, options: Intl.DateTimeFormatOptions = {}, locale = "fr-FR"): string {
   const date = value instanceof Date ? value : new Date(value);
-  return new Intl.DateTimeFormat("fr-FR", { ...options, ...(timeZone && isValidTimeZone(timeZone) ? { timeZone } : {}) }).format(date);
+  return new Intl.DateTimeFormat(locale, { ...options, ...(timeZone && isValidTimeZone(timeZone) ? { timeZone } : {}) }).format(date);
 }

@@ -5,14 +5,14 @@ import { readFileSync } from 'node:fs';
 // Integration wiring: the mobile action must not depend on opening arrival details.
 test('PDF action shares the flight action row and retains the existing export flow', () => {
   const page = readFileSync(new URL('../map/page.tsx', import.meta.url), 'utf8');
-  const flightAction = page.indexOf('Utiliser cette analyse en Vol');
+  const flightAction = page.indexOf('t("useInFlight")');
   const dossierAction = page.indexOf('<FlightDossierAction', flightAction);
   const collapsedSelector = page.indexOf('{legendOpen &&', flightAction);
   assert.ok(flightAction > 0 && dossierAction > flightAction && dossierAction < collapsedSelector);
   const row = page.lastIndexOf('<div className="flex items-stretch gap-2">', flightAction);
   assert.ok(row >= 0 && page.indexOf('</div>', dossierAction) < collapsedSelector);
   assert.match(page, /selectFlightDossierTrace\(displayedTraces, selectedDossierTraceId, exportIds\)/);
-  assert.match(page, /aria-label="Actions de l’analyse"/);
+  assert.match(page, /aria-label=\{t\("analysisActions"\)\}/);
   assert.match(page, /h-14 min-w-0 flex-1/);
   assert.match(page, /onSelectedTraceChange=\{setSelectedDossierTraceId\}/);
   assert.match(page, /prepareFlightDossier\(traceId, displayedTraces, selectedBalloon\)/);
@@ -26,7 +26,7 @@ test('PDF action shares the flight action row and retains the existing export fl
   assert.match(action, /const input = \{ dossier: exportDossier, weather, weatherError \}/);
   assert.match(action, /exportFlightDossier\(input, controller\.signal\)/);
   assert.match(action, /role="alert"/);
-  assert.match(action, /aria-label="Dossier de vol PDF"/);
+  assert.match(action, /aria-label=\{t\("flightPdf"\)\}/);
   assert.match(action, /<FileDown size=\{18\}/);
   assert.equal([...action.matchAll(/exportFlightDossier\(/g)].length, 1);
   assert.doesNotMatch(action, /useUnitPreferences|windSpeedUnit/);
@@ -42,6 +42,6 @@ test('charge always opens a compact temperature panel, including when unavailabl
   const form = page.indexOf('<fieldset');
   assert.ok(form > panel);
   assert.equal(page.indexOf('<fieldset', form + 1), -1);
-  assert.match(page, /Température effective/);
+  assert.match(page, /t\("effective"\)/);
   assert.match(page, /balloonRegistry.balloons.find\(\(\{ id \}\) => id === selectedBalloonId\)/);
 });

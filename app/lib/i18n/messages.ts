@@ -1,3 +1,5 @@
+import { phasefr } from "./phasefr.ts";
+import { phaseenGB } from "./phaseenGB.ts";
 import { authfr } from "./authfr.ts";
 import { authenGB } from "./authenGB.ts";
 import { commonfr } from "./commonfr.ts";
@@ -10,7 +12,7 @@ export const languages = {
   "en-GB": { name: "English (UK)", country: "United Kingdom", flag: "🇬🇧" },
 } as const;
 export type Language = keyof typeof languages;
-export const french = { auth: authfr, common: commonfr, more: morefr };
+export const french = { auth: authfr, common: commonfr, more: morefr, phase: phasefr };
 type Domains = typeof french;
 type ParametersOf<S> = S extends `${string}{${infer Name}}${infer Rest}` ? Name | ParametersOf<Rest> : never;
 type Dictionary = { [D in keyof Domains]: Record<keyof Domains[D], string> };
@@ -21,7 +23,7 @@ type Matching<T extends Dictionary> = {
       : never;
   };
 };
-const english = { auth: authenGB, common: commonenGB, more: moreenGB } satisfies Dictionary;
+const english = { auth: authenGB, common: commonenGB, more: moreenGB, phase: phaseenGB } satisfies Dictionary;
 type ExtraKeys<T extends Dictionary> = {
   [D in keyof Domains]: Record<Exclude<keyof T[D], keyof Domains[D]>, never>
 };

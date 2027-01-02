@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
+import { translator } from './i18n/messages.ts';
 function setup() {
  const sources=new Map(),layers=[],popups=[],queries=[];
  let zoom=12,feature;
@@ -11,12 +12,12 @@ function setup() {
   getZoom:()=>zoom,queryRenderedFeatures:(box,options)=>{queries.push({box,options});return feature?[feature]:[];},
  };
  class Popup {
-  constructor(){this.content={style:{}};this.close={style:{}};this.element={style:{},querySelector:s=>s.includes('close-button')?this.close:this.content};popups.push(this);}
+  constructor(){this.content={style:{}};this.close={style:{},setAttribute(){}};this.element={style:{},querySelector:s=>s.includes('close-button')?this.close:this.content};popups.push(this);}
   setLngLat(coords){this.coords=coords;return this;}setText(text){this.text=text;return this;}addTo(){return this;}getElement(){return this.element;}remove(){this.removed=true;}
  }
  const raw=readFileSync(new URL('./mapObstacles.ts',import.meta.url),'utf8');
  const code=ts.transpileModule(raw,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
- const exports={};new Function('require','exports',code)(name=>name==='maplibre-gl'?{Popup}:{OBSTACLE_MIN_ZOOM:11},exports);
+ const exports={};new Function('require','exports',code)(name=>name==='maplibre-gl'?{Popup}:name.endsWith('messages.ts')?{translator}:{OBSTACLE_MIN_ZOOM:11},exports);
  return {...exports,map,sources,layers,popups,queries,raw,setZoom:v=>{zoom=v;},setFeature:v=>{feature=v;}};
 }
 test('obstacle layer is a small circle layer, independently OFF, with no new listeners or glyph requests',()=>{
@@ -51,7 +52,7 @@ test('overlay insertion preserves trajectories and click precedence, without add
   assert.match(s,/showObstacleInfo\(/);
  }
  const prep=readFileSync(new URL('../components/PreparationMap.tsx',import.meta.url),'utf8');
- assert.ok(prep.indexOf('if (typeof traceId === "string")')<prep.indexOf('showObstacleInfo(map, event.point)'));
+ assert.ok(prep.indexOf('if (typeof traceId === "string")')<prep.indexOf('showObstacleInfo(map, event.point, languageRef.current)'));
  const flight=readFileSync(new URL('../components/flight/FlightMap.tsx',import.meta.url),'utf8');
  const click=flight.slice(flight.indexOf('map.current.on("click"'));
  assert.ok(click.indexOf('showObstacleInfo(')<click.indexOf('!showAirspacesRef.current'));
