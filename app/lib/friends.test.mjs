@@ -86,7 +86,7 @@ test("le snapshot recharge les destinataires des demandes envoyées pending", as
   };
   const snapshot = await loadFriendsSnapshot(client, "user-a");
   assert.deepEqual(snapshot.pendingSentRecipientIds, ["user-b"]);
-  assert.match(page, /En attente de réponse/);
+  assert.match(page, /t\("awaitReply"\)/);
   assert.match(page, /busyId !== null \|\| pending/);
   assert.match(page, /actionBusyRef\.current/);
 });
@@ -108,7 +108,7 @@ test("les transitions sensibles sont atomiques et contrôlées par auth.uid", ()
 test("la recherche exclut email et respecte search_enabled", () => {
   assert.doesNotMatch(migration.match(/create table public\.friend_profiles[\s\S]*?\);/)?.[0] ?? "", /email/i);
   assert.match(page, /searchFriendProfiles/);
-  assert.match(page, /Retrouvez d’autres pilotes sans partager votre adresse email/);
+  assert.match(page, /t\("friendsIntro"\)/);
   assert.doesNotMatch(page, /auth\.user\?\.email/);
 });
 
@@ -116,7 +116,7 @@ test("la page efface ses collections au changement USER et n'ajoute aucun partag
   assert.match(page, /setSnapshot\(EMPTY_SNAPSHOT\)/);
   assert.match(page, /setResults\(\[\]\)/);
   assert.match(page, /auth\.user\?\.id !== userId/);
-  assert.match(page, /Bientôt disponible/);
+  assert.match(page, /t\("comingSoon"\)/);
   assert.doesNotMatch(page, /realtime|FlightMap|geolocation|position GPS/i);
   assert.match(morePage, /href="\/more\/friends"/);
 });

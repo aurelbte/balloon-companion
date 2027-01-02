@@ -85,7 +85,7 @@ test("aucune échéance, notification ou statut n'est exposé dans l'interface V
     "../more/profile/balloons/[id]/documents/[documentId]/page.tsx",
   ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
   assert.doesNotMatch(pages, /expiryDate|issueDate|notification|expiré|expire bientôt/i);
-  assert.match(pages, /Ajouter un document/);
+  assert.match(pages, /t\("addDoc"\)/);
   assert.match(pages, /text-overflow: ellipsis|documentGridCard/);
   assert.doesNotMatch(pages, /badge.*(green|red)|status.*(green|red)/i);
 });
@@ -94,11 +94,11 @@ test("la fiche ballon est une synthèse 2 × 2 sans détails techniques redondan
   const page = readFileSync(new URL("../more/profile/balloons/[id]/page.tsx", import.meta.url), "utf8");
   const documentsCard = readFileSync(new URL("../components/balloons/BalloonDocumentsCard.tsx", import.meta.url), "utf8");
   const css = readFileSync(new URL("../more/More.module.css", import.meta.url), "utf8");
-  for (const label of ["Identité", "Masse équipée", "Limites", "Documents"]) assert.match(`${page}\n${documentsCard}`, new RegExp(label, "i"));
+  for (const label of ["identity", "equippedMass", "limits", "docs"]) assert.match(`${page}\n${documentsCard}`, new RegExp(label, "i"));
   assert.match(page, /calculateBalloonEmptyWeight\(balloon\)/);
   assert.match(page, /fullCylinders\.length/);
-  assert.match(page, /configurationLimitsConfirmed \? "confirmée" : "à confirmer"/);
-  assert.match(page, /Modifier le ballon/);
+  assert.match(page, /configurationLimitsConfirmed \? t\("confirmedMass"\) : t\("toConfirm"\)/);
+  assert.match(page, /t\("editBalloon"\)/);
   assert.match(page, /BalloonDocumentsCard/);
   assert.doesNotMatch(page, />Enveloppe<|>Brûleur<|>Nacelle<|Utilisation dans l.application|Poids cumulé/i);
   assert.match(css, /\.balloonSummaryGrid[^}]*grid-template-columns:\s*repeat\(2/);
@@ -108,6 +108,6 @@ test("la fiche ballon est une synthèse 2 × 2 sans détails techniques redondan
 test("la suppression est hors du flux principal de la synthèse", () => {
   const page = readFileSync(new URL("../more/profile/balloons/[id]/page.tsx", import.meta.url), "utf8");
   assert.match(page, /balloonOverflowMenu/);
-  assert.match(page, /Supprimer le ballon/);
+  assert.match(page, /t\("deleteBalloon"\)/);
   assert.doesNotMatch(page, /detailSection/);
 });

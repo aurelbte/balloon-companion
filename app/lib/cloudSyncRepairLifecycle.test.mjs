@@ -30,8 +30,8 @@ test("l'inspection conserve le dernier diagnostic et utilise document.visibility
   assert.match(hook, /\{ \.\.\.current, checking: true \}/);
   assert.match(hook, /document\.addEventListener\("visibilitychange", visible\)/);
   assert.match(hook, /stabilityRetries < 2/);
-  assert.match(page, /Dernier état connu/);
-  assert.match(page, /Vérification en cours/);
+  assert.match(page, /t\("lastKnown",/);
+  assert.match(page, /t\("checking"\)/);
 });
 
 test("la reconstruction des traces couvre upload, download et file vide", () => {

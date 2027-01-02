@@ -72,5 +72,5 @@ test("les conventions aéronautiques officielles restent hors des préférences 
   assert.equal(preserveOfficialAviationUnit("SFC → 2500 ft"), "SFC → 2500 ft");
   assert.equal(preserveOfficialAviationUnit("1500 ft → FL65"), "1500 ft → FL65");
   const settings = readFileSync(new URL("../more/settings/units/page.tsx", import.meta.url), "utf8");
-  assert.match(settings, /données aéronautiques officielles conservent leurs unités d’origine/);
+  assert.match(settings, /t\("originalUnits"\)/);
 });

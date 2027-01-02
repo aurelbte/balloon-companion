@@ -228,8 +228,8 @@ test("le scope qui change pendant la voie Cloud interdit le nettoyage", async ()
 test("l'UI regroupe la chaîne singleton et exige une confirmation explicite", async () => {
   const source = await readFile(new URL("../more/cloud-sync/page.tsx", import.meta.url), "utf8");
   assert.match(source, /protectedPreferenceChains/);
-  assert.match(source, /Garder les préférences de cet appareil/);
-  assert.match(source, /Garder les préférences du Cloud/);
-  assert.match(source, /Confirmer/);
-  assert.match(source, /Résolution en cours/);
+  assert.match(source, /t\("keepPrefs"\)/);
+  assert.match(source, /t\("keepPrefsCloud"\)/);
+  assert.match(source, /t\("confirm"\)/);
+  assert.match(source, /t\("resolving"\)/);
 });
